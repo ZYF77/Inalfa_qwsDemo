@@ -156,7 +156,19 @@
   function part(o) {
     return Object.assign({
       pn: "", desc: "", qty: "", weight: "", supplier: "", currency: "CNY", quote: "",
-      pack: "", toolCash: "", toolType: "", toolAmt: "", year: {}
+      pack: "", toolCash: "", toolType: "", toolAmt: "", year: {},
+      level: "", revision: "", findNo: "", commodity: "",
+      dimProduct: "", dimRaw: "", finish: "", colour: "",
+      weightRaw: "", weightAssy: "",
+      country: "", shipFrom: "",
+      should: "", freight: "", dutyPct: "",
+      gageCash: "", gageType: "", gageAmt: "",
+      packCash: "", packType: "", packAmt: "",
+      testCash: "", testType: "", testAmt: "",
+      otherCash: "", otherType: "", otherAmt: "",
+      toolDesc: "", toolYearCap: "", toolLifeCap: "", toolMaker: "", toolDest: "", toolRemark: "",
+      giveback: "",
+      yearCash: {}, yearAmort: {}, yearFreight: {}
     }, o || {});
   }
   function emptyMaterial() { return { sampleTotal: "—", rows: [] }; }
@@ -164,9 +176,46 @@
     return {
       sampleTotal: "49.80",
       rows: [
-        part({ pn: "P-1001", desc: "导轨组件", qty: "2", weight: "0.80", supplier: "华南冲压", quote: "12.40", pack: "回用箱", toolCash: "80", toolType: "件价", toolAmt: "0.40", year: yearStep(FAW_Y, 24.8, 0.15) }),
-        part({ pn: "P-1002", desc: "电机总成", qty: "1", weight: "0.40", supplier: "进口电机", quote: "18.20", pack: "纸箱", toolCash: "20", toolType: "现金", toolAmt: "0", year: yearStep(FAW_Y, 18.2, 0.05) }),
-        part({ pn: "P-1003", desc: "密封条", qty: "4", weight: "0.10", supplier: "本地橡塑", quote: "1.10", pack: "袋", toolCash: "5", toolType: "件价", toolAmt: "0.05", year: yearStep(FAW_Y, 4.4, 0.02) })
+        part({
+          pn: "P-1001", desc: "导轨组件", qty: "2", weight: "800", supplier: "华南冲压", quote: "12.40", pack: "回用箱",
+          toolCash: "80", toolType: "件价", toolAmt: "0.40", year: yearStep(FAW_Y, 24.8, 0.15),
+          level: "1", revision: "A", findNo: "10", commodity: "Guides / Aluminium Extrusions",
+          dimProduct: "420 x 40 x 30", dimRaw: "450 x 50 x 35", finish: "anodized", colour: "black",
+          weightRaw: "900", weightAssy: "800", country: "CN", shipFrom: "Foshan",
+          should: "12.40", freight: "0.80", dutyPct: "5",
+          gageCash: "10", gageType: "件价", gageAmt: "0.05",
+          packCash: "4", packType: "现金", packAmt: "0",
+          testCash: "6", testType: "件价", testAmt: "0.02",
+          otherCash: "2", otherType: "现金", otherAmt: "0",
+          toolDesc: "导轨冲压模", toolYearCap: "120000", toolLifeCap: "800000", toolMaker: "华南模厂", toolDest: "Foshan", toolRemark: "样例",
+          giveback: "0", yearCash: { 2027: "80" }, yearAmort: { 2027: "0.40" }, yearFreight: { 2027: "0.80" }
+        }),
+        part({
+          pn: "P-1002", desc: "电机总成", qty: "1", weight: "400", supplier: "进口电机", quote: "18.20", pack: "纸箱",
+          toolCash: "20", toolType: "现金", toolAmt: "0", year: yearStep(FAW_Y, 18.2, 0.05),
+          level: "1", revision: "B", findNo: "20", commodity: "Motors",
+          dimProduct: "80 x 80 x 60", dimRaw: "—", finish: "painted", colour: "black",
+          weightRaw: "420", weightAssy: "400", country: "DE", shipFrom: "Hamburg",
+          should: "18.20", freight: "1.50", dutyPct: "8",
+          gageCash: "3", gageType: "现金", gageAmt: "0",
+          packCash: "1", packType: "现金", packAmt: "0",
+          testCash: "2", testType: "现金", testAmt: "0",
+          otherCash: "0", otherType: "现金", otherAmt: "0",
+          toolDesc: "电机检具", toolYearCap: "80000", toolLifeCap: "500000", toolMaker: "进口", toolDest: "Foshan", toolRemark: "样例"
+        }),
+        part({
+          pn: "P-1003", desc: "密封条", qty: "4", weight: "100", supplier: "本地橡塑", quote: "1.10", pack: "袋",
+          toolCash: "5", toolType: "件价", toolAmt: "0.05", year: yearStep(FAW_Y, 4.4, 0.02),
+          level: "2", revision: "A", findNo: "30", commodity: "Felt / Tapes / Gaskets",
+          dimProduct: "1200 x 8 x 6", dimRaw: "1300 x 10 x 8", finish: "—", colour: "black",
+          weightRaw: "110", weightAssy: "100", country: "CN", shipFrom: "Guangzhou",
+          should: "1.10", freight: "0.10", dutyPct: "0",
+          gageCash: "1", gageType: "件价", gageAmt: "0.01",
+          packCash: "0.5", packType: "件价", packAmt: "0.01",
+          testCash: "0", testType: "现金", testAmt: "0",
+          otherCash: "0", otherType: "现金", otherAmt: "0",
+          toolDesc: "挤出模", toolYearCap: "200000", toolLifeCap: "1000000", toolMaker: "本地", toolDest: "Foshan", toolRemark: "样例"
+        })
       ]
     };
   }
@@ -181,7 +230,8 @@
     return {
       sampleTotal: total, oee: oee == null ? "" : oee, ops: ops || [],
       eff: {}, outsource: {}, factor: {}, fte: {}, onsiteRo: {},
-      which: "", where: "", comment: ""
+      which: "", where: "", comment: "",
+      shifts: "", prodLine: ""
     };
   }
   function fawLabor() {
@@ -191,6 +241,8 @@
       op({ name: "在线检验", operators: "1.0", seconds: "20", minutes: "0.33", year: yearStep(FAW_Y, 1.2, 0.01) })
     ], "85");
     bag.eff = mapArr(FAW_Y, ["100", "100", "98", "98", "97", "97", "96", "96"]);
+    bag.shifts = "2";
+    bag.prodLine = "Roof line 1";
     bag.factor = { 2027: "1" };
     bag.fte = { 2027: "180000" };
     bag.onsiteRo = { 2027: "0.20" };
@@ -223,7 +275,8 @@
   function equip(o) {
     return Object.assign({
       flow: "", category: "", desc: "", qty: "", piece: "", totalRo: "—",
-      reuse: "", saving: "", correction: "", brand: "", type: "", supplier: "", lead: "", remark: "", checkRo: "—", years: {}
+      reuse: "", saving: "", correction: "", brand: "", type: "", supplier: "", lead: "", remark: "", checkRo: "—", years: {},
+      lifetime: ""
     }, o || {});
   }
   function capexBag(total, groups, strategy) {
@@ -234,6 +287,10 @@
       floor: strategy ? "800" : "",
       newCap: strategy ? "200" : "",
       expand: strategy ? "No" : "",
+      floorTotal: strategy ? "860" : "",
+      utilPct: strategy ? "70" : "",
+      bondLine: strategy ? "No" : "",
+      selectLine: strategy ? "Line A" : "",
       totals: strategy ? { total: total, fresh: "2.40", reuse: "0.80", generic: "0.40", specific: "2.80" } : { total: "—", fresh: "—", reuse: "—", generic: "—", specific: "—" },
       groups: groups || { reuse: [], generic: [], specific: [], idle: [] }
     };
@@ -273,8 +330,50 @@
     ["10020", "Sales Design Team"]
   ];
   var DEV_LOCS = ["First R&D Location", "Second R&D Location", "Third R&D Location", "Fourth R&D Location", "RD support after SOP"];
-  var DEV_DIRECT = ["Prototype - Internal Tools", "Prototype - Internal Parts", "Travel Costs", "Testing - Materials"];
-  var DEV_MACHINES = ["Big Climate Chamber", "Small Climate Chamber (EU only)", "Ambient (CN only)", "S&R"];
+  var DEV_DIRECT = [
+    ["Prototype - Internal Tools", false],
+    ["Prototype - Internal Parts", false],
+    ["Sample cost - saleable", false],
+    ["Sample cost - non-saleable", false],
+    ["Testing - Materials", false],
+    ["Testing Machine cost", true],
+    ["FuSa engineering cost", false],
+    ["Electrical Materials", false],
+    ["Electric Development supplier", false],
+    ["Outsourced expenses (testing)", false],
+    ["Travel Costs", false]
+  ];
+  var DEV_MACHINES = [
+    "Big Climate Chamber",
+    "Small Climate Chamber (EU only)",
+    "Solar (EU only)",
+    "Salt Spray",
+    "Climatized Durability Shaker (Z)",
+    "Climatized 6DOF Shaker (EU only)",
+    "Noise",
+    "S&R",
+    "Water Testing",
+    "Strength",
+    "Ambient (CN only)",
+    "Durability Controller (CN only)",
+    "CAE Engineering_Machine (CN only)"
+  ];
+  var WEIGHT_CLASSES = [
+    "Glass",
+    "Motors",
+    "Electronic Components",
+    "Wiring Harnesses",
+    "Mechanisms",
+    "Sunshades / Rollo's",
+    "Guides / Aluminium Extrusions",
+    "Metal Formed Parts",
+    "Drive Cables",
+    "Plastic Parts",
+    "Felt / Tapes / Gaskets",
+    "Glue, Grease / Oil",
+    "Rubber Formed Parts, Rubber Seals, Side Covers",
+    "Machined Parts, Fasteners, Springs, Gassprings"
+  ];
 
   function devBag(total, directYear, firstHours) {
     return {
@@ -282,20 +381,30 @@
       roles: DEV_ROLES.map(function (r, i) {
         return { code: r[0], name: r[1], hours: i === 0 && total !== "—" ? "120" : "—", cost: i === 0 && total !== "—" ? "1.20" : "—" };
       }),
-      direct: DEV_DIRECT.map(function (name, i) {
-        return { name: name, year: i === 0 ? (directYear || {}) : {} };
+      direct: DEV_DIRECT.map(function (row, i) {
+        return { name: row[0], calc: !!row[1], year: i === 0 ? (directYear || {}) : {} };
       }),
       locations: DEV_LOCS.map(function (name, i) {
         return { name: name, hours: i === 0 && firstHours ? firstHours : {} };
       }),
       machines: DEV_MACHINES.map(function (name, i) {
         return { name: name, year: i === 0 && total !== "—" ? { 2027: "16" } : {} };
-      })
+      }),
+      matInv: {},
+      extTest: {}
     };
   }
   function fawDev() {
     var hours = { 0: { 2027: "80", 2028: "40" }, 1: { 2027: "120" } };
-    return devBag("5.70", { 2027: "12", 2028: "6" }, hours);
+    var bag = devBag("5.70", { 2027: "12", 2028: "6" }, hours);
+    bag.direct.forEach(function (row) {
+      if (row.name === "Sample cost - saleable") row.year = { 2027: "3" };
+      if (row.name === "FuSa engineering cost") row.year = { 2027: "1.5" };
+    });
+    bag.matInv = { 2027: "2" };
+    bag.extTest = { 2027: "1" };
+    if (bag.machines[2]) bag.machines[2].year = { 2027: "4" };
+    return bag;
   }
   function doneDev(total) { return devBag(total, { 2027: "4" }, { 0: { 2027: "20" } }); }
   function emptyDev() { return devBag("—", {}, null); }
@@ -362,6 +471,8 @@
       rework: filled ? "0.40" : "",
       extTrain: filled ? "1" : "",
       travel: filled ? "0.80" : "",
+      typeClass: filled ? "Direct" : "",
+      operators: filled ? "12" : "",
       accounts: preAccounts(filled),
       sentences: [
         "Pre-PPAP: 20 roofs @ BOM pre-PPAP multiplier x BOM serial price",
@@ -672,11 +783,16 @@
           ]
         },
         labor: bbLabor(),
-        capex: emptyCapex(),
-        dev: emptyDev(),
+        capex: capexBag("3.40", {
+          reuse: [equip({ flow: "OP10", category: "Assembly", desc: "遮阳帘装配夹具改造", qty: "1", piece: "180", totalRo: "180", reuse: "180", brand: "本地" })],
+          generic: [equip({ flow: "OP30", category: "Test", desc: "静音检测台架（部分）", qty: "1", piece: "", totalRo: "—" })],
+          specific: [],
+          idle: []
+        }, "复用亦庄既有总装线，新增部分检测工装（待补充）"),
+        dev: devBag("2.80", { 2027: "6", 2028: "" }, { 0: { 2027: "24" }, 2: { 2027: "16" } }),
         reimb: reimbBag("—", false),
         pre: preBag("—", false),
-        cons: emptyCons(),
+        cons: { sampleTotal: "0.14", rows: [consItem({ code: "MRO-108", name: "无尘擦拭布", local: "擦拭布", qty: "0.5", uom: "片", desc: "帘布清洁", price: "", supplier: "" })] },
         ship: shipBag("4.20", shipLines("1.20", "3.20", "", "0.40"))
       })
     },
@@ -753,6 +869,14 @@
         pm1: flags(true),
         material: doneMaterial("28.40", { pn: "P-5001", desc: "框架焊接", qty: "1", quote: "28.40", pack: "箱", toolCash: "8", toolType: "件价", toolAmt: "0.15" }),
         labor: doneLabor("9.20"),
+        capex: capexBag("4.10", {
+          reuse: [equip({ flow: "OP10", category: "Welding", desc: "焊接机器人复用夹具", qty: "2", piece: "120", totalRo: "240", reuse: "240", brand: "FANUC" })],
+          generic: [],
+          specific: [equip({ flow: "OP40", category: "Fixture", desc: "天窗框架专用检具", qty: "1", piece: "", totalRo: "—" })],
+          idle: []
+        }, "广州工厂现有焊接线改造，专用检具待核价"),
+        dev: devBag("3.10", { 2027: "5" }, { 0: { 2027: "18" }, 1: { 2027: "12" } }),
+        cons: { sampleTotal: "0.16", rows: [consItem({ code: "MRO-205", name: "焊接防飞溅剂", local: "防飞溅剂", qty: "0.2", uom: "ml", desc: "框架焊接防护", price: "0.80", supplier: "" })] },
         ship: shipBag("3.60", shipLines("1.10", "2.20", "0.30", ""))
       }))
     },
@@ -860,7 +984,7 @@
       { id: "reimb", name: "补偿", en: "Cost & Reimbursement", role: "sales", dept: "销售" },
       { id: "pre", name: "投产前", en: "Pre-Launch Costs", role: "pm", dept: "PM" },
       { id: "cons", name: "辅料", en: "Manufacturing consumables", role: "ops", dept: "运营" },
-      { id: "ship", name: "物流", en: "物流与包装", role: "ops", dept: "运营" }
+      { id: "ship", name: "物流", en: "Logistics & Packaging", role: "ops", dept: "运营" }
     ],
     prepSchema: prepSchema,
     fx: { caption: "样例常量 · Forward FX rates Mar. 2026。CNY 对 USD 为 7.12。", cols: fxCols, rows: fxRows },
@@ -876,6 +1000,9 @@
       equip: function () { return equip({}); },
       cons: function () { return consItem({}); }
     },
+    weightClasses: WEIGHT_CLASSES,
+    devDirect: DEV_DIRECT,
+    devMachines: DEV_MACHINES,
     projects: projects
   };
 })(typeof window !== "undefined" ? window : globalThis);
