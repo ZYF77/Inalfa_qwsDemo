@@ -738,7 +738,7 @@
       })
     },
     {
-      id: "bmw", code: "QWS-2026-0002", short: "宝马", name: "宝马 BMW I3 · 天窗框架", due: "2026-11-30", currentStage: 2,
+      id: "bmw", code: "QWS-2026-0002", short: "宝马", name: "宝马 BMW I3 · 天窗框架", due: "2026-11-30", currentStage: 3,
       versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
       forms: forms(Object.assign({
         prep: prepDone({ customerName: "BMW", irs: "QWS-2026-0002", vehicle: "I3 天窗框架", modelYear: "2028", roof: "Frame", plant: "Shenyang", sop: "01/01/2028", eop: "31/01/2035", life: "8 years" }),
@@ -797,7 +797,7 @@
       })
     },
     {
-      id: "gwm", code: "GWM-RMQ-0849", short: "长城", name: "长城汽车 · 天窗导轨总成", due: "2026-12-08", currentStage: 2,
+      id: "gwm", code: "GWM-RMQ-0849", short: "长城", name: "长城汽车 · 天窗导轨总成", due: "2026-12-08", currentStage: 3,
       versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
       forms: forms(Object.assign({
         prep: prepDone({ customerName: "Great Wall", irs: "GWM-RMQ-0849", vehicle: "天窗导轨", plant: "Baoding", sop: "01/08/2027", eop: "31/08/2034", life: "8 years" }),
@@ -850,7 +850,7 @@
       }))
     },
     {
-      id: "nio", code: "NIO-RMQ-0881", short: "蔚来", name: "蔚来 · 全景天幕", due: "2026-12-06", currentStage: 2,
+      id: "nio", code: "NIO-RMQ-0881", short: "蔚来", name: "蔚来 · 全景天幕", due: "2026-12-06", currentStage: 3,
       versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
       forms: forms(Object.assign({}, emptyMods, {
         prep: prepDone({ customerName: "NIO", irs: "NIO-RMQ-0881", vehicle: "全景天幕", modelYear: "2027", roof: "Panorama", plant: "Hefei", sop: "01/09/2027", eop: "31/08/2033", life: "6 years" }),
