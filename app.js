@@ -674,7 +674,7 @@
       v: 3, role: "pm", lang: "zh",
       seen: { faw: true, bhmc: true, bmw: true, fot: true, bb: false, gwm: false, caf: true, chery: true, byd: false, nio: true, honda: false, geely: true, saic: true },
       verOpen: "",
-      ver: {}, forms: {}, external: {}, events: {}, ui: {}, picking: "",
+      ver: {}, forms: {}, external: {}, approve: {}, events: {}, ui: {}, picking: "",
       compare: { left: "faw@v2", right: "faw@v1", open: "" },
       profitCmp: { pid: "", focus: "", on: [] },
       reached: {}, profitOn: {}, freshMark: {}, picker: "",
@@ -687,6 +687,7 @@
       state.ver[p.id] = latest ? latest.id : "v1";
       state.forms[p.id] = clone(p.forms);
       state.external[p.id] = p.id === "bhmc";
+      state.approve[p.id] = p.id === "bhmc" ? [1, 1, 1, 1] : [0, 0, 0, 0];
       state.events[p.id] = [];
     });
     return state;
@@ -703,6 +704,10 @@
         ensureForms(saved.forms[p.id]);
         if (!saved.events[p.id]) saved.events[p.id] = [];
         if (saved.external[p.id] == null) saved.external[p.id] = false;
+        if (!saved.approve) saved.approve = {};
+        if (!Array.isArray(saved.approve[p.id]) || saved.approve[p.id].length !== 4) {
+          saved.approve[p.id] = saved.external[p.id] ? [1, 1, 1, 1] : [0, 0, 0, 0];
+        }
         if (!saved.ver[p.id]) saved.ver[p.id] = base.ver[p.id];
         if (!saved.seen) saved.seen = {};
         if (saved.seen[p.id] == null) saved.seen[p.id] = base.seen[p.id];
@@ -713,6 +718,7 @@
       if (!saved.compare) saved.compare = base.compare;
       if (!saved.profitCmp || typeof saved.profitCmp !== "object") saved.profitCmp = base.profitCmp;
       if (!saved.ui) saved.ui = {};
+      if (!saved.approve) saved.approve = {};
       if (!saved.role) saved.role = "pm";
       if (saved.lang !== "en") saved.lang = "zh";
       if (!saved.reached) saved.reached = {};
@@ -1229,6 +1235,19 @@
     var nav = el.querySelector(".side-nav");
     if (nav) nav.setAttribute("aria-label", t("主导航", "Main navigation"));
     if (grip) grip.setAttribute("aria-label", t("拖动调整侧栏宽度", "Drag to resize sidebar"));
+    syncStickyOffset();
+  }
+  function syncStickyOffset() {
+    var collapsed = sideCollapsed();
+    var projHead = document.querySelector(".proj-head");
+    var quoteHead = collapsed && projHead ? projHead.offsetHeight : 0;
+    document.documentElement.style.setProperty("--quote-head-h", quoteHead + "px");
+    var stack = document.querySelector(".sticky-stack");
+    var inws = document.querySelector(".inws-head");
+    var headH = 0;
+    if (stack) headH = stack.offsetHeight + quoteHead;
+    else if (collapsed && inws) headH = inws.offsetHeight;
+    document.documentElement.style.setProperty("--head-h", headH + "px");
   }
   function sideProjects() {
     return Q.projects.filter(function (p) {
@@ -1364,6 +1383,26 @@
     var dot = !past && lf.gaps.length ? '<i class="side-dot" title="' + esc(t("缺 " + lf.gaps.length + " 项", lf.gaps.length + " missing")) + '"></i>' : "";
     return '<button type="button" class="' + cls + (past ? " is-past" : "") + '" data-act="go" data-hash="' + lf.hash + '"' + (current ? ' data-cur="1" aria-current="page"' : "") + (past ? ' title="' + esc(t("已过阶段，只读", "Past stage, read only")) + '"' : "") + '><span class="side-txt">' + esc(lf.name) + "</span>" + dot + "</button>";
   }
+  function sideQuoteHtml() {
+    if (S.view !== "project" && !(S.view === "input" && !S._inEmpty)) return "";
+    var p = project(S.projectId);
+    if (!p) return "";
+    var ver = versionOf(p);
+    var stage = stageOf(p);
+    var n = stage + 1;
+    var pct = Math.round(n / 8 * 100);
+    var vtxt = "";
+    if (ver && ver.label) {
+      var mark = /V\d+/i.exec(ver.label);
+      vtxt = mark ? mark[0].toUpperCase() : ver.label;
+    }
+    return '<div class="side-quote-top"><p class="side-quote-k">' + esc(t("当前报价", "Current Quote")) + "</p>"
+      + (vtxt ? '<span class="side-quote-ver">' + esc(vtxt) + "</span>" : "")
+      + '</div><p class="side-quote-name">' + esc(p.short) + "</p>"
+      + '<p class="side-quote-stage">' + esc(t("阶段 ", "Stage ")) + '<span class="mono">' + pad2(stage) + " / 08</span></p>"
+      + '<div class="side-quote-prog"><span class="side-quote-track" role="progressbar" aria-valuemin="1" aria-valuemax="8" aria-valuenow="' + n + '" aria-valuetext="' + pct + '%"><i style="width:' + (n / 8 * 100) + '%"></i></span>'
+      + '<span class="side-quote-pct mono">' + pct + "%</span></div>";
+  }
   function sideHtml() {
     var view = S.view;
     var trail = (view === "input" || view === "todo") ? "todo" : (view === "project" ? "board" : view);
@@ -1439,6 +1478,13 @@
     applySide();
     var nav = el.querySelector(".side-nav");
     el.querySelector(".side-body").innerHTML = sideHtml();
+    var quote = el.querySelector(".side-quote");
+    if (quote) {
+      var qh = sideQuoteHtml();
+      quote.innerHTML = qh;
+      if (qh) quote.removeAttribute("hidden");
+      else quote.setAttribute("hidden", "");
+    }
     placeInd(!indReady);
     indReady = true;
     var key = S.view + ":" + S.projectId + ":" + S.inputKind + ":" + S.tab;
@@ -1537,6 +1583,7 @@
     el.className = "side";
     el.innerHTML = '<div class="side-head"><button type="button" class="side-toggle" data-act="side-collapse">' + ico("panel") + '</button></div>'
       + '<nav class="side-nav"><i class="side-ind" aria-hidden="true"></i><div class="side-body"></div></nav>'
+      + '<div class="side-quote" hidden></div>'
       + '<div class="side-grip" role="separator" aria-orientation="vertical" aria-valuemin="' + SIDE_MIN + '" aria-valuemax="' + SIDE_MAX + '" tabindex="0"></div>';
     document.body.insertBefore(el, app);
     var fly = document.createElement("div");
@@ -1947,7 +1994,7 @@
     var reveal = S._reveal === "rise" && !reducedMotion() ? " is-revealing" : "";
     S._reveal = "";
     var ro = isPastView(p) ? " is-readonly" : "";
-    return '<div class="sticky-stack">' + projHead(p) + stageTools(p) + stepper(p) + '</div><div class="work"><div class="main' + reveal + ro + '">' + inner + "</div>" + vRail(p) + "</div>";
+    return projHead(p) + '<div class="sticky-stack">' + stageTools(p) + stepper(p) + '</div><div class="work"><div class="main' + reveal + ro + '">' + inner + "</div>" + vRail(p) + "</div>";
   }
   function fillBtn(pid, hash, label) {
     return '<p><button type="button" class="btn btn-sm" data-act="go" data-hash="' + hash + '">' + label + "</button></p>";
@@ -3089,39 +3136,201 @@
       return '<div class="wf-col"><span class="wf-num mono ' + numCls + '">' + esc(c.v) + '</span><div class="wf-track"><i class="wf-bar ' + c.cls + '" style="bottom:' + Math.max(c.bottom, 0).toFixed(1) + "%;height:" + c.height.toFixed(1) + '%"></i></div><span class="wf-lab">' + esc(c.name) + "</span></div>";
     }).join("") + "</div>";
   }
-  function approveRecord(p) {
+  function approveFlags(p) {
+    if (!S.approve) S.approve = {};
+    var cur = S.approve[p.id];
+    if (!Array.isArray(cur) || cur.length !== 4) {
+      cur = externalOf(p) ? [1, 1, 1, 1] : [0, 0, 0, 0];
+      S.approve[p.id] = cur;
+    }
+    if (externalOf(p) && !cur[3]) {
+      cur = [1, 1, 1, 1];
+      S.approve[p.id] = cur;
+    }
+    return cur;
+  }
+  function approveReady(p) {
+    var f = approveFlags(p);
+    return !!(f[0] && f[1] && f[2]);
+  }
+  function setApproveStep(p, step, on) {
+    var f = approveFlags(p).slice();
+    f[step] = on ? 1 : 0;
+    S.approve[p.id] = f;
+  }
+  function markExternal(p) {
+    if (!p) return false;
+    var already = externalOf(p);
+    var qv = versionOf(p);
+    if (S.verExternal && S.verExternal[p.id] && qv && Object.prototype.hasOwnProperty.call(S.verExternal[p.id], qv.id)) S.verExternal[p.id][qv.id] = true;
+    else S.external[p.id] = true;
+    if (!S.approve) S.approve = {};
+    S.approve[p.id] = [1, 1, 1, 1];
+    return !already;
+  }
+  function approveRecord(p, editing) {
     function who(roleId, roleLabel) {
       return personName(bag(p.id).assign[roleId]) || roleLabel;
     }
-    var steps = [
-      [t("报价提交", "Quote submitted"), who("pm", t("报价项目经理", "Quotation PM")), true],
-      [t("财务控制审核", "Finance control review"), who("finance", t("财务", "Finance")), true],
-      [t("销售总监审核", "Sales director review"), who("sales", t("销售", "Sales")), true],
-      [t("授权对外报价", "Authorize external quote"), who("sales", t("销售", "Sales")), !!externalOf(p)]
+    var flags = approveFlags(p);
+    var canEdit = !!editing && !isPastView(p);
+    var defs = [
+      [t("报价提交", "Quote submitted"), who("pm", t("报价项目经理", "Quotation PM"))],
+      [t("财务控制审核", "Finance control review"), who("finance", t("财务", "Finance"))],
+      [t("销售总监审核", "Sales director review"), who("sales", t("销售", "Sales"))],
+      [t("授权对外报价", "Authorize external quote"), who("sales", t("销售", "Sales"))]
     ];
-    var lis = steps.map(function (s) {
-      var state = s[2]
-        ? '<span class="approve-state is-pass">' + checkSvg() + esc(t("已通过", "Passed")) + "</span>"
-        : '<span class="approve-state is-wait">' + esc(t("待处理", "Pending")) + "</span>";
-      return '<li class="' + (s[2] ? "is-pass" : "is-wait") + '"><span class="approve-title">' + esc(s[0]) + '</span><span class="approve-who">' + esc(s[1]) + "</span>" + state + "</li>";
+    var next = -1;
+    for (var i = 0; i < flags.length; i++) {
+      if (!flags[i]) { next = i; break; }
+    }
+    var lis = defs.map(function (s, idx) {
+      var passed = !!flags[idx];
+      var isCurrent = canEdit && idx === next;
+      var cls = passed ? "is-pass" : (isCurrent ? "is-current" : "is-wait");
+      var state;
+      if (passed) state = '<span class="approve-state is-pass">' + checkSvg() + esc(t("已通过", "Passed")) + "</span>";
+      else if (isCurrent) state = '<button type="button" class="btn btn-sm btn-primary" data-act="approve-pass" data-step="' + idx + '">' + t("通过", "Pass") + "</button>";
+      else state = '<span class="approve-state is-wait">' + esc(t("待处理", "Pending")) + "</span>";
+      return '<li class="' + cls + '"><span class="approve-title">' + esc(s[0]) + '</span><span class="approve-who">' + esc(s[1]) + "</span>" + state + "</li>";
     }).join("");
-    return '<section class="approve-log" aria-label="' + t("审批记录", "Approval record") + '"><h3>' + t("审批记录", "Approval record") + "</h3><ol>" + lis + "</ol></section>";
+    return '<section class="approve-log" aria-label="' + t("审批记录", "Approval record") + '"><h3 class="quote-h">' + t("审批记录", "Approval record") + "</h3><ol>" + lis + "</ol></section>";
   }
-  function quoteView(p) {
-    if (stageOf(p) < 7) return '<p class="empty">' + t("还没到这一步。", "Not reached yet.") + "</p>";
-    var profit = profitOf(p);
-    if (!profit) return approveRecord(p) + '<p class="empty">' + t("尚未出结果", "No result yet") + "</p>";
-    var prices = profit.years.map(function (y) {
-      return '<article class="kpi"><div class="mist">' + y.y + '</div><div class="mono">' + esc(y.price) + '</div><div class="zh">' + t("净价", "Net price") + "</div></article>";
-    }).join("");
-    var on = !!externalOf(p);
-    var stamp = on ? '<span class="stamp">' + t("已对外报价", "Quoted externally") + "</span>" : "";
-    var btn = '<button type="button" class="btn btn-primary" data-act="external"' + (on ? " disabled" : "") + ">" + t("确认是否对外报价", "Confirm external quote") + "</button>";
+  function quoteSummary(p, profit) {
     var metrics = (versionOf(p) && versionOf(p).metrics) || {};
     var priceShow = metrics.price != null && metrics.price !== "" ? metrics.price : (profit.years[0] ? profit.years[0].price : "—");
-    return approveRecord(p)
-      + '<div class="kpi-row"><article class="kpi"><div class="mist">EBIT%</div><div class="mono">' + esc(profit.ebit) + '</div></article><article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(profit.npv) + ' k¥</div></article><article class="kpi"><div class="mist">' + t("净报价", "Net price") + '</div><div class="mono">' + esc(priceShow) + '</div></article><article class="kpi"><div class="mist">' + t("从哪一年开始盈利", "Profitable from") + '</div><div class="mono">' + esc(profit.profitFrom) + "</div></article></div>"
-      + "<h3>" + t("分年净价", "Net price by year") + "</h3><div class=\"kpi-row\">" + prices + '</div><div class="confirm-row">' + btn + stamp + "</div>";
+    return '<div class="kpi-row quote-sum">'
+      + '<article class="kpi"><div class="mist">EBIT%</div><div class="mono">' + esc(profit.ebit) + '</div></article>'
+      + '<article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(profit.npv) + ' k¥</div></article>'
+      + '<article class="kpi"><div class="mist">' + t("净报价", "Net price") + '</div><div class="mono">' + esc(priceShow) + "</div></article>"
+      + '<article class="kpi"><div class="mist">' + t("从哪一年开始盈利", "Profitable from") + '</div><div class="mono">' + esc(profit.profitFrom) + "</div></article></div>";
+  }
+  function quoteYearStrip(p, profit) {
+    var years = profit.years || [];
+    if (!years.length) {
+      years = [
+        { y: 2027, price: "45.80" }, { y: 2028, price: "45.25" }, { y: 2029, price: "44.71" },
+        { y: 2030, price: "44.17" }, { y: 2031, price: "43.64" }
+      ];
+    }
+    var head = years.map(function (y) { return "<th>" + esc(y.y) + "</th>"; }).join("");
+    var cells = years.map(function (y) { return '<td class="num mono">' + esc(y.price) + "</td>"; }).join("");
+    return '<section class="year-strip" aria-label="' + t("分年净价", "Net price by year") + '">'
+      + '<div class="year-strip-label">' + t("分年净价", "Net price by year") + "</div>"
+      + '<div class="year-scroll"><table class="sheet-table year-strip-table"><thead><tr><th></th>' + head + "</tr></thead>"
+      + "<tbody><tr><th>" + t("净价", "Net") + "</th>" + cells + "</tr></tbody></table></div></section>";
+  }
+  function quotePreview(p, profit) {
+    var prep = bag(p.id).prep || {};
+    var vol = bag(p.id).volume || {};
+    var years = profit.years || [];
+    var demo = !years.length;
+    if (demo) {
+      years = [
+        { y: 2027, price: "45.80" }, { y: 2028, price: "45.25" }, { y: 2029, price: "44.71" },
+        { y: 2030, price: "44.17" }, { y: 2031, price: "43.64" }
+      ];
+    }
+    var firstPrice = years[0] ? years[0].price : "—";
+    var head = years.map(function (y) { return "<th>" + esc(y.y) + "</th>"; }).join("");
+    var netRow = years.map(function (y) { return '<td class="num mono">' + esc(y.price) + "</td>"; }).join("");
+    var ltaRow = years.map(function (y, i) {
+      if (i === 0) return "<td class=\"num\">—</td>";
+      var raw = vol.ltaNet && vol.ltaNet[y.y];
+      if (!blank(raw)) {
+        var n = Number(raw);
+        var txt = isNaN(n) ? String(raw) : ("−" + Math.abs(n) + "%");
+        return '<td class="num mono neg">' + esc(txt) + "</td>";
+      }
+      if (demo) return '<td class="num mono neg">−1.2%</td>';
+      var prev = Number(years[i - 1].price);
+      var cur = Number(y.price);
+      if (!isNaN(prev) && prev && !isNaN(cur)) {
+        var pct = Math.round(((cur / prev) - 1) * 1000) / 10;
+        return '<td class="num mono' + (pct < 0 ? " neg" : "") + '">' + (pct > 0 ? "+" : "") + pct + "%</td>";
+      }
+      return "<td class=\"num\">—</td>";
+    }).join("");
+    var projName = [prep.customerName, prep.vehicle || prep.roof].filter(Boolean).join(" · ") || (p.short || p.name || "—");
+    var code = prep.quoteNo || p.code || "—";
+    var on = !!externalOf(p);
+    var status = on
+      ? t("已生成 · 已授权", "Ready · Authorized")
+      : t("已生成 · 待授权", "Ready · Pending auth");
+    function term(k, v) {
+      return '<div class="term"><span class="term-k">' + esc(k) + '</span><span class="term-v">' + esc(v || "—") + "</span></div>";
+    }
+    var ltaHint = "";
+    years.slice(1).some(function (y) {
+      var raw = vol.ltaNet && vol.ltaNet[y.y];
+      if (!blank(raw)) { ltaHint = String(raw).replace(/%/g, "") + "% / " + t("年", "yr"); return true; }
+      return false;
+    });
+    if (!ltaHint) ltaHint = demo ? "1.2% / " + t("年", "yr") : t("见分年表", "See yearly table");
+    var pay = !blank(prep.dso) ? (prep.dso + " " + t("天", "Days")) : (!blank(prep.dpo) ? (prep.dpo + " " + t("天", "Days")) : t("待填", "TBD"));
+    var frame = (prep.sop || prep.eop)
+      ? ((prep.sop || "—") + " – " + (prep.eop || "—"))
+      : (prep.life || t("待填", "TBD"));
+    var terms = term(t("报价有效期", "Quote validity"), prep.quoteDue || t("待填", "TBD"))
+      + term(t("年降机制", "Annual LTA"), ltaHint)
+      + term(t("付款条件", "Payment terms"), pay)
+      + term(t("币种", "Currency"), prep.currency || "CNY")
+      + term(t("贸易术语", "Incoterms"), prep.incoterms || t("待填", "TBD"))
+      + term(t("生产地点", "Plant"), prep.plant || t("待填", "TBD"))
+      + term(t("框架协议期", "Framework term"), frame);
+    return '<section class="quote-preview sheet">'
+      + '<div class="quote-preview-head"><div><h3 class="quote-h">' + t("对外报价单预览", "External quote preview") + "</h3>"
+      + '<p class="mist">' + t("审批通过后由销售授权发出", "Sales authorizes after approval") + "</p></div>"
+      + '<div class="quote-price-block"><div class="quote-price-value mono">¥' + esc(firstPrice) + "</div>"
+      + '<div class="mist">' + t("SOP 首年净价", "SOP Year-1 net price") + "</div>"
+      + '<div class="quote-price-status' + (on ? " is-on" : "") + '">' + esc(status) + "</div></div></div>"
+      + '<p class="quote-project"><b>' + esc(projName) + '</b><span class="code">' + esc(code) + "</span></p>"
+      + '<div class="year-scroll"><table class="sheet-table year-strip-table"><thead><tr><th></th>' + head + "</tr></thead><tbody>"
+      + "<tr><th>" + t("分年净报价", "Net by year") + "</th>" + netRow + "</tr>"
+      + "<tr><th>" + t("年降", "LTA") + "</th>" + ltaRow + "</tr></tbody></table></div>"
+      + '<div class="terms">' + terms + "</div></section>";
+  }
+  function sendChecklist(p) {
+    var on = !!externalOf(p);
+    var items = [
+      [true, t("年份价格与年降机制与审批结论一致", "Yearly prices & LTA match approval")],
+      [true, t("汇率有效期与报价条款已标注", "FX validity & quote terms noted")],
+      [true, t("模具分摊与所有权条款已确认", "Tooling amortization & ownership confirmed")],
+      [true, t("关键条款已用现有字段填齐", "Key terms filled from prep fields")],
+      [on, t("客户目标价偏差已附录说明", "Target-price gap appendix attached")],
+      [on, t("授权对外报价已完成", "External quote authorized")]
+    ];
+    var passN = items.filter(function (it) { return it[0]; }).length;
+    var lis = items.map(function (it) {
+      if (it[0]) {
+        return '<li class="check-item is-ok"><span class="check-mark" aria-hidden="true">' + checkSvg() + "</span><span>" + esc(it[1]) + "</span></li>";
+      }
+      return '<li class="check-item is-wait"><span class="check-mark" aria-hidden="true">!</span><span>' + esc(it[1]) + '</span><span class="tag-pending">' + t("待审批", "Pending") + "</span></li>";
+    }).join("");
+    return '<section class="send-check sheet"><div class="send-check-head"><div><h3 class="quote-h">' + t("发出前检查", "Pre-send checklist") + "</h3>"
+      + '<p class="mist">Checklist — ' + t("发送前自检", "self-check before send") + "</p></div>"
+      + '<span class="check-ratio mono">' + passN + " / " + items.length + " " + t("通过", "pass") + "</span></div>"
+      + '<ul class="check-list">' + lis + "</ul></section>";
+  }
+  function quoteView(p, editing) {
+    if (stageOf(p) < 7) return '<p class="empty">' + t("还没到这一步。", "Not reached yet.") + "</p>";
+    var profit = profitOf(p);
+    var top = "";
+    if (profit) top = quoteSummary(p, profit) + quoteYearStrip(p, profit);
+    else top = '<p class="empty">' + t("尚未出结果", "No result yet") + "</p>";
+    var mid = approveRecord(p, editing);
+    if (editing) {
+      if (!profit) return top + mid;
+      var on = !!externalOf(p);
+      var ready = approveReady(p);
+      var stamp = on ? '<span class="stamp">' + t("已对外报价", "Quoted externally") + "</span>" : "";
+      var disabled = on || !ready ? " disabled" : "";
+      var title = !ready && !on ? ' title="' + esc(t("请先完成前三项审批", "Pass the first three approvals first")) + '"' : "";
+      var btn = '<button type="button" class="btn btn-primary" data-act="external"' + disabled + title + ">" + t("确认是否对外报价", "Confirm external quote") + "</button>";
+      return top + mid + '<div class="confirm-row">' + btn + stamp + "</div>";
+    }
+    if (!profit) return top + mid;
+    return top + mid + quotePreview(p, profit) + sendChecklist(p);
   }
 
   function prepLook(p) {
@@ -3511,7 +3720,7 @@
       return '<article class="sheet look-card">' + lookHead(p, 4, tab, meta.name) + '<p class="en">' + esc(meta.en) + '</p><p class="mono">合计 ' + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + '</p><p>' + (gaps.length ? "缺：" + esc(gaps.join("、")) : "已齐") + "</p></article>";
     }
     if (stage === 6) return profitView(p, tab);
-    return (editing ? "" : lookHead(p, 7, tab, t("报价结论", "Quotation"))) + quoteView(p);
+    return (editing ? "" : lookHead(p, 7, tab, t("报价结论", "Quotation"))) + quoteView(p, editing);
   }
   function panel(p, stage) {
     if (stage > stageOf(p)) return '<p class="empty">还没到这一步。</p>';
@@ -3575,7 +3784,8 @@
     var dock = '<footer class="inws-dock"><div class="dock-in">' + nav(prev, -1) + nav(next, 1)
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
-    return '<div class="inws">' + head + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + '</h2><nav class="leaf-anchors" data-anchors hidden><ol class="anchor-list"></ol></nav>' + inner + "</section></div>" + dock + "</div>";
+    var anchors = stage === 7 ? "" : '<nav class="leaf-anchors" data-anchors hidden><ol class="anchor-list"></ol></nav>';
+    return '<div class="inws">' + head + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + anchors + inner + "</section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
@@ -4149,6 +4359,8 @@
     extSnap[newId] = false;
     if (!S.verExternal) S.verExternal = {};
     S.verExternal[pid] = extSnap;
+    if (!S.approve) S.approve = {};
+    S.approve[pid] = [0, 0, 0, 0];
     S.ver[pid] = newId;
     S.look = 0;
     pushEvent(pid, "新一轮", "按 " + prev.label + " 复制填报，开 V" + num + "。回到报价准备。对外报价已清，盈利尚未出结果。");
@@ -4172,7 +4384,7 @@
     if (act !== "ver-toggle" && act !== "ver-pick" && S.verOpen) S.verOpen = "";
     var pid = S.projectId;
     S.focus = "";
-    var lockEdit = { add: 1, del: 1, assign: 1, pick: 1, "confirm-stage": 1, "confirm-pm1": 1, "enter-pm2": 1, external: 1 };
+    var lockEdit = { add: 1, del: 1, assign: 1, pick: 1, "confirm-stage": 1, "confirm-pm1": 1, "enter-pm2": 1, external: 1, "approve-pass": 1 };
     if (lockEdit[act] && isPastView(project(pid))) return;
     if (act === "ver-toggle") {
       S.verOpen = S.verOpen === t.dataset.key ? "" : t.dataset.key;
@@ -4451,12 +4663,32 @@
       return;
     }
     if (act === "del") { delPath(bag(pid), t.dataset.path); save(); render(); return; }
+    if (act === "approve-pass") {
+      var ap = project(pid);
+      if (!ap || isPastView(ap)) return;
+      var step = Number(t.dataset.step);
+      if (isNaN(step) || step < 0 || step > 3) return;
+      var flags = approveFlags(ap);
+      for (var ai = 0; ai < step; ai++) if (!flags[ai]) return;
+      if (flags[step]) return;
+      setApproveStep(ap, step, true);
+      var aWho = personName(bag(pid).assign[step === 1 ? "finance" : (step === 0 ? "pm" : "sales")]) || (step === 1 ? "财务" : (step === 0 ? "PM" : "销售"));
+      var aLabel = [t("报价提交", "Quote submitted"), t("财务控制审核", "Finance control review"), t("销售总监审核", "Sales director review"), t("授权对外报价", "Authorize external quote")][step];
+      if (step === 3) {
+        markExternal(ap);
+        pushEvent(pid, "已对外", aWho + " " + aLabel + " · " + t("确认对外报价", "confirmed external quote") + "。");
+      } else {
+        pushEvent(pid, "审批", aWho + " · " + aLabel + " · " + t("已通过", "Passed") + "。");
+      }
+      save();
+      render();
+      return;
+    }
     if (act === "external") {
       var qp = project(pid);
       if (!qp || externalOf(qp)) return;
-      var qv = versionOf(qp);
-      if (S.verExternal && S.verExternal[pid] && qv && Object.prototype.hasOwnProperty.call(S.verExternal[pid], qv.id)) S.verExternal[pid][qv.id] = true;
-      else S.external[pid] = true;
+      if (!approveReady(qp)) return;
+      markExternal(qp);
       var who = personName(bag(pid).assign.sales) || "销售";
       pushEvent(pid, "已对外", who + " 确认对外报价。");
       save();
@@ -4585,10 +4817,11 @@
     var card = document.querySelector(".leaf-anchors[data-anchors]");
     var scope = document.querySelector(".inws-main");
     if (!card || !scope) return;
+    if (S.inputKind === "quote" || KIND[S.inputKind] === 7) return;
     var seen = {};
     var heads = [];
     Array.prototype.forEach.call(scope.querySelectorAll("h2, h3"), function (h) {
-      if (h.classList.contains("leaf-title") || h.closest(".pm-item, .pm-head, .overlay, .kpi")) return;
+      if (h.classList.contains("leaf-title") || h.classList.contains("quote-h") || h.closest(".pm-item, .pm-head, .overlay, .kpi, .quote-preview, .send-check, .approve-log, .year-strip")) return;
       var text = h.textContent.replace(/\s+/g, " ").trim();
       if (!text || seen[text] || heads.length >= 12) return;
       seen[text] = true;
@@ -4618,8 +4851,7 @@
   function paintMotion() {
     var bar = document.querySelector(".topbar");
     if (bar) document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px");
-    var stack = document.querySelector(".sticky-stack, .inws-head");
-    document.documentElement.style.setProperty("--head-h", (stack ? stack.offsetHeight : 0) + "px");
+    syncStickyOffset();
     paintAnchors();
     bindCurveHover();
     var band = document.querySelector(".rail-blue");
