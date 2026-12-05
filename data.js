@@ -219,8 +219,13 @@
       ]
     };
   }
-  function doneMaterial(total, row) {
-    return { sampleTotal: total, rows: [part(Object.assign({ pn: "P-1", desc: "样例零件", qty: "1", weight: "1", supplier: "本地", quote: "10", pack: "箱", toolCash: "1", toolType: "件价", toolAmt: "0.10" }, row || {}))] };
+  function doneMaterial(total, row, commodity) {
+    var r = Object.assign({
+      pn: "P-1", desc: "样例零件", qty: "1", weight: "1", supplier: "本地", quote: "10",
+      pack: "箱", toolCash: "1", toolType: "件价", toolAmt: "0.10"
+    }, row || {});
+    if (commodity) r.commodity = commodity;
+    return { sampleTotal: total, rows: [part(r)] };
   }
 
   function op(o) {
@@ -418,7 +423,29 @@
     "Specific equipment/investment",
     "Generic(incl reuse) equipment/investment"
   ];
-  function reimbBag(total, filled) {
+  function reimbBag(total, filled, opts) {
+    opts = opts || {};
+    var years = opts.years && opts.years.length ? opts.years.slice() : [2027];
+    var piecesStr = filled ? String(opts.pieces != null ? opts.pieces : "676000") : "";
+    var cashBases = [12, 5, 8, 3, 4, 7, 2];
+    function decliningYears(base) {
+      var o = {};
+      years.forEach(function (y, i) {
+        o[y] = String(Math.max(1, Math.round(base * Math.pow(0.8, i))));
+      });
+      return o;
+    }
+    function spanYears(values) {
+      var o = {};
+      var n = Math.min(values.length, years.length);
+      for (var i = 0; i < n; i++) o[years[i]] = String(values[i]);
+      return o;
+    }
+    function sampleYears() {
+      var o = {};
+      years.forEach(function (y, i) { o[y] = i < 3 && filled ? "样例" : "—"; });
+      return o;
+    }
     return {
       sampleTotal: total,
       cats: CATS.map(function (name, i) {
@@ -426,7 +453,7 @@
           name: name,
           totalCost: filled ? ["120", "40", "80", "15", "20", "60", "10"][i] : "—",
           type: filled ? "件价" : "",
-          pieces: filled ? "676000" : "",
+          pieces: piecesStr,
           cashRo: "—",
           pieceRo: filled ? "0.10" : "—",
           notReimb: "—",
@@ -434,12 +461,12 @@
           covered: "—"
         };
       }),
-      cash: CATS.map(function () { return filled ? { 2027: "10" } : {}; }),
-      qsCust: filled ? { 2027: "-1.0" } : {},
-      qsSup: filled ? { 2027: "1.0" } : {},
-      vave: filled ? { 2027: "2" } : {},
-      vaveYearRo: { 2027: filled ? "样例" : "—" },
-      vaveCarryRo: { 2027: filled ? "样例" : "—" },
+      cash: CATS.map(function (_n, i) { return filled ? decliningYears(cashBases[i]) : {}; }),
+      qsCust: filled ? spanYears(["-1.0", "-0.8", "-0.5"]) : {},
+      qsSup: filled ? spanYears(["1.0", "0.8", "0.5"]) : {},
+      vave: filled ? spanYears(["2", "1.5", "1"]) : {},
+      vaveYearRo: sampleYears(),
+      vaveCarryRo: sampleYears(),
       q1: filled ? "No" : "",
       q2: filled ? "No" : ""
     };
@@ -752,7 +779,7 @@
         assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
         volume: fawVol, pm1: flags(true), pm2: pm2(true),
         material: fawMaterial(), labor: fawLabor(), capex: fawCapex(), dev: fawDev(),
-        reimb: reimbBag("0.80", true), pre: preBag("1.10", true), cons: fawCons(),
+        reimb: reimbBag("0.80", true, { years: FAW_Y, pieces: "636000" }), pre: preBag("1.10", true), cons: fawCons(),
         ship: shipBag("7.80", shipLines("2.10", "3.80", "1.40", "0.50"))
       })
     },
@@ -770,9 +797,9 @@
         }),
         assign: crew({ sales: "lilei", pm: "zhulin", buy: "lixue", rd: "chenchen", ame: "machao", ops: "wanglei" }),
         volume: bhmcVol, pm1: flags(true), pm2: pm2(true),
-        material: doneMaterial("61.00", { pn: "P-2001", desc: "撑杆本体", qty: "2", quote: "38.00", toolCash: "30" }),
+        material: doneMaterial("61.00", { pn: "P-2001", desc: "撑杆本体", qty: "2", quote: "38.00", toolCash: "30" }, "Machined Parts, Fasteners, Springs, Gassprings"),
         labor: doneLabor("14.20"), capex: doneCapex("6.80"), dev: doneDev("7.50"),
-        reimb: reimbBag("1.50", true), pre: preBag("2.40", true), cons: doneCons("0.22"),
+        reimb: reimbBag("1.50", true, { years: FAW_Y, pieces: "414000" }), pre: preBag("2.40", true), cons: doneCons("0.22"),
         ship: shipBag("9.10", shipLines("2.80", "4.40", "1.20", "0.70"))
       })
     },
@@ -817,8 +844,8 @@
         material: {
           sampleTotal: "37.70",
           rows: [
-            part({ pn: "P-3001", desc: "帘布总成", qty: "1", weight: "0.60", supplier: "本地", quote: "22.40", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.20" }),
-            part({ pn: "P-3003", desc: "电机", qty: "1", weight: "0.30", supplier: "外购", quote: "11.20", pack: "箱", toolCash: "", toolType: "", toolAmt: "" })
+            part({ pn: "P-3001", desc: "帘布总成", qty: "1", weight: "0.60", supplier: "本地", quote: "22.40", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.20", commodity: "Sunshades / Rollo's" }),
+            part({ pn: "P-3003", desc: "电机", qty: "1", weight: "0.30", supplier: "外购", quote: "11.20", pack: "箱", toolCash: "", toolType: "", toolAmt: "", commodity: "Motors" })
           ]
         },
         labor: bbLabor(),
@@ -829,7 +856,7 @@
           idle: []
         }, "复用亦庄既有总装线，新增部分检测工装（待补充）"),
         dev: devBag("2.80", { 2027: "6", 2028: "" }, { 0: { 2027: "24" }, 2: { 2027: "16" } }),
-        reimb: reimbBag("0.60", true),
+        reimb: reimbBag("0.60", true, { years: BB_Y, pieces: "291000" }),
         pre: preBag("0.90", true),
         cons: { sampleTotal: "0.14", rows: [consItem({ code: "MRO-108", name: "无尘擦拭布", local: "擦拭布", qty: "0.5", uom: "片", desc: "帘布清洁", price: "0.28", supplier: "本地", supplierCode: "S-BB", lineTotal: "0.14" })] },
         ship: shipBag("4.20", shipLines("1.20", "3.20", "", "0.40"))
@@ -869,9 +896,14 @@
         assign: fullCrew,
         volume: volumeDone([2027, 2028, 2029], { customer: [40, 60, 55], basePrice: "110.00" }),
         pm1: flags(true),
-        pm2: { material: true, labor: true, capex: true, dev: false, reimb: false, pre: false, cons: false, ship: false },
-        material: doneMaterial("42.00", { pn: "P-4001", desc: "玻璃总成", qty: "1", quote: "42.00", pack: "箱", toolCash: "10", toolType: "件价", toolAmt: "0.20" }),
-        labor: doneLabor("8.00")
+        pm2: { material: true, labor: true, capex: true, dev: false, reimb: true, pre: true, cons: true, ship: true },
+        material: doneMaterial("42.00", { pn: "P-4001", desc: "玻璃总成", qty: "1", quote: "42.00", pack: "箱", toolCash: "10", toolType: "件价", toolAmt: "0.20" }, "Glass"),
+        labor: doneLabor("8.00"),
+        capex: doneCapex("2.60"),
+        reimb: reimbBag("0.45", true, { years: [2027, 2028, 2029], pieces: "146000" }),
+        pre: preBag("0.70", true),
+        cons: doneCons("0.12"),
+        ship: shipBag("3.10", shipLines("0.90", "1.70", "0.30", "0.20"))
       }))
     },
     {
@@ -906,7 +938,7 @@
         assign: crew({ sales: "zhangmin", pm: "xiaoli", buy: "lixue", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
         volume: volumeDone([2027, 2028, 2029, 2030], { customer: [36, 52, 48, 30], basePrice: "118.00" }),
         pm1: flags(true),
-        material: doneMaterial("28.40", { pn: "P-5001", desc: "框架焊接", qty: "1", quote: "28.40", pack: "箱", toolCash: "8", toolType: "件价", toolAmt: "0.15" }),
+        material: doneMaterial("28.40", { pn: "P-5001", desc: "框架焊接", qty: "1", quote: "28.40", pack: "箱", toolCash: "8", toolType: "件价", toolAmt: "0.15" }, "Metal Formed Parts"),
         labor: doneLabor("9.20"),
         capex: capexBag("4.10", {
           reuse: [equip({ flow: "OP10", category: "Welding", desc: "焊接机器人复用夹具", qty: "2", piece: "120", totalRo: "240", reuse: "240", brand: "FANUC" })],
@@ -915,7 +947,7 @@
           idle: []
         }, "广州工厂现有焊接线改造，专用检具待核价"),
         dev: devBag("3.10", { 2027: "5" }, { 0: { 2027: "18" }, 1: { 2027: "12" } }),
-        reimb: reimbBag("0.75", true),
+        reimb: reimbBag("0.75", true, { years: [2027, 2028, 2029, 2030], pieces: "156000" }),
         pre: preBag("1.20", true),
         cons: { sampleTotal: "0.16", rows: [consItem({ code: "MRO-205", name: "焊接防飞溅剂", local: "防飞溅剂", qty: "0.2", uom: "ml", desc: "框架焊接防护", price: "0.80", supplier: "本地", supplierCode: "S-GH", lineTotal: "0.16" })] },
         ship: shipBag("3.60", shipLines("1.10", "2.20", "0.30", ""))
@@ -929,9 +961,14 @@
         assign: crew({ sales: "lilei", pm: "zhulin", buy: "wangmin", rd: "chenchen" }),
         volume: volumeDone([2027, 2028, 2029], { customer: [22, 40, 36], basePrice: "64.00" }),
         pm1: flags(true),
-        pm2: { material: true, labor: false, capex: false, dev: true, reimb: false, pre: false, cons: false, ship: false },
-        material: doneMaterial("18.60", { pn: "P-6001", desc: "导轨", qty: "2", quote: "9.30", pack: "箱", toolCash: "6", toolType: "件价", toolAmt: "0.08" }),
-        labor: doneLabor("6.40")
+        pm2: { material: true, labor: false, capex: false, dev: true, reimb: true, pre: true, cons: true, ship: true },
+        material: doneMaterial("18.60", { pn: "P-6001", desc: "导轨", qty: "2", quote: "9.30", pack: "箱", toolCash: "6", toolType: "件价", toolAmt: "0.08" }, "Guides / Aluminium Extrusions"),
+        labor: doneLabor("6.40"),
+        dev: doneDev("2.20"),
+        reimb: reimbBag("0.35", true, { years: [2027, 2028, 2029], pieces: "92000" }),
+        pre: preBag("0.55", true),
+        cons: doneCons("0.10"),
+        ship: shipBag("2.40", shipLines("0.70", "1.30", "0.20", "0.20"))
       }))
     },
     {
@@ -961,8 +998,14 @@
         volume: volumeDone([2027, 2028, 2029], { customer: [40, 70, 70], basePrice: "76.00" }),
         pm1: flags(true),
         pm2: pm2(true),
-        material: doneMaterial("32.00", { pn: "P-7001", desc: "支架", qty: "1", quote: "32.00", pack: "箱", toolCash: "4", toolType: "现金", toolAmt: "0" }),
-        labor: doneLabor("8.00")
+        material: doneMaterial("32.00", { pn: "P-7001", desc: "支架", qty: "1", quote: "32.00", pack: "箱", toolCash: "4", toolType: "现金", toolAmt: "0" }, "Metal Formed Parts"),
+        labor: doneLabor("8.00"),
+        capex: doneCapex("3.20"),
+        dev: doneDev("2.80"),
+        reimb: reimbBag("0.55", true, { years: [2027, 2028, 2029], pieces: "169000" }),
+        pre: preBag("0.85", true),
+        cons: doneCons("0.14"),
+        ship: shipBag("3.40", shipLines("1.00", "1.80", "0.40", "0.20"))
       }))
     },
     {
@@ -1022,8 +1065,14 @@
         volume: volumeDone([2027, 2028, 2029], { customer: [50, 90, 80], basePrice: "108.00" }),
         pm1: flags(true),
         pm2: pm2(true),
-        material: doneMaterial("44.00", { pn: "P-8001", desc: "框架焊接", qty: "1", quote: "44.00", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.18" }),
-        labor: doneLabor("11.00")
+        material: doneMaterial("44.00", { pn: "P-8001", desc: "框架焊接", qty: "1", quote: "44.00", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.18" }, "Metal Formed Parts"),
+        labor: doneLabor("11.00"),
+        capex: doneCapex("3.80"),
+        dev: doneDev("3.40"),
+        reimb: reimbBag("0.70", true, { years: [2027, 2028, 2029], pieces: "207000" }),
+        pre: preBag("1.00", true),
+        cons: doneCons("0.16"),
+        ship: shipBag("4.00", shipLines("1.20", "2.10", "0.40", "0.30"))
       }))
     }
   ];

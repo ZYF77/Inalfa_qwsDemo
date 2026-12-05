@@ -38,6 +38,8 @@
   var flyAnchor = null;
   var sideDragging = false;
   var spyQueued = false;
+  var saveTimer = 0;
+  var calcTimer = 0;
 
   function isEn() { return !!(S && S.lang === "en"); }
   function t(zh, en) { return isEn() ? (en || zh) : zh; }
@@ -1246,9 +1248,13 @@
     document.documentElement.style.setProperty("--quote-head-h", quoteHead + "px");
     var stack = document.querySelector(".sticky-stack");
     var inws = document.querySelector(".inws-head");
-    var headH = 0;
-    if (stack) headH = stack.offsetHeight + quoteHead;
-    else if (collapsed && inws) headH = inws.offsetHeight;
+    var volSticky = document.querySelector(".vol-sticky");
+    var inwsStickyH = (!stack && collapsed && inws) ? inws.offsetHeight : 0;
+    document.documentElement.style.setProperty("--inws-sticky-h", inwsStickyH + "px");
+    var headH = quoteHead;
+    if (stack) headH += stack.offsetHeight;
+    else headH += inwsStickyH;
+    if (volSticky) headH += volSticky.offsetHeight;
     document.documentElement.style.setProperty("--head-h", headH + "px");
   }
   function sideProjects() {
@@ -2233,19 +2239,21 @@
     var open = foldOpen(key);
     return '<button type="button" class="fold-head' + (open ? " is-open" : "") + '" data-act="toggle" data-key="' + key + '"><i class="caret" aria-hidden="true"></i><span class="fold-title">' + inner + "</span></button>";
   }
-  function volSummaryHtml(p) {
+  function volCardsHtml(p) {
     var v = bag(p.id).volume || {};
     var c = volumeCalc(Object.assign({}, v, { years: yearsOf(p) }));
     function cell(en, val) {
       return '<div class="vol-cell"><span class="mist">' + esc(en) + '</span><b class="mono">' + esc(val || "—") + "</b></div>";
     }
-    var open = foldOpen("volyears:" + p.id);
-    return '<div class="vol-pin"><div class="vol-grid">'
+    return '<div class="vol-grid">'
       + cell("Customer Planning Volume", c.customerTotal)
       + cell("Internal Planning Volume", c.internalTotal)
       + cell("Max Capacity Planning Volume", c.maxTotal)
       + cell("Base Price (including LTA)", v.basePrice)
-      + "</div>" + foldHead("volyears:" + p.id, t("年份明细", "Year details")) + "</div>";
+      + "</div>";
+  }
+  function volStickyHtml(p) {
+    return '<div class="vol-sticky">' + volCardsHtml(p) + "</div>";
   }
   function volYearsHtml(p) {
     if (S.ui["volyears:" + p.id] === false) return "";
@@ -2264,6 +2272,9 @@
       + roRow("Internal Planning Volume", c.internal, true)
       + roRow("Max Capacity Planning Volume", c.maxCap, true)
       + "</table></div>";
+  }
+  function volFoldHtml(p) {
+    return '<div class="vol-pin">' + foldHead("volyears:" + p.id, t("年份明细", "Year details")) + volYearsHtml(p) + "</div>";
   }
   function volStrip() { return ""; }
   function priceCard(p) {
@@ -2365,10 +2376,12 @@
       return "<tr><th class=\"sticky\">" + esc(name) + "</th><td class=\"num ro\">" + money2(cash) + "</td><td class=\"num ro\">" + money2(amt) + "</td><td class=\"num ro\">" + money2(cash) + "</td></tr>";
     }
     var sumRows = sumRow("Tooling", roll.invAll.tool, roll.invAll.toolAmt) + sumRow("Supplier Gage", roll.invAll.gage, roll.invAll.gageAmt) + sumRow("Packaging", roll.invAll.pack, roll.invAll.packAmt) + sumRow("Test", roll.invAll.test, roll.invAll.testAmt) + sumRow("Other Costs", roll.invAll.other, roll.invAll.otherAmt);
-    return '<section class="zone zone-calc"><h3>Total Roof Weight</h3><p class="mono">' + esc(gkg(roll.totalW)) + '</p><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("分类", "Category") + "</th><th>Weight</th></tr>" + weightRows + "</table></div></section>"
-      + '<section class="zone zone-calc"><h3>' + t("分类成本", "Cost by Category") + '</h3><div class="year-scroll"><table class="sheet-table">' + costHead + costRows + "</table></div></section>"
-      + '<section class="zone zone-calc"><h3>' + t("分类投资", "Investment by Category") + '</h3><div class="year-scroll"><table class="sheet-table">' + invHead + invRows + "</table></div></section>"
-      + '<section class="zone zone-calc"><h3>Summary</h3><div class="year-scroll"><table class="sheet-table">' + sumHead + sumRows + "</table></div></section>";
+    return sectionTabs("mat-sum", [
+      { id: "weight", label: "Total Roof Weight", html: '<section class="zone zone-calc"><p class="mono">' + esc(gkg(roll.totalW)) + '</p><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("分类", "Category") + "</th><th>Weight</th></tr>" + weightRows + "</table></div></section>" },
+      { id: "cost", label: t("分类成本", "Cost by Category"), html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + costHead + costRows + "</table></div></section>" },
+      { id: "inv", label: t("分类投资", "Investment by Category"), html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + invHead + invRows + "</table></div></section>" },
+      { id: "summary", label: "Summary", html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + sumHead + sumRows + "</table></div></section>" }
+    ]);
   }
   function lineLanded(r) {
     var unit = blank(r.should) ? num(r.quote) : num(r.should);
@@ -2610,9 +2623,12 @@
       + "<tr>" + sticky("Total O support cost", "AK138，待确认", false) + '<td class="num ro" colspan="' + years.length + '">' + t("待确认", "TBD") + '</td></tr>'
       + "<tr>" + sticky("Total machine cost", "AK156，待确认", false) + '<td class="num ro" colspan="' + years.length + '">' + t("待确认", "TBD") + '</td></tr>'
       + "</table></div>";
-    return volStrip(p) + '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("工程角色", "Engineering Role") + "</th><th>TOTAL Hours</th><th>TOTAL Cost</th></tr>" + summary + "</table></div>"
-      + '<section class="zone"><h3>' + t("直接费用", "Direct Costs") + '</h3><div class="year-scroll"><table class="sheet-table">' + head + direct + "</table></div></section>" + locs
-      + '<section class="zone"><h3>' + t("试验设备小时", "Testing Machine Hours") + "</h3>" + machines + "</section>";
+    return volStrip(p) + sectionTabs("dev", [
+      { id: "roles", label: t("角色汇总", "Role Summary"), html: '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("工程角色", "Engineering Role") + "</th><th>TOTAL Hours</th><th>TOTAL Cost</th></tr>" + summary + "</table></div>" },
+      { id: "direct", label: t("直接费用", "Direct Costs"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + head + direct + "</table></div></section>" },
+      { id: "locs", label: t("各地点", "Locations"), html: locs },
+      { id: "machines", label: t("试验设备小时", "Testing Machine Hours"), html: '<section class="zone">' + machines + "</section>" }
+    ]);
   }
   function reimbForm(p) {
     var f = bag(p.id).reimb;
@@ -2666,8 +2682,10 @@
     });
     cash += '<tr class="is-calc">' + stickyCalc("Total Summary", "各类现金相加。是否含 Quick Saving 待确认") + yCells(years, summaryYear, "", true, "Total Summary") + "</tr>";
     return volStrip(p) + '<p class="hint">* must be filled in column L, even same as lifetime volume. Piece price impact (% of Base Price). It starts 1 year after SOP.</p>'
-      + '<section class="zone"><h3>' + t("终身", "Lifetime") + '</h3><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">Cost Category</th><th>Total Cost</th><th>Type of Reimbursement</th><th>Cash Reimbursement</th><th>Piece Price amortization</th><th>Reimbursed Pieces</th><th>Not reimbursed pieces</th><th>Total Reimbursement</th><th>Cost Covered</th></tr>' + life + "</table></div></section>"
-      + '<section class="zone"><h3>' + t("按年", "Yearly") + '</h3><div class="year-scroll"><table class="sheet-table">' + cashHead + cash + "</table></div></section>"
+      + sectionTabs("reimb", [
+        { id: "life", label: t("终身", "Lifetime"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">Cost Category</th><th>Total Cost</th><th>Type of Reimbursement</th><th>Cash Reimbursement</th><th>Piece Price amortization</th><th>Reimbursed Pieces</th><th>Not reimbursed pieces</th><th>Total Reimbursement</th><th>Cost Covered</th></tr>' + life + "</table></div></section>" },
+        { id: "yearly", label: t("按年", "Yearly"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + cashHead + cash + "</table></div></section>" }
+      ])
       + yesNo("reimb.q1", f.q1, "Will Inalfa provide quick savings on current programs to win the quoted program?", "为拿下本报价，是否对在产项目提供 quick saving")
       + yesNo("reimb.q2", f.q2, "If yes, are the quick savings budgeted?", "如果是，这些 quick saving 是否已进预算");
   }
@@ -3498,6 +3516,21 @@
     }).join("");
     return '<div class="stage-tabs" role="tablist">' + btns + "</div>";
   }
+  function sectionTabs(storeKey, tabs) {
+    if (!tabs || !tabs.length) return "";
+    var map = (S.ui && S.ui.sectionTab) || {};
+    var cur = map[storeKey] || "";
+    if (!tabs.some(function (t) { return t.id === cur; })) cur = tabs[0].id;
+    var btns = tabs.map(function (t) {
+      var on = t.id === cur;
+      return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + "</button>";
+    }).join("");
+    var panel = "";
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].id === cur) { panel = tabs[i].html || ""; break; }
+    }
+    return '<div class="stage-tabs section-tabs" role="tablist" data-section-tabs="' + esc(storeKey) + '">' + btns + '</div><div class="section-panel tab-panel">' + panel + "</div>";
+  }
   function fillCorner(p, stage, tab) {
     if (S.view === "input") return "";
     if (stage !== stageOf(p)) return "";
@@ -3776,8 +3809,9 @@
     var head = '<header class="inws-head"><div class="inws-id">' + tag + "<h1>" + esc(p.short) + '</h1><span class="code">' + esc(p.code) + "</span>" + verControl(p)
       + '<span class="due-line">' + t("截止 ", "Due ") + dueBadge(p.due, false) + '</span><span class="in-stage">' + esc(stageLabel(Q.stages[stage])) + '</span><div class="actions">' + actions + "</div></div>"
       + '<div class="inws-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + t("本阶段完成度", "Stage completion") + '"><span class="in-pct mono">' + pct + '%</span><span class="in-bar"><i style="width:' + pct + '%"></i></span><span class="in-note">' + (past ? t("这一阶段已过，只能查看", "This stage is behind you. View only.") : (nGaps ? t("本阶段缺 " + nGaps + " 项", nGaps + " missing in this stage") : t("本阶段已齐", "This stage is complete"))) + "</span></div>"
-      + gapRow
-      + (stage === 4 && !past ? volSummaryHtml(p) : "") + "</header>";
+      + gapRow + "</header>";
+    var volSticky = stage === 4 && !past ? volStickyHtml(p) : "";
+    var volFold = stage === 4 && !past ? volFoldHtml(p) : "";
     var prev = idx > 0 ? list[idx - 1] : null;
     var next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
     function nav(lf, dir) {
@@ -3789,7 +3823,7 @@
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
     var anchors = stage === 7 ? "" : '<nav class="leaf-anchors" data-anchors hidden><ol class="anchor-list"></ol></nav>';
-    return '<div class="inws">' + head + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + anchors + inner + "</section></div>" + dock + "</div>";
+    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + anchors + inner + "</section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
@@ -4257,6 +4291,67 @@
     if (!S.events[pid]) S.events[pid] = [];
     S.events[pid].push({ title: title, text: text });
   }
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = 0;
+      save();
+    }, 200);
+  }
+  function restoreFocus(focus, caret) {
+    if (!focus) return;
+    var el = document.querySelector('[data-focus="' + String(focus).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"]');
+    if (!el || !el.focus) return;
+    el.focus();
+    if (el.setSelectionRange && typeof el.value === "string") {
+      var start = caret && caret.start != null ? caret.start : el.value.length;
+      var end = caret && caret.end != null ? caret.end : start;
+      try { el.setSelectionRange(start, end); } catch (err) { /* number inputs */ }
+    }
+  }
+  function lightCalcRefresh() {
+    if (S.view !== "input" || S._inEmpty) return;
+    var p = project(S.projectId);
+    if (!p || isPastView(p)) return;
+    var panel = document.querySelector(".inws-main .tab-panel");
+    if (!panel) return;
+    var stage = KIND[S.inputKind];
+    if (stage == null) stage = stageOf(p);
+    var focus = S.focus;
+    var caret = S._caret;
+    var active = document.activeElement;
+    if (active && active.dataset && active.dataset.focus) {
+      focus = active.dataset.focus;
+      S.focus = focus;
+      try {
+        if (active.selectionStart != null) caret = { start: active.selectionStart, end: active.selectionEnd };
+      } catch (err) { /* number inputs */ }
+    }
+    panel.innerHTML = stageBody(p, stage, true);
+    restoreFocus(focus, caret);
+    S._caret = null;
+    paintAnchors();
+    syncStickyOffset();
+  }
+  function scheduleCalcRefresh() {
+    if (calcTimer) clearTimeout(calcTimer);
+    calcTimer = setTimeout(function () {
+      calcTimer = 0;
+      lightCalcRefresh();
+    }, 200);
+  }
+  function applyBindTyping(el) {
+    var pid = S.projectId;
+    if (!pid || !bag(pid) || isPastView(project(pid))) return;
+    setPath(bag(pid), el.dataset.bind, el.value);
+    S.focus = el.dataset.bind;
+    try {
+      if (el.selectionStart != null) S._caret = { start: el.selectionStart, end: el.selectionEnd };
+      else S._caret = null;
+    } catch (err) { S._caret = null; }
+    scheduleSave();
+    scheduleCalcRefresh();
+  }
   function applyBind(el) {
     var pid = S.projectId;
     if (!pid || !bag(pid) || isPastView(project(pid))) return;
@@ -4264,13 +4359,15 @@
     S.focus = el.dataset.bind;
     S._scroll = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
     S._flash = true;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
     save();
     render();
   }
   function onInput(e) {
     var el = e.target;
     if (!el.dataset || !el.dataset.bind || el.tagName === "SELECT") return;
-    applyBind(el);
+    applyBindTyping(el);
   }
   function onChange(e) {
     var el = e.target;
@@ -4491,6 +4588,14 @@
       var p = project(pid);
       if (!p || i > stageOf(p) || i < 0) return;
       go("#/p/" + pid + "/s/" + i);
+      return;
+    }
+    if (act === "section-tab") {
+      if (!S.ui) S.ui = {};
+      if (!S.ui.sectionTab) S.ui.sectionTab = {};
+      S.ui.sectionTab[t.dataset.key || ""] = t.dataset.tab || "";
+      save();
+      render();
       return;
     }
     if (act === "tab") {
@@ -4744,8 +4849,10 @@
   }
 
   function render() {
+    if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
     var y = S._scroll || 0;
     var focus = S.focus;
+    var caret = S._caret;
     var inner = S.view === "board" ? viewBoard()
       : S.view === "compare" ? viewCompare()
         : S.view === "profit" ? viewProfit()
@@ -4753,19 +4860,11 @@
             : S.view === "project" ? viewProject()
               : viewTodo();
     S._flash = false;
+    S._caret = null;
     document.getElementById("app").innerHTML = shell(inner);
     renderSide();
     if (y && document.scrollingElement) document.scrollingElement.scrollTop = y;
-    if (focus) {
-      var el = document.querySelector('[data-focus="' + String(focus).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"]');
-      if (el && el.focus) {
-        el.focus();
-        if (el.setSelectionRange && typeof el.value === "string") {
-          var n = el.value.length;
-          try { el.setSelectionRange(n, n); } catch (err) { /* number inputs */ }
-        }
-      }
-    }
+    restoreFocus(focus, caret);
     document.querySelectorAll(".main.is-readonly input, .main.is-readonly select, .main.is-readonly textarea").forEach(function (node) {
       node.disabled = true;
     });
@@ -4837,6 +4936,10 @@
     var scope = document.querySelector(".inws-main");
     if (!card || !scope) return;
     if (S.inputKind === "quote" || KIND[S.inputKind] === 7) return;
+    if (scope.querySelector(".section-tabs, [data-section-tabs]")) {
+      card.hidden = true;
+      return;
+    }
     var seen = {};
     var heads = [];
     Array.prototype.forEach.call(scope.querySelectorAll("h2, h3"), function (h) {

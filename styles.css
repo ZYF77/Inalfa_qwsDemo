@@ -34,6 +34,7 @@
   --side-w: 248px;
   --topbar-h: 56px;
   --head-h: 0px;
+  --inws-sticky-h: 0px;
   --quote-head-h: 0px;
   --z-rail: 25;
   --z-sub: 28;
@@ -887,6 +888,7 @@ p { margin: 0 0 8px; }
 }
 .stage-tab.is-on { background: var(--primary); color: #fff; font-weight: 700; }
 .tab-panel { min-width: 0; }
+.section-panel { margin: 0 0 16px; }
 .pending-tag {
   display: inline-block;
   margin-left: 4px;
@@ -1417,7 +1419,21 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .in-bar { flex: 1; max-width: 420px; height: 4px; border-radius: 4px; background: var(--slot); overflow: hidden; }
 .in-bar i { display: block; height: 100%; border-radius: 4px; background: var(--primary); transition: width 260ms ease; }
 .in-note { color: var(--mist); font-size: 13px; }
-.inws .vol-pin, .inws-head .fold { margin-top: var(--s2); }
+.vol-sticky {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--inws-sticky-h));
+  z-index: calc(var(--z-head) - 1);
+  margin: 0 calc(-1 * var(--s5));
+  padding: 6px var(--s5) 8px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+#side:not(.is-collapsed) ~ #app .vol-sticky { position: sticky; }
+.vol-sticky .vol-grid { gap: 6px; margin-bottom: 0; }
+.vol-sticky .vol-cell { padding: 6px 8px; border-radius: 10px; }
+.vol-sticky .vol-cell .mist { font-size: 11px; }
+.vol-sticky .vol-cell .mono { font-size: 14px; }
+.inws .vol-pin { margin-top: var(--s2); }
 .inws-cols { display: block; margin-top: var(--s4); }
 .inws-main { min-width: 0; max-width: 100%; padding: 0; }
 .inws-main .leaf-title { margin: 0 0 6px; }
@@ -1528,7 +1544,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .in-empty .pick-list { margin-top: var(--s4); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 @media (max-width: 1100px) {
-  .inws-head { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+  .inws-head, .vol-sticky { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
   .in-empty .pick-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crumbs { display: none; }
 }
