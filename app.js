@@ -2019,17 +2019,28 @@
   }
 
   function sampleTxt(v) { return v === "样例" ? t("样例", "Sample") : v; }
+  function fieldSpanClass(span) {
+    if (span === "full" || span === 4) return " span-full";
+    if (span === 3 || span === "3") return " span-3";
+    if (span === 2 || span === "2") return " span-2";
+    return "";
+  }
   function fieldHtml(f, value) {
+    var long = f.key === "desc";
+    var spanCls = fieldSpanClass(long ? "full" : 1);
     var mark = f.req && f.kind === "in" && blank(value) ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "";
     var star = f.req ? " *" : "";
     var label = isEn()
       ? '<span class="en">' + esc(f.en) + star + mark + "</span>"
       : '<span class="en">' + esc(f.en) + star + mark + '</span><span class="zh">' + esc(f.zh) + "</span>";
-    if (f.kind === "ro") return '<div class="field">' + label + '<p class="ro">' + esc(sampleTxt(value || f.sample) || "—") + "</p></div>";
+    if (f.kind === "ro") return '<div class="field' + spanCls + '">' + label + '<p class="ro">' + esc(sampleTxt(value || f.sample) || "—") + "</p></div>";
     if (f.kind === "over") {
-      return '<div class="field">' + label + '<p class="ro">' + t("默认 ", "Default ") + esc(sampleTxt(f.sample) || "—") + '</p><input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" aria-label="' + esc(f.en) + '" /></div>';
+      return '<div class="field' + spanCls + '">' + label + '<p class="ro">' + t("默认 ", "Default ") + esc(sampleTxt(f.sample) || "—") + '</p><input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" aria-label="' + esc(f.en) + '" /></div>';
     }
-    return '<label class="field">' + label + '<input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" aria-label="' + esc(f.en) + '" /></label>';
+    if (long) {
+      return '<label class="field' + spanCls + '">' + label + '<textarea rows="3" data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" aria-label="' + esc(f.en) + '">' + esc(value || "") + "</textarea></label>";
+    }
+    return '<label class="field' + spanCls + '">' + label + '<input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" aria-label="' + esc(f.en) + '" /></label>';
   }
   function prepForm(p, tab) {
     tab = tab || "project";
@@ -2041,7 +2052,7 @@
       function flush() {
         if (!group) return;
         var heading = group === "财务" ? (isEn() ? '<span class="en">Financial</span>' : '<span class="en">Financial</span><span class="zh">' + esc(group) + "</span>") : esc(groupName(group));
-        html += '<section class="group"><h3>' + heading + "</h3>" + buf.join("") + "</section>";
+        html += '<section class="group"><h3>' + heading + '</h3><div class="field-grid">' + buf.join("") + "</div></section>";
         buf = [];
       }
       Q.prepSchema.forEach(function (f) {
@@ -2153,7 +2164,7 @@
       + calcRow("Max Capacity Planning Volume", "按最大产能算出的量纲", c.maxCap, c.maxTotal, "max", true)
       + "</table></div></section>";
     var priceBlock = '<div class="kpi-row"><article class="kpi"><div class="mist">EBIT / ROCE</div><div class="mono">' + esc(sample.ebit || "—") + " / " + esc(sample.roce || "—") + '</div></article></div>'
-      + '<label class="field"><span class="en">Base Price (including LTA) *' + (missBase ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</span>' + (isEn() ? "" : '<span class="zh">含年降的基价</span>') + '<input class="num" data-bind="volume.basePrice" data-focus="volume.basePrice" value="' + esc(v.basePrice || "") + '" aria-label="Base Price (including LTA)" /></label>'
+      + '<div class="field-grid"><label class="field"><span class="en">Base Price (including LTA) *' + (missBase ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</span>' + (isEn() ? "" : '<span class="zh">含年降的基价</span>') + '<input class="num" data-bind="volume.basePrice" data-focus="volume.basePrice" value="' + esc(v.basePrice || "") + '" aria-label="Base Price (including LTA)" /></label></div>'
       + '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + headMerged
       + hand("LTA % on Base Price", "相对基价的年降比例", v.ltaBase, "volume.ltaBase", "", "", false, "—")
       + calcRow("Base Price (including LTA)", "各年年降后基价", c.baseAfter, "—", "base-after", true)
@@ -2445,12 +2456,15 @@
           + '<td><input data-bind="' + base + "." + typeKey + '" data-focus="' + base + "." + typeKey + '" value="' + esc(type || "") + '" aria-label="' + esc(enType) + '" /></td>'
           + '<td><input data-bind="' + base + "." + amtKey + '" data-focus="' + base + "." + amtKey + '" value="' + esc(amt || "") + '" aria-label="' + esc(enAmt) + '" /></td></tr>';
       };
-      var detail = open ? '<div class="mat-open"><div>'
+      var detail = open ? '<div class="mat-open">'
+        + '<div class="field-grid">'
         + textField(base + ".level", r.level, "Level", "层级")
         + textField(base + ".pn", r.pn, "Part Number", "零件号")
         + textField(base + ".revision", r.revision, "Revision", "版本")
         + textField(base + ".findNo", r.findNo, "Find Number", "查找号")
-        + textField(base + ".desc", r.desc, "Description", "描述")
+        + textField(base + ".desc", r.desc, "Description", "描述", { area: true, span: "full" })
+        + "</div>"
+        + '<div class="field-grid">'
         + textField(base + ".commodity", r.commodity, "Commodity", "商品类别")
         + textField(base + ".qty", r.qty, "Bom Quantity", "BOM 数量")
         + textField(base + ".dimProduct", r.dimProduct, "Dimensions Product", "成品尺寸")
@@ -2460,16 +2474,21 @@
         + textField(base + ".weightRaw", r.weightRaw, "Weight Rawmaterial", "原材料重量")
         + textField(base + ".weightAssy", r.weightAssy, "Weight Assy", "总成重量")
         + textField(base + ".weight", r.weight, "Weight part", "零件重量")
+        + "</div>"
+        + '<div class="field-grid">'
         + textField(base + ".supplier", r.supplier, "Supplier Name", "供应商名称")
         + textField(base + ".country", r.country, "Country of Manufacturing", "制造国")
         + textField(base + ".shipFrom", r.shipFrom, "Ship From Location", "发运地")
         + textField(base + ".currency", r.currency, "Currency of Purchase", "采购币种")
-        + textField(base + ".should", r.should, "Should Costs (to be multiplied by Qty)", "应该成本（要乘数量）")
+        + "</div>"
+        + '<div class="field-grid">'
+        + textField(base + ".should", r.should, "Should Costs (to be multiplied by Qty)", "应该成本（要乘数量）", { span: 2 })
         + textField(base + ".quote", r.quote, "Final Quoted Price", "最终报价")
         + textField(base + ".pack", r.pack, "Type of packaging", "包装类型")
-        + textField(base + ".freight", r.freight, "Inbound freight cost (VALUE) @SOP Year", "SOP 年进项运费")
+        + textField(base + ".freight", r.freight, "Inbound freight cost (VALUE) @SOP Year", "SOP 年进项运费", { span: 2 })
         + textField(base + ".dutyPct", r.dutyPct, "Import duty cost (%) @SOP Year", "SOP 年进口关税率")
-        + '<p class="hint">Should Costs × ' + t("数量", "Qty") + " " + money2(lc.should) + " → Inbound freight " + money2(lc.freight) + " → Import duty " + money2(lc.duty) + " → Total Landed cost (L/C) " + money2(lc.landed) + "</p>"
+        + '<p class="hint span-full">Should Costs × ' + t("数量", "Qty") + " " + money2(lc.should) + " → Inbound freight " + money2(lc.freight) + " → Import duty " + money2(lc.duty) + " → Total Landed cost (L/C) " + money2(lc.landed) + "</p>"
+        + "</div>"
         + '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("投资", "Investment") + "</th><th>" + t("合计", "Total") + "</th><th>" + t("现金投入", "Cash investment") + "</th><th>Amortization type</th><th>" + t("摊销金额", "Amortization amount") + "</th></tr>"
         + investRow("Tooling cash investment amount", "Amortization type", "Tooling Amortization Amount", r.toolCash, r.toolType, r.toolAmt, "toolCash", "toolType", "toolAmt")
         + investRow("Supplier Gage cash investment amount", "Amortization type", "Supplier Gage Amortization Amount", r.gageCash, r.gageType, r.gageAmt, "gageCash", "gageType", "gageAmt")
@@ -2477,21 +2496,29 @@
         + investRow("Test cash investment amount", "Amortization type", "Test Amortization Amount", r.testCash, r.testType, r.testAmt, "testCash", "testType", "testAmt")
         + investRow("Other cash investment amount", "Amortization type", "Other Amortization Amount", r.otherCash, r.otherType, r.otherAmt, "otherCash", "otherType", "otherAmt")
         + "</table></div>"
-        + textField(base + ".toolDesc", r.toolDesc, "Tool description", "工装描述")
+        + '<div class="field-grid">'
+        + textField(base + ".toolDesc", r.toolDesc, "Tool description", "工装描述", { area: true, span: "full" })
         + textField(base + ".toolYearCap", r.toolYearCap, "Tool capacity Yearly", "年产能")
         + textField(base + ".toolLifeCap", r.toolLifeCap, "Tool capacity Lifetime", "寿命产能")
         + textField(base + ".toolMaker", r.toolMaker, "Toolmaker location", "模具厂地点")
         + textField(base + ".toolDest", r.toolDest, "Tool final destination", "工装最终去向")
-        + textField(base + ".toolRemark", r.toolRemark, "Purchasing Remarks", "采购备注")
+        + textField(base + ".toolRemark", r.toolRemark, "Purchasing Remarks", "采购备注", { area: true, span: "full" })
         + textField(base + ".giveback", r.giveback, "Supplier Giveback %", "供应商返还比例")
-        + delBtn(base) + "</div></div>" : "";
+        + "</div>"
+        + delBtn(base) + "</div>" : "";
       return '<article class="sheet fold' + (open ? "" : " is-shut") + '">' + foldHead("mat:" + p.id + ":" + i, esc(r.pn || t("新零件", "New part")) + " · " + esc(r.desc || t("未命名", "Unnamed")) + " · " + esc(unitText)) + detail + "</article>";
     }).join("");
     return volStrip(p) + materialSummary(f.rows) + yearTabs + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>" + rows + addBtn("material");
   }
-  function textField(path, value, en, zh) {
+  function textField(path, value, en, zh, opts) {
+    opts = opts || {};
     var miss = blank(value) && (en === "Part Number" || en === "Bom Quantity" || en === "Type of packaging" || en === "Tooling cash investment amount" || en === "Item Name" || en === "Quantity");
-    return '<label class="field"><span class="en">' + esc(en) + (miss ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + "</span>" + (isEn() ? "" : '<span class="zh">' + esc(zh) + "</span>") + '<input data-bind="' + path + '" data-focus="' + path + '" value="' + esc(value || "") + '" aria-label="' + esc(en) + '" /></label>';
+    var cls = "field" + fieldSpanClass(opts.span);
+    var label = '<span class="en">' + esc(en) + (miss ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + "</span>" + (isEn() ? "" : '<span class="zh">' + esc(zh) + "</span>");
+    if (opts.area) {
+      return '<label class="' + cls + '">' + label + '<textarea rows="3" data-bind="' + path + '" data-focus="' + path + '" aria-label="' + esc(en) + '">' + esc(value || "") + "</textarea></label>";
+    }
+    return '<label class="' + cls + '">' + label + '<input data-bind="' + path + '" data-focus="' + path + '" value="' + esc(value || "") + '" aria-label="' + esc(en) + '" /></label>';
   }
   function laborForm(p) {
     var f = bag(p.id).labor;
@@ -2523,8 +2550,10 @@
       + '<div class="year-scroll"><table class="sheet-table">' + head + body + "</table></div>" + addBtn("labor")
       + '<section class="zone">'
       + '<p class="ro">Max Customer demand volume · ' + esc(demand) + "</p>"
+      + '<div class="field-grid">'
       + textField("labor.shifts", f.shifts, "Shifts per day", "每天班次")
       + '<label class="field"><span class="en">OEE % *' + oeeMiss + "</span>" + (isEn() ? "" : '<span class="zh">设备综合效率</span>') + '<input class="num" data-bind="labor.oee" data-focus="labor.oee" value="' + esc(f.oee || "") + '" aria-label="OEE %" /></label>'
+      + "</div>"
       + '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("行", "Item") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + "</tr>"
       + '<tr class="is-calc">' + stickyCalc("Sum netto BOL cost", "待确认") + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + "</td>"; }).join("") + "</tr>"
       + '<tr class="is-calc">' + stickyCalc("Plant Uplift %", "待确认") + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + "</td>"; }).join("") + "</tr>"
@@ -2536,9 +2565,11 @@
       + "<tr>" + sticky("Factor", "现场服务系数", false) + yCells(years, f.factor, "labor.factor", false, "Factor") + "</tr>"
       + "<tr>" + sticky("Annual Cost/FTE", "每全职人员年成本", false) + yCells(years, f.fte, "labor.fte", false, "FTE") + "</tr>"
       + '<tr class="is-calc" data-calc="onsite">' + stickyCalc("On-site Service at Customer per unit", "客户现场服务单件成本") + yCells(years, onsite, "", true, "On-site") + "</tr></table></div>"
-      + textField("labor.which", f.which, "1) which assembly company?", "哪家装配公司")
-      + textField("labor.where", f.where, "2) where is the assembly location?", "装配地点在哪")
-      + '<label class="field"><span class="en">Regional VP of operations comments</span>' + (isEn() ? "" : '<span class="zh">运营区域副总裁评语</span>') + '<textarea data-bind="labor.comment" data-focus="labor.comment" aria-label="Regional VP of operations comments">' + esc(f.comment || "") + "</textarea></label>"
+      + '<div class="field-grid">'
+      + textField("labor.which", f.which, "1) which assembly company?", "哪家装配公司", { span: 2 })
+      + textField("labor.where", f.where, "2) where is the assembly location?", "装配地点在哪", { span: 2 })
+      + textField("labor.comment", f.comment, "Regional VP of operations comments", "运营区域副总裁评语", { area: true, span: "full" })
+      + "</div>"
       + "</section>";
   }
   function capexForm(p) {
@@ -2600,8 +2631,17 @@
     crossBody += '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), "全部设备按年相加") + yCells(years, crossGrand, "", true, "Capex Total") + "</tr>";
     var crossTable = '<section class="zone zone-calc"><p class="en">' + t("全部设备按年", "All equipment by year") + '</p><div class="year-scroll"><table class="sheet-table">' + crossHead + crossBody + "</table></div></section>";
     return volStrip(p) + '<p class="mono">' + t("合计 ", "Total ") + esc(f.sampleTotal) + "</p>"
-      + textField("capex.strategy", f.strategy, "Manufacturing Strategy description", "制造策略说明")
-      + '<div class="split-2"><div>' + textField("capex.existingCap", f.existingCap, "Existing equipment capacity", "现有设备产能") + textField("capex.floor", f.floor, "Facility floor space available", "可用厂房面积") + textField("capex.floorTotal", f.floorTotal, "Facility floor space of total product line (sqm)", "整条产品线占地") + textField("capex.utilPct", f.utilPct, "Program specific utilization percentage of the space", "本项目占用比例") + '</div><div>' + textField("capex.newCap", f.newCap, "New capacity / New equipment", "新产能 / 新设备") + textField("capex.expand", f.expand, "Facility expansion required", "是否需要扩厂房") + textField("capex.selectLine", f.selectLine, "Select production line for", "选择产线") + textField("capex.bondLine", f.bondLine, "Select Bonding Line", "选择涂胶线") + "</div></div>"
+      + '<div class="field-grid">'
+      + textField("capex.strategy", f.strategy, "Manufacturing Strategy description", "制造策略说明", { area: true, span: "full" })
+      + textField("capex.existingCap", f.existingCap, "Existing equipment capacity", "现有设备产能")
+      + textField("capex.floor", f.floor, "Facility floor space available", "可用厂房面积")
+      + textField("capex.floorTotal", f.floorTotal, "Facility floor space of total product line (sqm)", "整条产品线占地")
+      + textField("capex.utilPct", f.utilPct, "Program specific utilization percentage of the space", "本项目占用比例")
+      + textField("capex.newCap", f.newCap, "New capacity / New equipment", "新产能 / 新设备")
+      + textField("capex.expand", f.expand, "Facility expansion required", "是否需要扩厂房")
+      + textField("capex.selectLine", f.selectLine, "Select production line for", "选择产线")
+      + textField("capex.bondLine", f.bondLine, "Select Bonding Line", "选择涂胶线")
+      + "</div>"
       + '<div class="kpi-row"><article class="kpi"><div class="mist">Total Capital Equipment/investment</div><div class="mono">' + esc(f.totals.total) + '</div></article><article class="kpi"><div class="mist">New Investment</div><div class="mono">' + esc(f.totals.fresh) + '</div></article><article class="kpi"><div class="mist">Re-use (no cash)</div><div class="mono">' + esc(f.totals.reuse) + '</div></article><article class="kpi"><div class="mist">Specific Equipment/investment</div><div class="mono">' + esc(f.totals.specific) + "</div></article>"
       + '<article class="kpi"><div class="mist">Total Program Generic</div><div class="mono">' + esc(f.totals.generic || "—") + '</div></article><article class="kpi"><div class="mist">Total Program Specific</div><div class="mono">' + esc(f.totals.specific || "—") + '</div></article><article class="kpi"><div class="mist">Total Idle Equipment</div><div class="mono">—</div></article></div>'
       + groups + crossTable;
@@ -2794,6 +2834,7 @@
       return "<tr><th class=\"sticky\">" + esc(a.name) + '</th><td class="num ro">' + esc(a.capex) + '</td><td class="num ro">' + esc(a.pnl) + "</td></tr>";
     }).join("");
     var right = '<p class="ro">Production Region · ' + esc(refs.region || "—") + t("（引用，只读）", " (reference, read only)") + "</p>"
+      + '<div class="field-grid">'
       + textField("pre.typeClass", f.typeClass, "Type Classification", "类型分类")
       + textField("pre.operators", f.operators, "Number of operators", "操作人数")
       + textField("pre.launchClass", f.launchClass, "Launch classification *", "投产分类")
@@ -2806,7 +2847,8 @@
       + textField("pre.serviceEng", f.serviceEng, "Service engineer *", "服务工程师")
       + textField("pre.rework", f.rework, "Rework at Customer *", "客户处返工")
       + textField("pre.extTrain", f.extTrain, "External training *", "外部培训")
-      + textField("pre.travel", f.travel, "Inalfa travel cost to line supplier *", "到产线供应商的差旅");
+      + textField("pre.travel", f.travel, "Inalfa travel cost to line supplier *", "到产线供应商的差旅", { span: 2 })
+      + "</div>";
     return volStrip(p) + '<div class="pre-split"><section><h3>Lump Sum | Pre-Launch Budget (CAPEX only)</h3><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("科目", "Account") + "</th><th>Lump Sum</th></tr>" + left + "</table></div>"
       + '<h3>Monthly Lump Sum | Total Pre-Launch Budget</h3><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("科目", "Account") + "</th><th>Project CAPEX</th><th>Plant P&amp;L</th></tr>" + monthly + '</table></div><p class="hint">' + esc(f.sentences[0]) + "<br>" + esc(f.sentences[1]) + '</p></section><section><h3>' + t("参数", "Parameters") + "</h3>" + right + "</section></div>";
   }
@@ -2835,7 +2877,13 @@
     var f = bag(p.id).ship;
     var rows = (f.lines || []).map(function (l, i) {
       var base = "ship.lines." + i;
-      return '<div class="line"><p class="en">' + esc(shipName(l.name)) + (blank(l.value) ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</p>' + '<input data-bind="' + base + '.value" data-focus="' + base + '.value" value="' + esc(l.value || "") + '" aria-label="' + esc(shipName(l.name)) + '" /> <input data-bind="' + base + '.note" data-focus="' + base + '.note" value="' + esc(l.note || "") + '" aria-label="' + esc(shipName(l.name)) + t(" 说明", " note") + '" /></div>';
+      var name = shipName(l.name);
+      return '<div class="line field-grid">'
+        + '<label class="field"><span class="en">' + esc(name) + (blank(l.value) ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + "</span>"
+        + '<input data-bind="' + base + '.value" data-focus="' + base + '.value" value="' + esc(l.value || "") + '" aria-label="' + esc(name) + '" /></label>'
+        + '<label class="field span-3"><span class="en">' + t("说明", "Note") + "</span>"
+        + '<input data-bind="' + base + '.note" data-focus="' + base + '.note" value="' + esc(l.note || "") + '" aria-label="' + esc(name) + t(" 说明", " note") + '" /></label>'
+        + "</div>";
     }).join("");
     return volStrip(p) + "<h3>" + t("物流与包装", "Logistics & Packaging") + '</h3><p class="mono">' + t("合计 ", "Total ") + esc(f.sampleTotal) + "</p>" + rows;
   }
@@ -3452,7 +3500,7 @@
       var buf = [];
       function flush() {
         if (!group) return;
-        html += '<section class="group"><h3>' + esc(group) + "</h3>" + buf.join("") + "</section>";
+        html += '<section class="group"><h3>' + esc(group) + '</h3><div class="field-grid">' + buf.join("") + "</div></section>";
         buf = [];
       }
       Q.prepSchema.forEach(function (f) {
@@ -3460,7 +3508,8 @@
         if (f.group !== group) { flush(); group = f.group; }
         var v = values[f.key];
         if (blank(v) && f.kind === "ro") v = f.sample;
-        buf.push('<div class="field"><span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + '</span><p class="ro-val">' + esc(v || "—") + "</p></div>");
+        var spanCls = fieldSpanClass(f.key === "desc" ? "full" : 1);
+        buf.push('<div class="field' + spanCls + '"><span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + '</span><p class="ro-val">' + esc(v || "—") + "</p></div>");
       });
       flush();
       return html;
@@ -3641,7 +3690,7 @@
     function flush() {
       if (!group) return;
       var heading = group === "财务" ? '<span class="en">Financial</span><span class="zh">' + esc(group) + "</span>" : esc(group);
-      html += '<section class="group"><h3>' + heading + "</h3>" + buf.join("") + "</section>";
+      html += '<section class="group"><h3>' + heading + '</h3><div class="field-grid">' + buf.join("") + "</div></section>";
       buf = [];
     }
     Q.prepSchema.forEach(function (f) {
@@ -3649,7 +3698,8 @@
       if (f.group !== group) { flush(); group = f.group; }
       var v = values[f.key];
       if (blank(v) && f.kind === "ro") v = f.sample;
-      buf.push('<div class="field"><span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + '</span><p class="ro-val">' + esc(v || "—") + "</p></div>");
+      var spanCls = fieldSpanClass(f.key === "desc" ? "full" : 1);
+      buf.push('<div class="field' + spanCls + '"><span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + '</span><p class="ro-val">' + esc(v || "—") + "</p></div>");
     });
     flush();
     if (tab === "param") html += '<section class="group"><h3>' + (isEn() ? '<span class="en">Notes</span>' : '<span class="en">Notes</span><span class="zh">注释区</span>') + "</h3></section>";
