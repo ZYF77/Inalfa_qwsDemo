@@ -923,6 +923,67 @@
         material: doneMaterial("32.00", { pn: "P-7001", desc: "支架", qty: "1", quote: "32.00", pack: "箱", toolCash: "4", toolType: "现金", toolAmt: "0" }),
         labor: doneLabor("8.00")
       }))
+    },
+    {
+      id: "dfm", code: "DFM-RMQ-0888", short: "东风", name: "东风日产 · 天窗导轨", due: "2026-12-15", currentStage: 1,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({ customerName: "Dongfeng Nissan", irs: "DFM-RMQ-0888", vehicle: "天窗导轨", plant: "Guangzhou", sop: "01/10/2027", eop: "30/09/2033", life: "6 years" }),
+        assign: crew({ sales: "zhangmin", pm: "xiaoli", buy: "wangmin", rd: "", ame: "", ops: "zhaoqian" }),
+        volume: volumeBag([2027, 2028, 2029], { customer: [28, 44] }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "lixiang", code: "LI-RMQ-0892", short: "理想", name: "理想汽车 · 全景天幕骨架", due: "2026-12-09", currentStage: 2,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({ customerName: "Li Auto", irs: "LI-RMQ-0892", vehicle: "全景天幕骨架", modelYear: "2027", roof: "Panorama", plant: "Changzhou", sop: "01/08/2027", eop: "31/07/2034", life: "7 years" }),
+        assign: crew({ sales: "lilei", pm: "zhulin", buy: "lixue", rd: "chenxiao", ame: "", ops: "wanglei" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [35, 55, 50], basePrice: "156.00" }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "xpeng", code: "XPENG-RMQ-0895", short: "小鹏", name: "小鹏汽车 · 天窗卷帘", due: "2026-12-14", currentStage: 2,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({ customerName: "XPeng", irs: "XPENG-RMQ-0895", vehicle: "天窗卷帘", modelYear: "2027", roof: "Rollo", plant: "Zhaoqing", sop: "01/11/2027", eop: "31/10/2033", life: "6 years" }),
+        assign: crew({ sales: "zhangmin", pm: "xiaoli", buy: "wangmin", rd: "chenchen", ame: "machao", ops: "" }),
+        volume: volumeDone([2027, 2028], { customer: [24, 38], basePrice: "72.00" }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "hongqi", code: "HQ-RMQ-0901", short: "红旗", name: "一汽红旗 · 天窗框架总成", due: "2026-11-26", currentStage: 6,
+      versions: [{
+        id: "v1", label: "V1", latest: true, hasProfit: true,
+        metrics: { vol: 220, price: 108, cm: 21.5, ebit: 10.1, npv: 380, pb: 2.7, bep: 64, irr: 20.5 },
+        profit: profit("21.5", "10.1", "380", "20.5", "2.7", "64", false, [
+          { y: 2027, vol: 50, price: 108, std: 78, mat: 44, labor: 11, vari: 9, cm: 44, cmPct: 22.2, da: 4, oh: 5, war: 2, ebit: 10.1, ebitPct: 12.8, profitK: 505 },
+          { y: 2028, vol: 90, price: 106, std: 78.5, mat: 44.3, labor: 11.1, vari: 9, cm: 41.5, cmPct: 20.8, da: 4, oh: 5, war: 2, ebit: 8.5, ebitPct: 10.7, profitK: 765 },
+          { y: 2029, vol: 80, price: 104, std: 79, mat: 44.6, labor: 11.2, vari: 9, cm: 39, cmPct: 19.5, da: 4, oh: 5, war: 2, ebit: 6.9, ebitPct: 9.0, profitK: 552 }
+        ], [
+          { name: "净报价", v: 108, kind: "up" },
+          { name: "材料", v: -44, kind: "drop" },
+          { name: "直接人工", v: -11, kind: "drop" },
+          { name: "其他变动", v: -9, kind: "drop" },
+          { name: "边际贡献", v: 44, kind: "cm" },
+          { name: "折旧摊销", v: -4, kind: "drop" },
+          { name: "间接费用", v: -5, kind: "drop" },
+          { name: "质保等", v: -2, kind: "drop" },
+          { name: "EBIT", v: 10.1, kind: "ebit" }
+        ])
+      }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({ customerName: "FAW Hongqi", irs: "HQ-RMQ-0901", vehicle: "天窗框架总成", modelYear: "2027", roof: "Frame", plant: "Changchun", sop: "01/06/2027", eop: "31/05/2033", life: "6 years" }),
+        assign: crew({ sales: "lilei", pm: "zhulin", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [50, 90, 80], basePrice: "108.00" }),
+        pm1: flags(true),
+        pm2: pm2(true),
+        material: doneMaterial("44.00", { pn: "P-8001", desc: "框架焊接", qty: "1", quote: "44.00", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.18" }),
+        labor: doneLabor("11.00")
+      }))
     }
   ];
 
