@@ -2234,7 +2234,10 @@
     return '<article class="pm-card"><header class="pm-head"><h2>' + title + "</h2>" + ringSvg(pct, { size: 44, stroke: 4 }) + '</header><p class="mono">' + n + " / " + items.length + "</p><div class=\"pm-list\">" + checks + "</div>" + confirm + "</article>";
   }
 
-  function foldOpen(key) { return !S.ui || S.ui[key] !== false; }
+  function foldOpen(key) {
+    if (String(key || "").indexOf("mat:") === 0) return !!(S.ui && S.ui[key] === true);
+    return !S.ui || S.ui[key] !== false;
+  }
   function foldHead(key, inner) {
     var open = foldOpen(key);
     return '<button type="button" class="fold-head' + (open ? " is-open" : "") + '" data-act="toggle" data-key="' + key + '"><i class="caret" aria-hidden="true"></i><span class="fold-title">' + inner + "</span></button>";
@@ -2402,13 +2405,39 @@
       total += u;
       any = true;
     });
+    var yearHead = years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("");
+    var yearTabs = "";
+    if (f.rows.length) {
+      function matYearTable(field, en, zh) {
+        var body = f.rows.map(function (r, i) {
+          var map = r[field] || {};
+          var label = (r.pn || t("新零件", "New part")) + " · " + (r.desc || t("未命名", "Unnamed"));
+          return "<tr>" + sticky(label, "", false) + yCells(years, map, "material.rows." + i + "." + field, false, en) + "</tr>";
+        }).join("");
+        var totals = {};
+        years.forEach(function (y) {
+          var s = 0;
+          var hit = false;
+          f.rows.forEach(function (r) {
+            var map = r[field] || {};
+            if (!blank(map[y])) { s += num(map[y]); hit = true; }
+          });
+          totals[y] = hit ? money2(s) : "";
+        });
+        body += '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), zh) + yCells(years, totals, "", true, en + " Total") + "</tr>";
+        return '<section class="zone"><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("零件", "Part") + "</th>" + yearHead + "</tr>" + body + "</table></div></section>";
+      }
+      yearTabs = sectionTabs("mat-year", [
+        { id: "cash", label: t("现金投入", "Cash Investment"), html: matYearTable("yearCash", "Cash Investment", "按年现金相加") },
+        { id: "amort", label: t("摊销", "Amortization"), html: matYearTable("yearAmort", "Amortization", "按年摊销相加") },
+        { id: "freight", label: t("进项运费关税", "Inbound Freight & Duty"), html: matYearTable("yearFreight", "Inbound Freight", "按年运费关税相加") }
+      ]);
+    }
     var rows = list.map(function (r, i) {
       var open = foldOpen("mat:" + p.id + ":" + i);
       var base = "material.rows." + i;
       var unit = materialUnit(r);
       var unitText = unit == null ? "—" : money2(unit);
-      var yearHead = years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("");
-      var yearCells = years.map(function (y) { return '<td class="num ro is-calc" data-y="' + y + '">' + esc(unitText) + "</td>"; }).join("");
       var lc = lineLanded(r);
       var investRow = function (enCash, enType, enAmt, cash, type, amt, cashKey, typeKey, amtKey) {
         return "<tr><th class=\"sticky\">" + esc(enCash.replace(" cash investment amount", "").replace(" cash investment amount", "")) + '</th><td class="num ro">' + esc(cash || "0") + " <span class=\"calc-tag\">" + t("合计待确认", "Total TBD") + "</span></td>"
@@ -2455,14 +2484,10 @@
         + textField(base + ".toolDest", r.toolDest, "Tool final destination", "工装最终去向")
         + textField(base + ".toolRemark", r.toolRemark, "Purchasing Remarks", "采购备注")
         + textField(base + ".giveback", r.giveback, "Supplier Giveback %", "供应商返还比例")
-        + delBtn(base) + '</div><div><p class="en">Total Purchase Cost (including supplier giveback) <span class="calc-tag">' + t("计算", "Calc") + '</span></p><p class="mono" data-calc="mat-line">' + esc(unitText) + '</p>'
-        + '<p class="en">Cash Investment</p><div class="year-scroll"><table class="sheet-table"><tr>' + yearHead + "</tr><tr>" + yCells(years, r.yearCash, base + ".yearCash", false, "Cash Investment") + "</tr></table></div>"
-        + '<p class="en">Amortization</p><div class="year-scroll"><table class="sheet-table"><tr>' + yearHead + "</tr><tr>" + yCells(years, r.yearAmort, base + ".yearAmort", false, "Amortization") + "</tr></table></div>"
-        + '<p class="en">Total Inbound Freight &amp; Duty Cost</p><div class="year-scroll"><table class="sheet-table"><tr>' + yearHead + "</tr><tr>" + yCells(years, r.yearFreight, base + ".yearFreight", false, "Inbound Freight") + "</tr></table></div>"
-        + '<div class="year-scroll"><table class="sheet-table"><tr>' + yearHead + '</tr><tr class="is-calc" data-calc="mat-year">' + yearCells + "</tr></table></div></div></div>" : "";
+        + delBtn(base) + "</div></div>" : "";
       return '<article class="sheet fold' + (open ? "" : " is-shut") + '">' + foldHead("mat:" + p.id + ":" + i, esc(r.pn || t("新零件", "New part")) + " · " + esc(r.desc || t("未命名", "Unnamed")) + " · " + esc(unitText)) + detail + "</article>";
     }).join("");
-    return volStrip(p) + materialSummary(f.rows) + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>" + rows + addBtn("material");
+    return volStrip(p) + materialSummary(f.rows) + yearTabs + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>" + rows + addBtn("material");
   }
   function textField(path, value, en, zh) {
     var miss = blank(value) && (en === "Part Number" || en === "Bom Quantity" || en === "Type of packaging" || en === "Tooling cash investment amount" || en === "Item Name" || en === "Quantity");
@@ -2519,6 +2544,19 @@
   function capexForm(p) {
     var f = bag(p.id).capex;
     var years = yearsOf(p);
+    function capexYearSum(rows) {
+      var totals = {};
+      years.forEach(function (y) {
+        var s = 0;
+        var hit = false;
+        (rows || []).forEach(function (r) {
+          var v = r.years && r.years[y];
+          if (!blank(v)) { s += num(v); hit = true; }
+        });
+        totals[y] = hit ? money2(s) : "";
+      });
+      return totals;
+    }
     var groups = Q.capexGroups.map(function (g) {
       var rows = (f.groups && f.groups[g.id]) || [];
       var displayRows = rows.length ? rows : (isPastView(p) ? [] : [Q.blanks.equip()]);
@@ -2531,16 +2569,42 @@
           var ys = years.map(function (y) { return inCell(base + ".years." + y, (r.years && r.years[y]) || "", "Breakdown " + y); }).join("");
           return "<tr>" + inCell(base + ".flow", r.flow, "Process flow (station with no)") + inCell(base + ".category", r.category, "Assets category") + inCell(base + ".desc", r.desc, "Description") + inCell(base + ".qty", r.qty, "Quantity") + inCell(base + ".piece", r.piece, "Piece Cost") + '<td class="num ro">' + esc(r.totalRo || "—") + "</td>" + inCell(base + ".reuse", r.reuse, "Re-use") + inCell(base + ".saving", r.saving, "Saving from re-use (OPV)") + inCell(base + ".correction", r.correction, "Correction of saving") + inCell(base + ".brand", r.brand, "Brand") + inCell(base + ".type", r.type, "Type") + inCell(base + ".supplier", r.supplier, "potential supplier") + inCell(base + ".lead", r.lead, "Lead time") + inCell(base + ".remark", r.remark, "Remark") + inCell(base + ".lifetime", r.lifetime, "Lifetime") + "<td class=\"ro\">" + t("分年", "By year") + "</td>" + ys + '<td class="num ro">' + esc(r.checkRo || "—") + "</td><td>" + delBtn(base) + "</td></tr>";
         }).join("");
+        var groupTotals = capexYearSum(displayRows);
+        var pad = "";
+        for (var pi = 0; pi < 15; pi++) pad += '<td class="ro">—</td>';
+        var yearTotalCells = years.map(function (y) {
+          return '<td class="num ro" data-y="' + y + '">' + esc(groupTotals[y] || "—") + "</td>";
+        }).join("");
+        body += '<tr class="is-calc"><th>' + t("合计", "Total") + "</th>" + pad + yearTotalCells + '<td class="ro">—</td><td></td></tr>';
         table = '<div class="year-scroll"><table class="sheet-table">' + head + body + "</table></div>" + addBtn("capex", g.id);
       }
       return '<section class="zone fold' + (open ? "" : " is-shut") + '">' + foldHead("cap:" + p.id + ":" + g.id, esc(g.name) + " · " + rows.length + t(" 行", " rows")) + table + "</section>";
     }).join("");
+    var crossHead = '<tr><th class="sticky">' + t("组别", "Group") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + "</tr>";
+    var crossBody = Q.capexGroups.map(function (g) {
+      var totals = capexYearSum((f.groups && f.groups[g.id]) || []);
+      return "<tr><th class=\"sticky\">" + esc(g.name) + "</th>" + yCells(years, totals, "", true, g.name) + "</tr>";
+    }).join("");
+    var crossGrand = {};
+    years.forEach(function (y) {
+      var s = 0;
+      var hit = false;
+      Q.capexGroups.forEach(function (g) {
+        ((f.groups && f.groups[g.id]) || []).forEach(function (r) {
+          var v = r.years && r.years[y];
+          if (!blank(v)) { s += num(v); hit = true; }
+        });
+      });
+      crossGrand[y] = hit ? money2(s) : "";
+    });
+    crossBody += '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), "全部设备按年相加") + yCells(years, crossGrand, "", true, "Capex Total") + "</tr>";
+    var crossTable = '<section class="zone zone-calc"><p class="en">' + t("全部设备按年", "All equipment by year") + '</p><div class="year-scroll"><table class="sheet-table">' + crossHead + crossBody + "</table></div></section>";
     return volStrip(p) + '<p class="mono">' + t("合计 ", "Total ") + esc(f.sampleTotal) + "</p>"
       + textField("capex.strategy", f.strategy, "Manufacturing Strategy description", "制造策略说明")
       + '<div class="split-2"><div>' + textField("capex.existingCap", f.existingCap, "Existing equipment capacity", "现有设备产能") + textField("capex.floor", f.floor, "Facility floor space available", "可用厂房面积") + textField("capex.floorTotal", f.floorTotal, "Facility floor space of total product line (sqm)", "整条产品线占地") + textField("capex.utilPct", f.utilPct, "Program specific utilization percentage of the space", "本项目占用比例") + '</div><div>' + textField("capex.newCap", f.newCap, "New capacity / New equipment", "新产能 / 新设备") + textField("capex.expand", f.expand, "Facility expansion required", "是否需要扩厂房") + textField("capex.selectLine", f.selectLine, "Select production line for", "选择产线") + textField("capex.bondLine", f.bondLine, "Select Bonding Line", "选择涂胶线") + "</div></div>"
       + '<div class="kpi-row"><article class="kpi"><div class="mist">Total Capital Equipment/investment</div><div class="mono">' + esc(f.totals.total) + '</div></article><article class="kpi"><div class="mist">New Investment</div><div class="mono">' + esc(f.totals.fresh) + '</div></article><article class="kpi"><div class="mist">Re-use (no cash)</div><div class="mono">' + esc(f.totals.reuse) + '</div></article><article class="kpi"><div class="mist">Specific Equipment/investment</div><div class="mono">' + esc(f.totals.specific) + "</div></article>"
       + '<article class="kpi"><div class="mist">Total Program Generic</div><div class="mono">' + esc(f.totals.generic || "—") + '</div></article><article class="kpi"><div class="mist">Total Program Specific</div><div class="mono">' + esc(f.totals.specific || "—") + '</div></article><article class="kpi"><div class="mist">Total Idle Equipment</div><div class="mono">—</div></article></div>'
-      + groups;
+      + groups + crossTable;
   }
   function devForm(p) {
     var f = bag(p.id).dev;
@@ -2577,6 +2641,33 @@
     }).join("");
     direct += '<tr class="is-calc" data-calc="dev-total">' + stickyCalc("Total Development", "直接费用按年相加，不含 Testing Machine cost") + yCells(years, directTotal, "", true, "Total Development") + "</tr>";
     direct += "<tr>" + sticky("RD support (O) after SOP in P&L", "待确认", false) + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + '</td>'; }).join("") + "</tr>";
+    var locsCrossMaps = f.roles.map(function (role, ri) {
+      var map = {};
+      years.forEach(function (y) {
+        var s = 0;
+        var hit = false;
+        (f.locations || []).forEach(function (loc) {
+          var m = (loc.hours && loc.hours[ri]) || {};
+          if (!blank(m[y])) { s += num(m[y]); hit = true; }
+        });
+        map[y] = hit ? money2(s) : "";
+      });
+      return map;
+    });
+    var locsGrand = {};
+    years.forEach(function (y) {
+      var s = 0;
+      var hit = false;
+      locsCrossMaps.forEach(function (map) {
+        if (!blank(map[y])) { s += num(map[y]); hit = true; }
+      });
+      locsGrand[y] = hit ? money2(s) : "";
+    });
+    var locsCross = '<section class="zone zone-calc"><p class="en">' + t("跨地点角色按年", "Roles by year across locations") + '</p><div class="year-scroll"><table class="sheet-table">' + head
+      + f.roles.map(function (role, ri) {
+        return "<tr>" + sticky(role.name, "各地点小时相加", false) + yCells(years, locsCrossMaps[ri], "", true, role.name) + "</tr>";
+      }).join("")
+      + '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), "全角色跨地点相加") + yCells(years, locsGrand, "", true, "Total Development Hours") + "</tr></table></div></section>";
     var locs = f.locations.map(function (loc, i) {
       var open = foldOpen("dev:" + p.id + ":" + i);
       var table = "";
@@ -2626,7 +2717,7 @@
     return volStrip(p) + sectionTabs("dev", [
       { id: "roles", label: t("角色汇总", "Role Summary"), html: '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("工程角色", "Engineering Role") + "</th><th>TOTAL Hours</th><th>TOTAL Cost</th></tr>" + summary + "</table></div>" },
       { id: "direct", label: t("直接费用", "Direct Costs"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + head + direct + "</table></div></section>" },
-      { id: "locs", label: t("各地点", "Locations"), html: locs },
+      { id: "locs", label: t("各地点", "Locations"), html: locsCross + locs },
       { id: "machines", label: t("试验设备小时", "Testing Machine Hours"), html: '<section class="zone">' + machines + "</section>" }
     ]);
   }
