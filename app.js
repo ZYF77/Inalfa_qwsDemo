@@ -3261,6 +3261,8 @@
         + '<div class="sens-grid">' + tornadoChart(pr) + bepBlock(pr) + "</div>"
         + scenarioTable(bundle.scens, pr.id);
     }
+    // Independent #/profit page already has multi-version curve above; skip single-version curve + toggle.
+    if (S.view === "profit") return profitKpiGrid(pr) + profitTableHtml(pr);
     var topMode = (S.ui && S.ui.profitTop) || "curve";
     var topToggle = '<div class="table-bar"><div class="seg-toggle" role="group">'
       + '<button type="button" class="seg-btn' + (topMode === "curve" ? " is-on" : "") + '" data-act="profit-top" data-mode="curve">' + t("盈利曲线", "Profit Curve") + "</button>"
