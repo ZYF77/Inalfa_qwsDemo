@@ -1022,6 +1022,8 @@ p { margin: 0 0 8px; }
 }
 .profit-chip-make:hover { color: var(--primary); background: rgba(47, 102, 201, 0.08); }
 .profit-hint { margin: 0 0 12px; font-size: 13px; }
+.profit-deep { margin-top: 20px; padding-top: 4px; }
+.profit-deep .stage-tabs { margin-bottom: 12px; }
 .proj-pick.is-on { outline: 2px solid var(--primary); outline-offset: 0; }
 .mod-card.is-clickable { cursor: pointer; }
 .vrail {

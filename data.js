@@ -608,6 +608,39 @@
     });
   }
 
+  function scaleFawYears(src, opt) {
+    var pkF = opt.profitK != null ? opt.profitK : 1;
+    var ebitF = opt.ebit != null ? opt.ebit : 1;
+    var cmF = opt.cm != null ? opt.cm : 1;
+    var costF = opt.cost != null ? opt.cost : 1;
+    var priceF = opt.price != null ? opt.price : 1;
+    return src.map(function (r) {
+      var price = Math.round(r.price * priceF * 10) / 10;
+      var std = Math.round(r.std * costF * 10) / 10;
+      var mat = Math.round(r.mat * costF * 10) / 10;
+      var labor = Math.round(r.labor * costF * 10) / 10;
+      var vari = Math.round(r.vari * costF * 10) / 10;
+      var cm = Math.round(r.cm * cmF * 10) / 10;
+      var ebit = Math.round(r.ebit * ebitF * 10) / 10;
+      return {
+        y: r.y, vol: r.vol, price: price, std: std, mat: mat, labor: labor, vari: vari,
+        cm: cm, cmPct: price ? Math.round((cm / price) * 1000) / 10 : 0,
+        da: r.da, oh: r.oh, war: r.war,
+        ebit: ebit, ebitPct: price ? Math.round((ebit / price) * 1000) / 10 : 0,
+        profitK: Math.round(r.profitK * pkF)
+      };
+    });
+  }
+  function scaleFawWf(src, opt) {
+    var upF = opt.up != null ? opt.up : 1;
+    var dropF = opt.drop != null ? opt.drop : 1;
+    var cmF = opt.cm != null ? opt.cm : 1;
+    var ebitF = opt.ebit != null ? opt.ebit : 1;
+    return src.map(function (row) {
+      var f = row.kind === "up" ? upF : row.kind === "cm" ? cmF : row.kind === "ebit" ? ebitF : dropF;
+      return { name: row.name, v: Math.round(row.v * f * 10) / 10, kind: row.kind };
+    });
+  }
   var fawYears = [
     { y: 2027, vol: 104, price: 98.6, std: 74.9, mat: 52.4, labor: 12.5, vari: 10.0, cm: 23.7, cmPct: 24.0, da: 4.2, oh: 5.4, war: 1.9, ebit: 12.2, ebitPct: 12.4, profitK: 1269 },
     { y: 2028, vol: 110, price: 97.4, std: 75.3, mat: 52.7, labor: 12.6, vari: 10.0, cm: 22.1, cmPct: 22.7, da: 4.2, oh: 5.4, war: 1.9, ebit: 10.6, ebitPct: 10.9, profitK: 1166 },
@@ -618,6 +651,8 @@
     { y: 2033, vol: 48, price: 91.4, std: 86.0, mat: 60.0, labor: 14.0, vari: 12.0, cm: 5.4, cmPct: 5.9, da: 4.2, oh: 5.4, war: 1.9, ebit: -6.1, ebitPct: -6.7, profitK: -293 },
     { y: 2034, vol: 24, price: 90.6, std: 88.5, mat: 62.0, labor: 14.5, vari: 12.0, cm: 2.1, cmPct: 2.3, da: 4.2, oh: 5.4, war: 1.9, ebit: -9.4, ebitPct: -10.4, profitK: -226 }
   ];
+  var fawYearsV1 = scaleFawYears(fawYears, { profitK: 0.72, ebit: 0.74, cm: 0.82, cost: 1.06, price: 0.994 });
+  var fawYearsV3 = scaleFawYears(fawYears, { profitK: 1.22, ebit: 1.26, cm: 1.14, cost: 0.94, price: 1.012 });
   var bhmcYears = [
     { y: 2027, vol: 70, price: 128, std: 96, mat: 61, labor: 14.2, vari: 20.8, cm: 32, cmPct: 25.0, da: 6, oh: 8, war: 4, ebit: 14.0, ebitPct: 10.9, profitK: 980 },
     { y: 2028, vol: 78, price: 126, std: 97, mat: 62, labor: 14.4, vari: 20.6, cm: 29, cmPct: 23.0, da: 6, oh: 8, war: 4, ebit: 11.0, ebitPct: 8.7, profitK: 858 },
@@ -642,6 +677,8 @@
     { name: "质保等", v: -1.9, kind: "drop" },
     { name: "EBIT", v: 12.2, kind: "ebit" }
   ];
+  var fawWfV1 = scaleFawWf(fawWf, { up: 0.994, drop: 1.06, cm: 0.82, ebit: 0.74 });
+  var fawWfV3 = scaleFawWf(fawWf, { up: 1.012, drop: 0.94, cm: 1.14, ebit: 1.26 });
   var bhmcWf = [
     { name: "净报价", v: 128, kind: "up" },
     { name: "材料", v: -61, kind: "drop" },
@@ -654,7 +691,8 @@
     { name: "EBIT", v: 14, kind: "ebit" }
   ];
   var fawProfit = profit("20.3", "8.3", "1,389", "24.1", "2.6", "67", true, fawYears, fawWf);
-  var fawProfitV1 = profit("18.4", "6.1", "980", "18.2", "3.4", "74", true, fawYears, fawWf);
+  var fawProfitV1 = profit("18.4", "6.1", "980", "18.2", "3.4", "74", true, fawYearsV1, fawWfV1);
+  var fawProfitV3 = profit("22.8", "10.5", "1,690", "29.5", "2.1", "58", false, fawYearsV3, fawWfV3);
   var bhmcProfit = profit("22.1", "11.4", "860", "27.0", "2.2", "58", false, bhmcYears, bhmcWf);
   var bhmcProfitV1 = profit("19.0", "8.8", "640", "21.0", "2.9", "63", true, bhmcYears, bhmcWf);
   var bbYears = [
@@ -697,7 +735,8 @@
     {
       id: "faw", code: "FAW-RMQ-0838", short: "一汽大众", name: "一汽-大众 · 天窗导轨总成", due: "2026-11-28", currentStage: 6,
       versions: [
-        { id: "v2", label: "V2", latest: true, hasProfit: true, metrics: { vol: 676, price: 94.5, cm: 20.3, ebit: 8.3, npv: 1389, pb: 2.6, bep: 67, irr: 24.1 }, modules: fawPack(0), profit: fawProfit },
+        { id: "v3", label: "V3", latest: true, hasProfit: true, metrics: { vol: 676, price: 96.0, cm: 22.8, ebit: 10.5, npv: 1690, pb: 2.1, bep: 58, irr: 29.5 }, modules: fawPack(0.94, [L("净报价", "96.00", "优化报价均值"), L("年降幅度", "2.8", "百分点，不计入合计", false)]), profit: fawProfitV3 },
+        { id: "v2", label: "V2", latest: false, hasProfit: true, metrics: { vol: 676, price: 94.5, cm: 20.3, ebit: 8.3, npv: 1389, pb: 2.6, bep: 67, irr: 24.1 }, modules: fawPack(0), profit: fawProfit },
         { id: "v1", label: "V1", latest: false, hasProfit: true, metrics: { vol: 676, price: 98.0, cm: 18.4, ebit: 6.1, npv: 980, pb: 3.4, bep: 74, irr: 18.2 }, modules: fawPack(1.08, [L("净报价", "98.00", "上一版均值"), L("年降幅度", "2.4", "百分点，不计入合计", false)]), profit: fawProfitV1 }
       ],
       forms: forms({
@@ -790,9 +829,9 @@
           idle: []
         }, "复用亦庄既有总装线，新增部分检测工装（待补充）"),
         dev: devBag("2.80", { 2027: "6", 2028: "" }, { 0: { 2027: "24" }, 2: { 2027: "16" } }),
-        reimb: reimbBag("—", false),
-        pre: preBag("—", false),
-        cons: { sampleTotal: "0.14", rows: [consItem({ code: "MRO-108", name: "无尘擦拭布", local: "擦拭布", qty: "0.5", uom: "片", desc: "帘布清洁", price: "", supplier: "" })] },
+        reimb: reimbBag("0.60", true),
+        pre: preBag("0.90", true),
+        cons: { sampleTotal: "0.14", rows: [consItem({ code: "MRO-108", name: "无尘擦拭布", local: "擦拭布", qty: "0.5", uom: "片", desc: "帘布清洁", price: "0.28", supplier: "本地", supplierCode: "S-BB", lineTotal: "0.14" })] },
         ship: shipBag("4.20", shipLines("1.20", "3.20", "", "0.40"))
       })
     },
@@ -876,7 +915,9 @@
           idle: []
         }, "广州工厂现有焊接线改造，专用检具待核价"),
         dev: devBag("3.10", { 2027: "5" }, { 0: { 2027: "18" }, 1: { 2027: "12" } }),
-        cons: { sampleTotal: "0.16", rows: [consItem({ code: "MRO-205", name: "焊接防飞溅剂", local: "防飞溅剂", qty: "0.2", uom: "ml", desc: "框架焊接防护", price: "0.80", supplier: "" })] },
+        reimb: reimbBag("0.75", true),
+        pre: preBag("1.20", true),
+        cons: { sampleTotal: "0.16", rows: [consItem({ code: "MRO-205", name: "焊接防飞溅剂", local: "防飞溅剂", qty: "0.2", uom: "ml", desc: "框架焊接防护", price: "0.80", supplier: "本地", supplierCode: "S-GH", lineTotal: "0.16" })] },
         ship: shipBag("3.60", shipLines("1.10", "2.20", "0.30", ""))
       }))
     },

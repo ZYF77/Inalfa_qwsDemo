@@ -469,6 +469,7 @@
     }
     if (S.profitCmp.pid !== p.id) {
       resetProfitCmp(p.id);
+      S.projectId = p.id;
       return p;
     }
     var ready = profitReadyVers(p);
@@ -481,6 +482,7 @@
     S.profitCmp.on = S.profitCmp.on.filter(function (id) { return readyIds.indexOf(id) >= 0; });
     if (S.profitCmp.focus && S.profitCmp.on.indexOf(S.profitCmp.focus) < 0) S.profitCmp.on.push(S.profitCmp.focus);
     if (!S.profitCmp.on.length && readyIds.length) S.profitCmp.on = readyIds.slice();
+    S.projectId = p.id;
     return p;
   }
   var PROFIT_PALETTE = ["#C45C26", "#1F8A4C", "#8B5E3C", "#6B4E9B", "#B8860B", "#2A9D8F", "#9A3412"];
@@ -3574,10 +3576,12 @@
   }
   function moduleLookCard(p, meta) {
     var f = bag(p.id)[meta.id] || {};
+    var st = moduleStats(meta, f);
+    var pct = st.total ? Math.round(100 * st.filled / st.total) : 0;
     var gaps = moduleGaps(meta, f);
     var money = moduleMoney(p, meta);
     var gapText = gaps.length ? t("缺 " + gaps.length + " 项", gaps.length + " missing") : t("已齐", "Complete");
-    return '<article class="mod-card is-clickable" data-act="look-mod" data-mod="' + esc(meta.id) + '" tabindex="0" role="button"><div class="card-top"><h3>' + esc(modName(meta)) + "</h3>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "<p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
+    return '<article class="mod-card is-clickable" data-act="look-mod" data-mod="' + esc(meta.id) + '" tabindex="0" role="button"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "</div>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div><p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
   }
   function profitSvg(series) {
     var years = [];
@@ -4166,7 +4170,12 @@
       return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + "</h1></div></header>"
         + '<p class="empty">' + t("还没有项目。", "No projects yet.") + "</p>";
     }
+    S.projectId = p.id;
     var focusId = S.profitCmp.focus;
+    if (focusId) {
+      if (!S.ver) S.ver = {};
+      S.ver[p.id] = focusId;
+    }
     var onIds = S.profitCmp.on || [];
     var ready = profitReadyVers(p);
     var projPick = '<div class="profit-proj"><span class="mist">' + t("项目", "Project") + '</span><button type="button" class="cmp-proj" data-act="profit-pick-open" aria-haspopup="listbox"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + '</span></button></div>';
@@ -4232,10 +4241,11 @@
         + '<p class="curve-legend"><span class="curve-key"><i class="is-dash" style="background:#8a8a84"></i>' + esc(t("当前版均值", "Focus average")) + (meanY == null ? "" : (" · " + Math.round(meanY) + " k¥")) + "</span></p></section>")
       : '<p class="empty">' + t("勾选至少一个版本查看曲线。", "Turn on at least one version.") + "</p>";
     var hint = '<p class="profit-hint mist">' + t("点色块开关对照版；「设为当前」切换基准。当前版不能关。", "Toggle comparison versions with chips; use Set focus to change the baseline. Focus cannot be turned off.") + "</p>";
-    return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + '</h1><p class="mist">' + t("同一项目多版本盈利曲线", "Multi-version profit curves for one project") + '</p></div></header>'
+    var deep = '<div class="profit-deep">' + tabBar(p, 6) + profitView(p, activeTab(6)) + "</div>";
+    return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + '</h1><p class="mist">' + t("多版本对比 + 当前版深分析", "Multi-version compare + deep dive on focus") + '</p></div></header>'
       + projPick
       + '<div class="profit-chips" role="group" aria-label="' + esc(t("版本", "Versions")) + '">' + chips + "</div>"
-      + hint + chart;
+      + hint + chart + deep;
   }
 
   function itemName(gate, id) {
@@ -4484,6 +4494,12 @@
       return;
     }
     if (act === "tab") {
+      if (S.view === "profit") {
+        S.tab = t.dataset.tab;
+        save();
+        render();
+        return;
+      }
       var stageNow = S.view === "input" ? KIND[S.inputKind] : S.look;
       var tabId = t.dataset.tab;
       if (S.view === "input") go(tabHash(pid, stageNow, tabId, true));
@@ -4622,6 +4638,9 @@
       if (!focusVer || !S.profitCmp) return;
       S.profitCmp.focus = focusVer;
       if ((S.profitCmp.on || []).indexOf(focusVer) < 0) S.profitCmp.on = (S.profitCmp.on || []).concat([focusVer]);
+      if (!S.ver) S.ver = {};
+      S.ver[S.profitCmp.pid] = focusVer;
+      S.projectId = S.profitCmp.pid;
       save();
       render();
       return;
