@@ -4831,11 +4831,11 @@
     if (!focus) return;
     var el = document.querySelector('[data-focus="' + String(focus).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"]');
     if (!el || !el.focus) return;
-    el.focus();
+    try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
     if (el.setSelectionRange && typeof el.value === "string") {
       var start = caret && caret.start != null ? caret.start : el.value.length;
       var end = caret && caret.end != null ? caret.end : start;
-      try { el.setSelectionRange(start, end); } catch (err) { /* number inputs */ }
+      try { el.setSelectionRange(start, end); } catch (err2) { /* number inputs */ }
     }
   }
   function lightCalcRefresh() {
@@ -4885,7 +4885,7 @@
     if (!pid || !bag(pid) || isPastView(project(pid))) return;
     setPath(bag(pid), el.dataset.bind, el.value);
     S.focus = el.dataset.bind;
-    S._scroll = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
+    S._scroll = captureScroll();
     S._flash = true;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
     if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
@@ -5542,9 +5542,50 @@
     }
   }
 
+  var _renderedView = null;
+  /* Overlay / picker / drawer / float state is NOT part of view identity — open/close
+     must keep background scroll. Stage / leaf / project switches do reset. */
+  function viewKey() {
+    if (S.view === "project") return "project:" + S.projectId + ":" + S.look + ":" + (S.tab || "");
+    if (S.view === "input") return "input:" + S.projectId + ":" + S.inputKind + ":" + (S.tab || "");
+    if (S.view === "profit") return "profit:" + ((S.profitCmp && S.profitCmp.pid) || "");
+    if (S.view === "compare") return "compare:" + S.compare.left + ":" + S.compare.right;
+    return S.view || "";
+  }
+  function captureScroll() {
+    var pageEl = document.querySelector(".page");
+    var inws = document.querySelector(".inws-main");
+    return {
+      page: pageEl ? pageEl.scrollTop : 0,
+      inws: inws ? inws.scrollTop : null
+    };
+  }
+  function normalizeScroll(raw) {
+    if (raw && typeof raw === "object") {
+      return { page: raw.page || 0, inws: raw.inws != null ? raw.inws : null };
+    }
+    return { page: raw || 0, inws: null };
+  }
+  function restoreScroll(pos) {
+    if (!pos) return;
+    var pageEl = document.querySelector(".page");
+    var inws = document.querySelector(".inws-main");
+    if (pageEl) pageEl.scrollTop = pos.page || 0;
+    /* Input view: .page-input is overflow:hidden; .inws-main owns the scroll. */
+    if (inws && pos.inws != null) inws.scrollTop = pos.inws;
+  }
   function render() {
     if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
-    var y = S._scroll || 0;
+    /* Scroll owners: .page (most views) and .inws-main (input). Keep both across
+       same-identity re-renders (overlay / drawer / picker / gap panel / ver menu). */
+    var pos = { page: 0, inws: null };
+    var key = viewKey();
+    if (S._scroll != null) {
+      pos = normalizeScroll(S._scroll);
+      S._scroll = null;
+    } else if (_renderedView === key) {
+      pos = captureScroll();
+    }
     var focus = S.focus;
     var caret = S._caret;
     var inner = S.view === "home" ? viewHome()
@@ -5558,17 +5599,22 @@
     S._flash = false;
     S._caret = null;
     document.getElementById("app").innerHTML = shell(inner);
+    _renderedView = key;
     renderSide();
-    if (y && document.scrollingElement) document.scrollingElement.scrollTop = y;
     restoreFocus(focus, caret);
     document.querySelectorAll(".main.is-readonly input, .main.is-readonly select, .main.is-readonly textarea").forEach(function (node) {
       node.disabled = true;
     });
     if (S.verOpen && !focus) {
       var opt = document.querySelector(".ver-opt.is-on") || document.querySelector(".ver-opt");
-      if (opt) opt.focus();
+      if (opt) {
+        try { opt.focus({ preventScroll: true }); } catch (err) { opt.focus(); }
+      }
     }
     paintMotion();
+    /* After focus()/layout: browsers may still scrollIntoView — re-apply twice. */
+    restoreScroll(pos);
+    requestAnimationFrame(function () { restoreScroll(pos); });
   }
   function bindCurveHover() {
     var box = document.querySelector(".curve-live");
