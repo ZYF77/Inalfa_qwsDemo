@@ -967,6 +967,18 @@ p { margin: 0 0 8px; }
 }
 .overlay-card.pick-pop { width: min(980px, calc(100vw - 48px)); }
 .overlay-card.confirm-card { width: min(440px, 100%); max-height: none; }
+.round-src-lab { margin: 12px 0 6px; }
+.round-src {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-alt);
+}
+.round-src .ver-opt { justify-content: flex-start; }
+.round-src .ver-opt.is-on { font-weight: 600; }
 .pick-list .proj-pick { width: auto; }
 .overlay-card {
   width: min(640px, 100%);

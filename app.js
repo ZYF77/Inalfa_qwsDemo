@@ -2601,13 +2601,37 @@
       + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
       + "</div></div></div>";
   }
+  function roundSource(p) {
+    var vs = versionsOf(p);
+    var id = S._newRoundFrom || "";
+    var hit = vs.filter(function (v) { return v.id === id; })[0];
+    return hit || latestVer(p);
+  }
   function newRoundOverlay() {
     var pid = S._newRoundPid || "";
+    var p = project(pid);
+    var src = p && roundSource(p);
+    var label = src ? src.label : "";
+    var options = "";
+    if (p && src) {
+      options = versionsOf(p).map(function (v) {
+        var on = v.id === src.id;
+        var mark = v.latest ? '<span class="latest-mark">' + t("最新", "Latest") + "</span>" : "";
+        var fromMark = v.from ? '<span class="ver-from">' + esc(t("承自 " + v.from, "From " + v.from)) + "</span>" : "";
+        return '<button type="button" class="ver-opt' + (on ? " is-on" : "") + '" role="option" data-act="round-from" data-ver="' + esc(v.id) + '" aria-selected="' + (on ? "true" : "false") + '">'
+          + esc(v.label) + mark + fromMark + "</button>";
+      }).join("");
+    }
+    var sentence = label
+      ? t("从 " + label + " 复制出新版本，回到报价准备。已有版本不变。", "Copy " + label + " into a new version and return to prep. Existing versions stay unchanged.")
+      : t("选择一版作为复制来源。新版本回到报价准备，已有版本不变。", "Pick a version to copy. The new version returns to prep. Existing versions stay unchanged.");
     return '<div class="overlay" data-act="close-overlay"><div class="overlay-card confirm-card" role="dialog" aria-modal="true" aria-label="' + t("新开一轮", "New Round") + '" data-stop="1">'
       + "<h2>" + t("新开一轮", "New Round") + "</h2>"
-      + '<p>' + t("从最新版复制出新版本，回到报价准备。已有版本的内容和对外状态保持不变。", "The new version is copied from the latest and returns to prep. Existing versions keep their content and external status.") + "</p>"
+      + "<p>" + esc(sentence) + "</p>"
+      + (options ? '<p class="round-src-lab mist">' + t("从这一版复制", "Copy from") + "</p>"
+        + '<div class="round-src" role="listbox" aria-label="' + esc(t("从哪一版复制", "Copy from")) + '">' + options + "</div>" : "")
       + '<div class="confirm-row" style="margin-top:16px">'
-      + '<button type="button" class="btn btn-primary" data-act="confirm-new-round" data-pid="' + esc(pid) + '">' + t("确定", "Confirm") + "</button>"
+      + '<button type="button" class="btn btn-primary" data-act="confirm-new-round" data-pid="' + esc(pid) + '" data-ver="' + esc(src ? src.id : "") + '">' + t("确定", "Confirm") + "</button>"
       + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
       + "</div></div></div>";
   }
@@ -5626,7 +5650,7 @@
     save();
     go("#/p/" + id + "/in/prep/project");
   }
-  function openNewRound(pid) {
+  function openNewRound(pid, fromId) {
     var p = project(pid);
     if (!p) return;
     var prev = latestVer(p);
@@ -5657,6 +5681,7 @@
       go("#/p/" + pid + "/in/prep/project");
       return;
     }
+    var src = versionsOf(p).filter(function (v) { return fromId && v.id === fromId; })[0] || prev;
     var oldVersions = versionsOf(p);
     var stageSnap = {};
     var extSnap = {};
@@ -5691,15 +5716,15 @@
       id: newId,
       label: "V" + num,
       latest: true,
-      from: prev.label,
+      from: src.label,
       hasProfit: false,
-      metrics: prev.metrics ? clone(prev.metrics) : null,
-      modules: prev.modules ? clone(prev.modules) : null,
+      metrics: src.metrics ? clone(src.metrics) : null,
+      modules: src.modules ? clone(src.modules) : null,
       profit: null
     });
     if (!S.verMeta) S.verMeta = {};
     S.verMeta[pid] = vs;
-    formSnap[newId] = clone(bag(pid, prev.id));
+    formSnap[newId] = clone(bag(pid, src.id));
     if (!S.verForms) S.verForms = {};
     S.verForms[pid] = formSnap;
     stageSnap[newId] = 0;
@@ -5713,7 +5738,7 @@
     S.verApprove[pid] = approveSnap;
     S.ver[pid] = newId;
     S.look = 0;
-    pushEvent(pid, t("新一轮", "New Round"), t("从 " + prev.label + " 复制出 V" + num + "。", "Copied " + prev.label + " to V" + num + "."));
+    pushEvent(pid, t("新一轮", "New Round"), t("从 " + src.label + " 复制出 V" + num + "。", "Copied " + src.label + " to V" + num + "."));
     save();
     go("#/p/" + pid + "/s/0");
   }
@@ -5920,11 +5945,20 @@
       go("#/p/" + pid + "/s/" + (curStage - 1));
       return;
     }
+    if (act === "round-from") {
+      var roundVer = el.dataset.ver || "";
+      if (!roundVer) return;
+      S._newRoundFrom = roundVer;
+      render();
+      return;
+    }
     if (act === "new-round") {
       var nrPid = el.dataset.pid || pid;
       var nrp = project(nrPid);
       if (nrp && hasQuotes(nrp)) {
+        var nrLatest = latestVer(nrp);
         S._newRoundPid = nrPid;
+        S._newRoundFrom = nrLatest ? nrLatest.id : "";
         S._overlay = "new-round";
         render();
         return;
@@ -5934,10 +5968,12 @@
     }
     if (act === "confirm-new-round") {
       var crPid = el.dataset.pid || S._newRoundPid || "";
+      var crFrom = el.dataset.ver || S._newRoundFrom || "";
       S._overlay = "";
       S._newRoundPid = "";
+      S._newRoundFrom = "";
       if (!crPid) { render(); return; }
-      openNewRound(crPid);
+      openNewRound(crPid, crFrom);
       return;
     }
     if (act === "new-project") {
@@ -6032,6 +6068,7 @@
       if (!fromBackdrop && !fromCloseBtn) return;
       S._overlay = "";
       S._newRoundPid = "";
+      S._newRoundFrom = "";
       S._lookMod = "";
       S._rail = null;
       render();
@@ -6459,6 +6496,8 @@
     if (S.verOpen) { S.verOpen = ""; render(); return; }
     if (S._overlay || S._lookMod || typeof S._rail === "number") {
       S._overlay = "";
+      S._newRoundPid = "";
+      S._newRoundFrom = "";
       S._lookMod = "";
       S._rail = null;
       render();
