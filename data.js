@@ -527,7 +527,14 @@
   function emptyCons() { return { sampleTotal: "—", rows: [] }; }
 
   function crew(o) {
-    return Object.assign({ sales: "", pm: "", buy: "", rd: "", ame: "", ops: "" }, o || {});
+    var base = { sales: [], pm: [], buy: [], rd: [], ame: [], ops: [] };
+    o = o || {};
+    Object.keys(base).forEach(function (k) {
+      if (o[k] == null || o[k] === "") base[k] = [];
+      else if (Array.isArray(o[k])) base[k] = o[k].filter(Boolean);
+      else base[k] = [o[k]];
+    });
+    return base;
   }
   function flags(on) {
     return { info: !!on, volc: !!on, voli: !!on, price: !!on, draw: !!on };
@@ -776,7 +783,7 @@
           plant: "Foshan", sequenced: "Yes", incoterms: "DAP", packDev: "Inalfa", duty: "Customer",
           cplant1: "Changchun", encap: "No", rollo: "No", rmDate: "Mar. 2026", toolDemand: "No"
         }),
-        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
+        assign: crew({ sales: "zhangmin", pm: ["zhulin", "xiaoli"], buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
         volume: fawVol, pm1: flags(true), pm2: pm2(true),
         material: fawMaterial(), labor: fawLabor(), capex: fawCapex(), dev: fawDev(),
         reimb: reimbBag("0.80", true, { years: FAW_Y, pieces: "636000" }), pre: preBag("1.10", true), cons: fawCons(),

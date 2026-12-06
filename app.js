@@ -1,7 +1,7 @@
 /* QWS quote shell. Editing a cell updates that block only. Profit stays on the version. */
 (function () {
   var Q = window.QWS;
-  var KEY = "qws-web-session-v3";
+  var KEY = "qws-web-session-v4";
   var KIND = { prep: 0, start: 1, s1: 2, pm1: 3, s2: 4, pm2: 5, profit: 6, quote: 7 };
   var STAGE_EN = {
     prep: ["Preparation", "Prep"],
@@ -199,6 +199,51 @@
   function personName(id) {
     var hit = Q.people.filter(function (p) { return p.id === id; })[0];
     return hit ? hit.name : "";
+  }
+  function assignIds(val) {
+    if (Array.isArray(val)) return val.filter(function (id) { return !blank(id); });
+    if (blank(val)) return [];
+    return [String(val)];
+  }
+  function assignEmpty(val) { return !assignIds(val).length; }
+  function assignNames(val) {
+    return assignIds(val).map(personName).filter(Boolean);
+  }
+  function assignLabel(val, fallback) {
+    var names = assignNames(val);
+    if (!names.length) return fallback || "";
+    return names.join("、");
+  }
+  function normalizeAssign(assign) {
+    assign = assign || {};
+    Q.roles.forEach(function (r) {
+      assign[r.id] = assignIds(assign[r.id]);
+    });
+    return assign;
+  }
+  function customerOf(p) {
+    var b = bag(p.id);
+    var name = b && b.prep && b.prep.customerName;
+    return name || p.short || p.name || p.id;
+  }
+  function chevronStrip(opts) {
+    opts = opts || {};
+    var cur = opts.cur;
+    var look = opts.look;
+    var selected = opts.selected;
+    var counts = opts.counts || {};
+    var act = opts.act || "look";
+    return '<ol class="chevron-strip" aria-label="' + esc(t("阶段", "Stages")) + '">' + Q.stages.map(function (s, i) {
+      var cls = "chev";
+      if (typeof selected === "number" && selected === i) cls += " is-on";
+      if (typeof cur === "number") {
+        if (i < cur) cls += " is-done";
+        else if (i === cur) cls += " is-now";
+      }
+      if (typeof look === "number" && look === i && look !== cur) cls += " is-looking";
+      var n = counts[i] != null ? counts[i] : "";
+      return '<li><button type="button" class="' + cls + '" data-act="' + act + '" data-i="' + i + '" title="' + esc(stageLabel(s)) + '" aria-pressed="' + (cls.indexOf("is-on") >= 0 ? "true" : "false") + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span>' + (n === "" ? "" : '<span class="chev-n">' + n + "</span>") + "</button></li>";
+    }).join("") + "</ol>";
   }
   function roleName(id) {
     if (isEn() && ROLE_EN[id]) return ROLE_EN[id];
@@ -515,7 +560,8 @@
       return '<button type="button" class="ver-opt' + (v.id === ver.id ? " is-on" : "") + '" role="option" data-act="ver-pick" data-change="' + change + '" data-pid="' + esc(p.id) + '"' + which + ' data-ver="' + esc(v.id) + '" aria-selected="' + (v.id === ver.id ? "true" : "false") + '">' + esc(v.label) + mark + "</button>";
     }).join("");
     var badge = ver.latest ? '<span class="latest-mark">' + t("最新", "Latest") + "</span>" : "";
-    return '<div class="ver-menu' + (open ? " is-open" : "") + '"><button type="button" class="ver-btn" aria-haspopup="listbox" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + t("版本", "Version") + '" data-act="ver-toggle" data-key="' + esc(key) + '"><span class="mist">' + t("版本", "Ver") + "</span><b>" + esc(ver.label) + "</b>" + badge + '</button>' + (open ? '<div class="ver-pop" role="listbox">' + options + "</div>" : "") + "</div>";
+    var fromMark = ver.from ? '<span class="ver-from">' + t("承自 " + ver.from, "From " + ver.from) + "</span>" : "";
+    return '<div class="ver-menu' + (open ? " is-open" : "") + '"><button type="button" class="ver-btn" aria-haspopup="listbox" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + t("版本", "Version") + '" data-act="ver-toggle" data-key="' + esc(key) + '"><span class="mist">' + t("版本", "Ver") + "</span><b>" + esc(ver.label) + "</b>" + badge + fromMark + '</button>' + (open ? '<div class="ver-pop" role="listbox">' + options + "</div>" : "") + "</div>";
   }
   function cornerFill(hash, label) {
     return '<button type="button" class="btn btn-sm corner" data-act="go" data-hash="' + hash + '">' + esc(label || t("填写", "Edit")) + "</button>";
@@ -627,6 +673,8 @@
 
   function ensureForms(forms) {
     if (!forms) return;
+    if (!forms.assign) forms.assign = {};
+    normalizeAssign(forms.assign);
     var dev = forms.dev;
     if (dev && Q.devDirect && Q.devMachines) {
       var byName = {};
@@ -675,7 +723,7 @@
   }
   function fresh() {
     var state = {
-      v: 3, role: "pm", lang: "zh",
+      v: 4, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
       seen: { faw: true, bhmc: true, bmw: true, fot: true, bb: false, gwm: false, caf: true, chery: true, byd: false, nio: true, honda: false, geely: true, saic: true },
       verOpen: "",
       ver: {}, forms: {}, external: {}, approve: {}, events: {}, ui: {}, picking: "",
@@ -702,7 +750,7 @@
       var raw = sessionStorage.getItem(KEY);
       if (!raw) return base;
       var saved = JSON.parse(raw);
-      if (!saved || saved.v !== 3 || !saved.forms) return base;
+      if (!saved || (saved.v !== 4 && saved.v !== 3) || !saved.forms) return base;
       Q.projects.forEach(function (p) {
         if (!saved.forms[p.id]) saved.forms[p.id] = base.forms[p.id];
         ensureForms(saved.forms[p.id]);
@@ -725,6 +773,17 @@
       if (!saved.approve) saved.approve = {};
       if (!saved.role) saved.role = "pm";
       if (saved.lang !== "en") saved.lang = "zh";
+      if (typeof saved.boardStage !== "number") saved.boardStage = null;
+      if (!saved.todoTab) saved.todoTab = "open";
+      saved.v = 4;
+      Q.projects.forEach(function (pp) {
+        if (saved.forms[pp.id]) normalizeAssign(saved.forms[pp.id].assign);
+        if (saved.verForms && saved.verForms[pp.id]) {
+          Object.keys(saved.verForms[pp.id]).forEach(function (vid) {
+            if (saved.verForms[pp.id][vid]) normalizeAssign(saved.verForms[pp.id][vid].assign);
+          });
+        }
+      });
       if (!saved.reached) saved.reached = {};
       if (!saved.profitOn) saved.profitOn = {};
       if (!saved.freshMark) saved.freshMark = {};
@@ -864,8 +923,8 @@
     }
     if (stage === 1) {
       var gaps = [];
-      Q.roles.forEach(function (r) { if (blank(b.assign[r.id])) gaps.push(r.name); });
-      var started = Q.roles.some(function (r) { return !blank(b.assign[r.id]); });
+      Q.roles.forEach(function (r) { if (assignEmpty(b.assign[r.id])) gaps.push(r.name); });
+      var started = Q.roles.some(function (r) { return !assignEmpty(b.assign[r.id]); });
       return [block("assign", "pm", "角色指派", "#/p/" + pid + "/in/start", gaps, started)];
     }
     if (stage === 2) {
@@ -979,7 +1038,7 @@
     }
     if (stage === 1) {
       return {
-        filled: Q.roles.filter(function (r) { return !blank(b.assign[r.id]); }).length,
+        filled: Q.roles.filter(function (r) { return !assignEmpty(b.assign[r.id]); }).length,
         total: Q.roles.length
       };
     }
@@ -1041,8 +1100,8 @@
     return "缺 " + n + " 项";
   }
   function gapPhrase(gaps) {
-    if (gaps.length === 1) return gaps[0];
-    return "还有 " + gaps.length + " 项";
+    if (gaps.length === 1) return gapText(gaps[0]);
+    return t("还有 " + gaps.length + " 项", gaps.length + " more items");
   }
 
   function hashParts() {
@@ -1120,15 +1179,11 @@
         S.look = KIND[S.inputKind];
         if (S.look == null) S.look = stageOf(p);
         S.tab = parts[4] || "";
-        if (S.inputKind === "s2" && (!S.tab || S.tab === "overview")) {
-          var firstMod = Q.costModules.filter(function (m) { return moduleGaps(m, bag(p.id)[m.id]).length; })[0] || Q.costModules[0];
-          S.tab = firstMod.id;
-          S.inputMod = firstMod.id;
-        }
+        if (S.inputKind === "s2" && S.tab === "overview") S.tab = "";
       } else {
         S.view = "project";
         var look = parts[2] === "s" ? Number(parts[3]) : stageOf(p);
-        if (isNaN(look) || look < 0 || look > 7 || look > stageOf(p)) look = stageOf(p);
+        if (isNaN(look) || look < 0 || look > 7) look = stageOf(p);
         S.look = look;
         S.tab = parts[4] || "";
       }
@@ -1267,7 +1322,7 @@
   function defaultTab(kind) {
     if (kind === "prep") return "project";
     if (kind === "s1") return "vol";
-    if (kind === "s2") return "material";
+    if (kind === "s2") return "";
     return "";
   }
   function gapText(g) { return isEn() && GAP_EN[g] ? GAP_EN[g] : g; }
@@ -1316,7 +1371,7 @@
     }
     push(0, "prep", "project", t("准备 · 项目", "Prep · Project"), prepGaps(b, ["一般信息", "关键日期", "产品开发"]));
     push(0, "prep", "param", t("准备 · 参数", "Prep · Parameters"), prepGaps(b, ["财务", "供应链"]));
-    push(1, "start", "", t("启动 · 角色", "Kick-off · Roles"), Q.roles.filter(function (r) { return blank(b.assign[r.id]); }).map(function (r) {
+    push(1, "start", "", t("启动 · 角色", "Kick-off · Roles"), Q.roles.filter(function (r) { return assignEmpty(b.assign[r.id]); }).map(function (r) {
       return { label: roleName(r.id), sel: '[data-act="pick"][data-role="' + r.id + '"]' };
     }));
     push(2, "s1", "vol", t("一阶段 · 量纲", "Stage 1 · Volume"), volGaps(b, false));
@@ -1658,14 +1713,55 @@
     });
   }
 
+  function seedTodoBuckets() {
+    function pack(pid, stage, role, name, href, note) {
+      var p = project(pid);
+      if (!p) return null;
+      return { p: p, ver: latestVer(p), stage: stage, role: role, name: name, href: href, note: note || "" };
+    }
+    return {
+      returned: [
+        pack("gwm", 3, "pm", t("PM 确认 1 · 被退回", "PM Gate 1 · Returned"), "#/p/gwm/in/pm1", t("缺图纸确认，已退回补件", "Drawings missing — returned")),
+        pack("nio", 2, "sales", t("一阶段 · 被退回", "Stage 1 · Returned"), "#/p/nio/in/s1/vol", t("客户量纲需复核", "Customer volume needs review"))
+      ].filter(Boolean),
+      downstream: [
+        pack("honda", 4, "buy", t("材料已交下游", "Material handed downstream"), "#/p/honda/in/s2/material", t("已交 PM 确认 2", "Sent to PM Gate 2")),
+        pack("bb", 4, "ops", t("人工已交下游", "Labor handed downstream"), "#/p/bb/in/s2/labor", t("等待二阶段汇总", "Awaiting Stage 2 roll-up")),
+        pack("lixiang", 2, "sales", t("量纲已交下游", "Volume handed downstream"), "#/p/lixiang/in/s1/vol", t("已交 PM 确认 1", "Sent to PM Gate 1"))
+      ].filter(Boolean),
+      done: [
+        pack("faw", 6, "pm", t("盈利分析已处理", "Profitability handled"), "#/p/faw/s/6", t("结果已出，待审批", "Result ready for approval")),
+        pack("bhmc", 7, "sales", t("对外报价已处理", "External quote handled"), "#/p/bhmc/s/7", t("已确认对外", "External quote confirmed")),
+        pack("hongqi", 5, "pm", t("PM 确认 2 已处理", "PM Gate 2 handled"), "#/p/hongqi/in/pm2", t("勾选完成", "Checklist complete"))
+      ].filter(Boolean)
+    };
+  }
+  function todoCard(it, bucket) {
+    var person = assignLabel(bag(it.p.id).assign[it.b ? it.b.role : it.role], roleName(it.b ? it.b.role : it.role));
+    var title = it.b ? it.b.name : it.name;
+    var href = it.b ? it.b.href : it.href;
+    var detail = it.b ? (esc(it.ver.label) + " · " + esc(title) + " · " + esc(gapPhrase(it.b.gaps))) : (esc(it.ver.label) + " · " + esc(title) + (it.note ? " · " + esc(it.note) : ""));
+    var tag = "";
+    if (bucket === "returned") tag = '<span class="bucket-tag is-back">' + t("被退回", "Returned") + "</span>";
+    else if (bucket === "downstream") tag = '<span class="bucket-tag is-down">' + t("已交下游", "Handed off") + "</span>";
+    else if (bucket === "done") tag = '<span class="bucket-tag is-done">' + t("已处理", "Done") + "</span>";
+    return '<button type="button" class="todo" data-act="go" data-latest="1" data-hash="' + href + '"><b>' + esc(it.p.short) + '</b><span class="code">' + esc(it.p.code) + "</span><span>" + detail + "</span>" + whoChips([person]) + '<span class="todo-meta">' + dueBadge(it.p.due) + '<span class="stage-badge">' + esc(stageLabel(Q.stages[it.stage])) + "</span>" + tag + "</span></button>";
+  }
   function viewTodo() {
-    var items = todoItems();
-    var list = items.map(function (it) {
-      var person = personName(bag(it.p.id).assign[it.b.role]) || roleName(it.b.role);
-      return '<button type="button" class="todo" data-act="go" data-latest="1" data-hash="' + it.b.href + '"><b>' + esc(it.p.short) + "</b><span class=\"code\">" + esc(it.p.code) + "</span><span>" + esc(it.ver.label) + " · " + esc(it.b.name) + " · " + esc(gapPhrase(it.b.gaps)) + "</span>" + whoChips([person]) + '<span class="todo-meta">' + dueBadge(it.p.due) + '<span class="stage-badge">' + esc(stageLabel(Q.stages[it.stage])) + "</span></span></button>";
+    var open = todoItems();
+    var seeds = seedTodoBuckets();
+    var buckets = [
+      { id: "open", title: t("未做", "Open"), items: open },
+      { id: "returned", title: t("被退回", "Returned"), items: seeds.returned },
+      { id: "downstream", title: t("已交下游", "Handed Downstream"), items: seeds.downstream },
+      { id: "done", title: t("已处理", "Handled"), items: seeds.done }
+    ];
+    var html = buckets.map(function (bk) {
+      var list = bk.items.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
+      return '<section class="todo-bucket"><h2>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + '</span></h2><div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>";
     }).join("");
     return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
-      + '<div class="todo-list">' + (list || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div>";
+      + '<div class="todo-buckets">' + html + "</div>";
   }
 
   function ringSvg(pct, opts) {
@@ -1689,14 +1785,17 @@
   function ownerNames(p, stage) {
     var seen = {};
     var names = [];
-    blocksFor(p.id, stage).forEach(function (b) {
-      if (seen[b.role]) return;
-      seen[b.role] = true;
-      names.push(personName(bag(p.id).assign[b.role]) || roleName(b.role));
-    });
+    function pushRole(role) {
+      if (seen[role]) return;
+      seen[role] = true;
+      var ns = assignNames(bag(p.id).assign[role]);
+      if (ns.length) ns.forEach(function (n) { names.push(n); });
+      else names.push(roleName(role));
+    }
+    blocksFor(p.id, stage).forEach(function (b) { pushRole(b.role); });
     if (!names.length) {
-      if (stage === 6) names.push(personName(bag(p.id).assign.pm) || "PM");
-      else if (stage === 7) names.push(personName(bag(p.id).assign.sales) || "销售");
+      if (stage === 6) pushRole("pm");
+      else if (stage === 7) pushRole("sales");
     }
     return names;
   }
@@ -1732,85 +1831,66 @@
     var pcts = [];
     var quotedN = 0;
     var approvalN = 0;
-    var archivedN = 0;
+    var stageCounts = {};
+    Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
     Q.projects.forEach(function (p) {
       var ver = latestVer(p);
       var stage = liveStage(p);
       var ext = !!(ver && externalOn(p.id, ver.id));
       pcts.push(stagePct(p.id, stage, ver && ver.id));
+      stageCounts[stage] = (stageCounts[stage] || 0) + 1;
       if (quotedAmount(p)) quotedN += 1;
-      if (ext) archivedN += 1;
       else if (stage >= 5) approvalN += 1;
     });
     var avg = pcts.length ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length) : 0;
-    function kpi(label, num, zh) {
-      return '<article class="kpi"><div class="mist">' + label + '</div><div class="mono">' + num + '</div><div class="zh">' + zh + "</div></article>";
+    var filter = typeof S.boardStage === "number" ? S.boardStage : null;
+    if (filter == null) {
+      // default: first stage that has cards, else 0
+      filter = 0;
+      for (var si = 0; si < Q.stages.length; si++) {
+        if (stageCounts[si]) { filter = si; break; }
+      }
+      S.boardStage = filter;
     }
-    var kpis = '<div class="kpi-row board-kpis">'
-      + kpi(t("在走项目", "Active Projects"), Q.projects.length, t("每个项目只占当前这一栏", "One card per project"))
-      + kpi(t("平均填写进度", "Avg Progress"), avg + "%", t("按各项目当前阶段", "By current stage"))
-      + kpi(t("已对外报价", "Quoted"), quotedN, t("已确认且能看到价格", "Confirmed & priced"))
-      + kpi(t("进入审批", "In Approval"), approvalN, t("PM 确认 2 之后，还没对外", "Post PM Gate 2"))
-      + kpi(t("已归档", "Archived"), archivedN, t("已确认对外，这一轮走完", "Round completed"))
-      + "</div>";
-    var lanes = Q.stages.map(function (s, i) {
-      var here = Q.projects.filter(function (p) { return liveStage(p) === i; });
-      var cards = here.map(function (p) {
+    var counts = '<ul class="board-counts" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
+      + '<li>' + t("在办", "Active") + "<b>" + Q.projects.length + "</b></li>"
+      + '<li>' + t("均进度", "Avg Progress") + "<b>" + avg + "%</b></li>"
+      + '<li>' + t("已报价", "Quoted") + "<b>" + quotedN + "</b></li>"
+      + '<li>' + t("审批中", "In Approval") + "<b>" + approvalN + "</b></li>"
+      + "</ul>";
+    var strip = chevronStrip({ selected: filter, counts: stageCounts, act: "board-stage" });
+    var here = Q.projects.filter(function (p) { return liveStage(p) === filter; });
+    var groups = {};
+    var order = [];
+    here.forEach(function (p) {
+      var cust = customerOf(p);
+      if (!groups[cust]) { groups[cust] = []; order.push(cust); }
+      groups[cust].push(p);
+    });
+    var albums = order.map(function (cust) {
+      var cards = groups[cust].map(function (p) {
         var ver = latestVer(p);
-        var pct = stagePct(p.id, i, ver && ver.id);
         var price = quotedAmount(p);
         var fresh = (!S.seen[p.id] || (S.freshMark && S.freshMark[p.id])) ? '<span class="fresh">' + t("未点开", "Unread") + "</span>" : "";
         var priceHtml = price ? '<span class="lane-price"><span class="mist">' + esc(price.label) + '</span> <b class="mono">' + esc(price.text) + "</b></span>" : "";
-        return '<button type="button" class="lane-card" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-          + '<span class="lane-top"><b>' + esc(p.short) + "</b>" + ringSvg(pct, { size: 28, stroke: 3, center: String(pct) }) + "</span>"
-          + '<span class="code">' + esc(p.code) + "</span>"
-          + '<span class="lane-ver">' + esc(ver ? ver.label : "") + (ver && ver.latest ? ' <span class="latest-mark">' + t("最新", "Latest") + "</span>" : "") + "</span>"
-          + whoChips(ownerNames(p, i))
-          + boardDue(p.due)
-          + priceHtml
-          + fresh
+        return '<button type="button" class="album-card" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
+          + '<span class="album-row"><span class="proj-short">' + esc(p.short) + '</span><span class="code">' + esc(p.code) + '</span>'
+          + '<span class="ver-pill">' + esc(ver ? ver.label : "") + "</span>"
+          + '<span class="due-soft">' + boardDue(p.due) + "</span></span>"
+          + '<span class="album-more"><span class="album-more-in">' + whoChips(ownerNames(p, filter)) + priceHtml + fresh
+          + '<span class="album-sum">' + esc(summaryShort(p, filter)) + "</span></span></span>"
           + "</button>";
       }).join("");
-      return '<section class="lane"><header class="lane-head"><b>' + esc(stageShort(s)) + '</b><span class="lane-count">' + here.length + "</span></header>"
-        + (cards || '<p class="lane-empty">' + t("这一栏没有项目", "No projects") + "</p>") + "</section>";
+      return '<div class="album-group"><p class="album-cust">' + esc(cust) + "</p>" + cards + "</div>";
     }).join("");
+    var empty = here.length ? "" : '<p class="empty">' + t("这一阶段没有项目", "No projects in this stage") + "</p>";
     return '<header class="page-head"><div><h1>' + t("工作台", "Board") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
-      + kpis + '<div class="lane-wrap"><div class="lanes">' + lanes + "</div></div>";
+      + counts + strip + '<div class="album-stack">' + albums + empty + "</div>";
   }
   function stepper(p) {
     var cur = stageOf(p);
     var look = S.view === "project" ? S.look : -1;
-    var steps = Q.stages.map(function (s, i) {
-      var walked = i < cur;
-      var now = i === cur;
-      var pct = stagePct(p.id, i);
-      var sub = t("未开始", "Not Started");
-      var nodeInner = "<span class=\"node-num\">" + pad2(i) + "</span>";
-      var cls = "step is-future";
-      if (s.state === "reject") cls += " is-reject";
-      if (s.state === "hold") cls += " is-hold";
-      if (walked) {
-        cls = "step is-done";
-        sub = t("已完成", "Done");
-        nodeInner = checkSvg();
-      } else if (now) {
-        cls = "step is-now";
-        sub = t("进行中 " + pct + "%", "In Progress " + pct + "%");
-        nodeInner = ringSvg(pct, { size: 36, stroke: 3, center: pad2(i) });
-      }
-      if (look === i && i < cur) {
-        cls += " is-looking";
-        sub = "回看";
-      }
-      var label = stageLabel(s);
-      var tip = "负责人：" + stageOwners(p, i) + "。开始时间未记录。完成时间未记录。";
-      var conn = i < Q.stages.length - 1 ? '<i class="conn' + (i < cur ? " is-walked" : "") + '"></i>' : "";
-      var node = i > cur
-        ? '<div class="node" aria-disabled="true" title="' + esc(tip) + '">' + nodeInner + "</div>"
-        : '<button type="button" class="node" data-act="look" data-i="' + i + '" title="' + esc(tip) + '" aria-label="' + esc(label + "，" + sub) + '">' + nodeInner + "</button>";
-      return '<li class="' + cls + '"><div class="step-node-row"><div class="step-col">' + node + '<span class="step-name">' + esc(label) + '</span><span class="step-sub">' + esc(sub) + "</span></div>" + conn + "</div></li>";
-    }).join("");
-    return '<div class="rail-bar"><ol class="stepper">' + steps + "</ol></div>";
+    return '<div class="rail-bar">' + chevronStrip({ cur: cur, look: look, selected: look >= 0 ? look : cur, act: "look" }) + "</div>";
   }
   function stageTools(p) {
     var cur = stageOf(p);
@@ -1832,7 +1912,7 @@
   function summaryShort(p, stage) {
     if (stage === 0) return prepBits(p).join(" · ");
     if (stage === 1) {
-      var n = Q.roles.filter(function (r) { return bag(p.id).assign[r.id]; }).length;
+      var n = Q.roles.filter(function (r) { return !assignEmpty(bag(p.id).assign[r.id]); }).length;
       return "已指派 " + n + "/6";
     }
     if (stage === 2) return "基价 " + (bag(p.id).volume.basePrice || "未填") + " · 客户量纲 " + volumeCalc(Object.assign({}, bag(p.id).volume, { years: yearsOf(p) })).customerTotal;
@@ -1866,7 +1946,8 @@
     blocksFor(p.id, stageOf(p)).forEach(function (b) {
       if (!b.gaps.length || seen[b.role]) return;
       seen[b.role] = true;
-      names.push(personName(bag(p.id).assign[b.role]) || roleName(b.role));
+      assignNames(bag(p.id).assign[b.role]).forEach(function (n) { names.push(n); });
+      if (!assignNames(bag(p.id).assign[b.role]).length) names.push(roleName(b.role));
     });
     return names.length ? names.join("、") + "在做。" : "";
   }
@@ -1906,7 +1987,7 @@
     var f = bag(p.id)[meta.id] || {};
     var money = moduleMoney(p, meta);
     var gaps = moduleGaps(meta, f);
-    var who = personName(bag(p.id).assign[meta.role]) || roleName(meta.role);
+    var who = assignLabel(bag(p.id).assign[meta.role], roleName(meta.role));
     var gapN = gaps.length;
     var status = gapN ? t("缺 " + gapN + " 项", gapN + " missing") : t("已齐", "Complete");
     var totalInner = money == null
@@ -1954,7 +2035,7 @@
       Q.prepSchema.forEach(function (f) { if (groups.indexOf(f.group) < 0) groups.push(f.group); });
       return groups.map(function (g) { return "<li>" + esc(g === "财务" ? "Financial · 财务" : g) + "</li>"; }).join("");
     }
-    if (i === 1) return Q.roles.map(function (r) { return "<li>" + esc(r.name) + " · " + esc(personName(b.assign[r.id]) || "未指定") + "</li>"; }).join("");
+    if (i === 1) return Q.roles.map(function (r) { return "<li>" + esc(roleName(r.id)) + " · " + esc(assignLabel(b.assign[r.id], t("未指定", "Unassigned"))) + "</li>"; }).join("");
     if (i === 2) return "<li>量纲</li><li>单价</li><li>收入</li>";
     if (i === 3) return Q.pm1Items.map(function (it) { return "<li>" + (b.pm1[it.id] ? "已勾 " : "未勾 ") + esc(it.name) + "</li>"; }).join("");
     if (i === 4) return Q.costModules.map(function (m) {
@@ -1981,19 +2062,17 @@
       var inner = walked
         ? checkSvg()
         : (now ? ringSvg(pct, { size: 32, stroke: 3, center: pad2(i) }) : '<span class="node-num">' + pad2(i) + "</span>");
-      var btn = future
-        ? '<div class="vnode" aria-disabled="true">' + inner + "</div>"
-        : '<button type="button" class="vnode" data-act="rail" data-i="' + i + '" aria-label="' + esc(stageLabel(s) + " " + statusText) + '">' + inner + "</button>";
+      var btn = '<button type="button" class="vnode" data-act="rail" data-i="' + i + '" aria-label="' + esc(stageLabel(s) + " " + statusText) + '">' + inner + "</button>";
       var tip = '<div class="vtip" role="tooltip">'
         + '<div class="vtip-head"><b>' + esc(stageLabel(s)) + '</b><span class="vtip-badge' + (walked ? " is-done" : (now ? " is-now" : "")) + '">' + esc(statusText) + "</span></div>"
         + whoChips(ownerNames(p, i))
-        + '<p class="vtip-sum">' + esc(future ? t("尚未开始", "Not started") : summaryShort(p, i)) + "</p>"
+        + '<p class="vtip-sum">' + esc(future ? t("尚未开始 · 可点开查看", "Not started · click to view") : summaryShort(p, i)) + "</p>"
         + "</div>";
       var conn = i < Q.stages.length - 1 ? '<i class="vconn' + (i < cur ? " is-walked" : "") + '"></i>' : "";
       return '<li class="' + cls + '">' + btn + tip + conn + "</li>";
     }).join("");
     var canvas = "";
-    if (typeof S._rail === "number" && S._rail <= cur) {
+    if (typeof S._rail === "number" && S._rail >= 0 && S._rail <= 7) {
       canvas = '<aside class="vrail-canvas"><h2>' + esc(stageLabel(Q.stages[S._rail])) + '</h2><ul class="rail-nodes">' + railNodes(p, S._rail) + "</ul></aside>";
     }
     return '<div class="vrail" aria-label="' + t("阶段推进", "Stage Progress") + '"><ol class="vstepper">' + items + "</ol></div>" + canvas;
@@ -2014,7 +2093,7 @@
         items.push('<li><i class="mark" title="' + t("缺输入", "Missing") + '"></i> ' + esc(b.name) + " · " + esc(g) + "</li>");
       });
     });
-    if (!items.length) return "<p>这一步已齐。</p>";
+    if (!items.length) return "<p>" + t("这一步已齐。", "This stage is complete.") + "</p>";
     return '<ul class="gaps">' + items.join("") + "</ul>";
   }
 
@@ -2079,16 +2158,21 @@
   function startForm(p) {
     var a = bag(p.id).assign;
     var cards = Q.roles.map(function (r) {
-      var name = personName(a[r.id]);
+      var ids = assignIds(a[r.id]);
+      var names = assignNames(a[r.id]);
       var open = S.picking === r.id;
-      var cls = "role-card" + (open ? " is-editing" : "") + (name ? " is-set" : "");
+      var cls = "role-card" + (open ? " is-editing" : "") + (names.length ? " is-set" : "");
       var pool = "";
       if (open) {
         pool = '<div class="chips">' + Q.people.filter(function (per) { return per.dept === r.dept; }).map(function (per) {
-          return '<button type="button" class="chip" data-act="assign" data-role="' + r.id + '" data-person="' + per.id + '">' + esc(per.name) + "</button>";
-        }).join("") + '<button type="button" class="chip" data-act="assign" data-role="' + r.id + '" data-person="">' + t("空出", "Clear") + '</button></div>';
+          var on = ids.indexOf(per.id) >= 0 ? " is-on" : "";
+          return '<button type="button" class="chip' + on + '" data-act="assign" data-role="' + r.id + '" data-person="' + per.id + '">' + esc(per.name) + "</button>";
+        }).join("") + '<button type="button" class="chip" data-act="assign" data-role="' + r.id + '" data-person="">' + t("清空", "Clear all") + '</button></div>';
       }
-      return '<div class="' + cls + '"><button type="button" data-act="pick" data-role="' + r.id + '"><span class="zh">' + esc(roleName(r.id)) + '</span><b>' + esc(name || t("未指定", "Unassigned")) + "</b></button>" + pool + "</div>";
+      var picked = names.length
+        ? '<div class="role-picked">' + names.map(function (n) { return '<span class="who">' + esc(n) + "</span>"; }).join("") + "</div>"
+        : '<b>' + esc(t("未指定", "Unassigned")) + "</b>";
+      return '<div class="' + cls + '"><button type="button" data-act="pick" data-role="' + r.id + '"><span class="zh">' + esc(roleName(r.id)) + "</span>" + picked + "</button>" + pool + "</div>";
     }).join("");
     return '<div class="role-grid">' + cards + "</div>";
   }
@@ -2300,7 +2384,7 @@
     var st = moduleStats(meta, bag(p.id)[meta.id]);
     var pct = st.total ? Math.round(100 * st.filled / st.total) : 0;
     var status = pct >= 100 ? t("已齐", "Complete") : ((st.filled ? t("进行中 ", "In Progress ") : t("未开始 ", "Not Started ")) + pct + "%");
-    var who = personName(bag(p.id).assign[meta.role]) || t("未指定", "Unassigned");
+    var who = assignLabel(bag(p.id).assign[meta.role], t("未指定", "Unassigned"));
     var goFill = stageOf(p) === 4 ? '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/p/' + p.id + "/in/s2/" + meta.id + '">' + t("去填写", "Edit") + "</button>" : "";
     return '<article class="mod-card"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + (pct < 100 ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</h3>' + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + '</div></div><p class="mono">' + t("合计 ", "Total ") + esc(f.sampleTotal || "—") + '</p><p>' + esc(status) + '</p><p class="mist">' + esc(roleName(meta.role)) + " · " + esc(who) + "</p>" + goFill + "</article>";
   }
@@ -3331,7 +3415,7 @@
   }
   function approveRecord(p, editing) {
     function who(roleId, roleLabel) {
-      return personName(bag(p.id).assign[roleId]) || roleLabel;
+      return assignLabel(bag(p.id).assign[roleId], roleLabel);
     }
     var flags = approveFlags(p);
     var canEdit = !!editing && !isPastView(p);
@@ -3616,7 +3700,7 @@
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, bag(p.id)[meta.id]);
       var status = !gaps.length ? "已齐" : (moduleStarted(meta, bag(p.id)[meta.id]) ? "进行中" : "未开始");
-      var who = personName(bag(p.id).assign[meta.role]) || "未指定";
+      var who = assignLabel(bag(p.id).assign[meta.role], t("未指定", "Unassigned"));
       var key = "lookmod:" + p.id + ":" + meta.id;
       var open = foldOpen(key);
       var anim = open && S._animDrawer === key;
@@ -3629,9 +3713,8 @@
     if (stage === 1) return [{ id: "assign", label: t("角色指派", "Roles") }];
     if (stage === 2) return [{ id: "vol", label: t("量纲", "Volume") }, { id: "price", label: t("单价", "Price") }, { id: "rev", label: t("收入", "Revenue") }];
     if (stage === 4) {
-      var tabs = [{ id: "overview", label: t("总览", "Overview") }];
-      Q.costModules.forEach(function (m) { tabs.push({ id: m.id, label: modName(m) }); });
-      return tabs;
+      // Entry is module cards only; module-level sub-tabs live inside each form.
+      return [];
     }
     if (stage === 3 || stage === 5) return [{ id: "list", label: t("清单", "Checklist") }];
     if (stage === 6) return [{ id: "profit", label: t("盈利分析", "Profitability") }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
@@ -3757,7 +3840,7 @@
     var gaps = moduleGaps(meta, f);
     var money = moduleMoney(p, meta);
     var gapText = gaps.length ? t("缺 " + gaps.length + " 项", gaps.length + " missing") : t("已齐", "Complete");
-    return '<article class="mod-card is-clickable" data-act="look-mod" data-mod="' + esc(meta.id) + '" tabindex="0" role="button"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "</div>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div><p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
+    return '<article class="mod-card is-clickable" data-act="go" data-hash="#/p/' + p.id + "/s/4/" + meta.id + '" tabindex="0" role="button"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "</div>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div><p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
   }
   function profitSvg(series) {
     var years = [];
@@ -3877,34 +3960,47 @@
       if (editing) return startForm(p);
       var assigned = bag(p.id).assign;
       var roleCards = Q.roles.map(function (r) {
-        var name = personName(assigned[r.id]);
-        return '<div class="role-card' + (name ? " is-set" : "") + '"><span class="zh">' + esc(r.name) + "</span><b>" + esc(name || "未指定") + "</b></div>";
+        var names = assignNames(assigned[r.id]);
+        var body = names.length
+          ? '<div class="role-picked">' + names.map(function (n) { return '<span class="who">' + esc(n) + "</span>"; }).join("") + "</div>"
+          : "<b>" + esc(t("未指定", "Unassigned")) + "</b>";
+        return '<div class="role-card' + (names.length ? " is-set" : "") + '"><span class="zh">' + esc(roleName(r.id)) + "</span>" + body + "</div>";
       }).join("");
-      return '<article class="sheet look-card">' + lookHead(p, 1, tab, "角色指派") + '<div class="role-grid">' + roleCards + "</div></article>";
+      return '<article class="sheet look-card">' + lookHead(p, 1, tab, t("角色指派", "Roles")) + '<div class="role-grid">' + roleCards + "</div></article>";
     }
     if (stage === 2) return editing ? volumeForm(p, tab) : volumeLookTab(p, tab);
     if (stage === 3) return pmEditor(p, "pm1");
     if (stage === 5) return pmEditor(p, "pm2");
     if (stage === 4) {
       if (tab === "overview" || !tab) {
-        var cards = Q.costModules.map(function (m) { return editing ? modCard(p, m) : moduleLookCard(p, m); }).join("");
-        var head = editing ? "" : lookHead(p, 4, "overview", "总览");
-        return head + costBars(p) + '<div class="mod-grid">' + cards + "</div>";
+        var cards = Q.costModules.map(function (m) {
+          if (editing) {
+            return '<button type="button" class="mod-card" data-act="go" data-hash="#/p/' + p.id + "/in/s2/" + m.id + '">'
+              + '<div class="mod-top"><div><h3>' + esc(modName(m)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(m.en) + "</p>") + "</div></div>"
+              + '<p class="mist">' + esc(roleName(m.role)) + " · " + esc(assignLabel(bag(p.id).assign[m.role], t("未指定", "Unassigned"))) + "</p>"
+              + '<p class="mono">' + t("合计 ", "Total ") + esc((bag(p.id)[m.id] || {}).sampleTotal || "—") + "</p></button>";
+          }
+          return moduleLookCard(p, m);
+        }).join("");
+        var head = editing ? '<div class="card-top"><h2>' + t("二阶段模块", "Stage 2 Modules") + "</h2></div>" : lookHead(p, 4, "overview", t("二阶段模块", "Stage 2 Modules"));
+        return '<div class="stage4-entry">' + head + '<div class="mod-grid mod-enter-grid">' + cards + "</div></div>";
       }
-      if (editing) return moduleForm(p, tab);
+      var back = '<p class="mod-back"><button type="button" class="btn btn-sm" data-act="go" data-hash="' + (editing ? "#/p/" + p.id + "/in/s2" : "#/p/" + p.id + "/s/4") + '">' + t("返回模块", "Back to modules") + "</button></p>";
+      if (editing) return back + moduleForm(p, tab);
       var meta = Q.costModules.filter(function (m) { return m.id === tab; })[0];
-      if (!meta) return costBars(p);
+      if (!meta) return back + '<p class="empty">' + t("没有这一模块。", "Module not found.") + "</p>";
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, f);
       var money = moduleMoney(p, meta);
-      return '<article class="sheet look-card">' + lookHead(p, 4, tab, meta.name) + '<p class="en">' + esc(meta.en) + '</p><p class="mono">合计 ' + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + '</p><p>' + (gaps.length ? "缺：" + esc(gaps.join("、")) : "已齐") + "</p></article>";
+      return back + '<article class="sheet look-card">' + lookHead(p, 4, tab, modName(meta)) + (isEn() ? "" : '<p class="en">' + esc(meta.en) + '</p>') + '<p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + '</p><p>' + (gaps.length ? t("缺：", "Missing: ") + esc(gaps.join("、")) : t("已齐", "Complete")) + "</p></article>";
     }
     if (stage === 6) return profitView(p, tab);
     return (editing ? "" : lookHead(p, 7, tab, t("报价结论", "Quotation"))) + quoteView(p, editing);
   }
   function panel(p, stage) {
-    if (stage > stageOf(p)) return '<p class="empty">还没到这一步。</p>';
-    return tabBar(p, stage) + '<div class="tab-panel">' + stageBody(p, stage, false) + "</div>" + confirmBar(p, stage);
+    var future = stage > stageOf(p);
+    var note = future ? '<p class="hint">' + t("尚未到达这一阶段，可先查看（空数据也正常）。", "This stage is ahead — viewing is allowed; empty data is fine.") + "</p>" : "";
+    return note + tabBar(p, stage) + '<div class="tab-panel">' + stageBody(p, stage, false) + "</div>" + (future ? "" : confirmBar(p, stage));
   }
   function viewProject() {
     var p = project(S.projectId);
@@ -4544,7 +4640,7 @@
       if (isPastView(project(pid))) return;
       var on = !!el.checked;
       bag(pid)[el.dataset.gate][el.dataset.item] = on;
-      var who = personName(bag(pid).assign.pm) || "PM";
+      var who = assignLabel(bag(pid).assign.pm, "PM");
       pushEvent(pid, el.dataset.gate === "pm1" ? "PM 确认 1" : "PM 确认 2", who + (on ? " 勾上「" : " 取消「") + itemName(el.dataset.gate, el.dataset.item) + "」");
       var p = project(pid);
       if (el.dataset.gate === "pm2" && on && p && stageOf(p) === 5 && stageGapCount(pid, 5) === 0) {
@@ -4593,6 +4689,7 @@
       id: newId,
       label: "V" + num,
       latest: true,
+      from: prev.label,
       hasProfit: false,
       metrics: prev.metrics ? clone(prev.metrics) : null,
       modules: prev.modules ? clone(prev.modules) : null,
@@ -4613,7 +4710,7 @@
     S.approve[pid] = [0, 0, 0, 0];
     S.ver[pid] = newId;
     S.look = 0;
-    pushEvent(pid, "新一轮", "按 " + prev.label + " 复制填报，开 V" + num + "。回到报价准备。对外报价已清，盈利尚未出结果。");
+    pushEvent(pid, t("新一轮", "New Round"), t("承自 " + prev.label + "，开 V" + num + "。回到报价准备。对外报价已清，盈利尚未出结果。", "From " + prev.label + ", opened V" + num + ". Back to prep. External quote cleared; profit not ready."));
     save();
     go("#/p/" + pid + "/s/0");
   }
@@ -4726,10 +4823,18 @@
       return;
     }
     if (act === "role") { S.role = t.dataset.role; save(); render(); return; }
+    if (act === "board-stage") {
+      var bi = Number(t.dataset.i);
+      if (isNaN(bi) || bi < 0 || bi > 7) return;
+      S.boardStage = bi;
+      save();
+      render();
+      return;
+    }
     if (act === "look") {
       var i = Number(t.dataset.i);
       var p = project(pid);
-      if (!p || i > stageOf(p) || i < 0) return;
+      if (!p || i < 0 || i > 7) return;
       go("#/p/" + pid + "/s/" + i);
       return;
     }
@@ -4757,7 +4862,7 @@
     if (act === "rail") {
       var ri = Number(t.dataset.i);
       var railP = project(pid);
-      if (!railP || ri > stageOf(railP)) return;
+      if (!railP || ri < 0 || ri > 7) return;
       S._rail = S._rail === ri ? null : ri;
       render();
       return;
@@ -4904,8 +5009,16 @@
     }
     if (act === "pick") { S.picking = S.picking === t.dataset.role ? "" : t.dataset.role; save(); render(); return; }
     if (act === "assign") {
-      bag(pid).assign[t.dataset.role] = t.dataset.person || "";
-      S.picking = "";
+      var roleKey = t.dataset.role;
+      var personId = t.dataset.person || "";
+      var curIds = assignIds(bag(pid).assign[roleKey]);
+      if (!personId) curIds = [];
+      else {
+        var ix = curIds.indexOf(personId);
+        if (ix >= 0) curIds.splice(ix, 1);
+        else curIds.push(personId);
+      }
+      bag(pid).assign[roleKey] = curIds;
       save();
       render();
       return;
@@ -4939,7 +5052,7 @@
       for (var ai = 0; ai < step; ai++) if (!flags[ai]) return;
       if (flags[step]) return;
       setApproveStep(ap, step, true);
-      var aWho = personName(bag(pid).assign[step === 1 ? "finance" : (step === 0 ? "pm" : "sales")]) || (step === 1 ? "财务" : (step === 0 ? "PM" : "销售"));
+      var aWho = assignLabel(bag(pid).assign[step === 1 ? "finance" : (step === 0 ? "pm" : "sales")], step === 1 ? t("财务", "Finance") : (step === 0 ? "PM" : t("销售", "Sales")));
       var aLabel = [t("报价提交", "Quote submitted"), t("财务控制审核", "Finance control review"), t("销售总监审核", "Sales director review"), t("授权对外报价", "Authorize external quote")][step];
       if (step === 3) {
         markExternal(ap);
@@ -4956,7 +5069,7 @@
       if (!qp || externalOf(qp)) return;
       if (!approveReady(qp)) return;
       markExternal(qp);
-      var who = personName(bag(pid).assign.sales) || "销售";
+      var who = assignLabel(bag(pid).assign.sales, t("销售", "Sales"));
       pushEvent(pid, "已对外", who + " 确认对外报价。");
       save();
       render();
