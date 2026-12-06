@@ -1081,6 +1081,63 @@
         cons: doneCons("0.16"),
         ship: shipBag("4.00", shipLines("1.20", "2.10", "0.40", "0.30"))
       }))
+    },
+    /* Archive shells — project on file, no quotation round yet */
+    {
+      id: "jac", code: "JAC-RMQ-0912", short: "江淮", name: "江淮汽车 · 天窗导轨总成", due: "2027-01-15", currentStage: 0,
+      versions: [],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "JAC Motors", irs: "JAC-RMQ-0912", vehicle: "天窗导轨总成", modelYear: "2028",
+          roof: "Rail", plant: "Hefei", sop: "01/07/2028", eop: "30/06/2034", life: "6 years",
+          kickoff: "20/12/2026", quoteDue: "15/01/2027"
+        }),
+        assign: crew({}),
+        volume: volumeBag([2028, 2029], {}),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "seres", code: "SERES-RMQ-0918", short: "赛力斯", name: "赛力斯 · 全景天幕骨架", due: "2027-01-28", currentStage: 0,
+      versions: [],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Seres", irs: "SERES-RMQ-0918", vehicle: "全景天幕骨架", modelYear: "2028",
+          roof: "Panorama", plant: "Chongqing", sop: "01/09/2028", eop: "31/08/2035", life: "7 years",
+          kickoff: "05/01/2027", quoteDue: "28/01/2027"
+        }),
+        assign: crew({}),
+        volume: volumeBag([2028, 2029, 2030], {}),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "leap", code: "LEAP-RMQ-0920", short: "零跑", name: "零跑汽车 · 遮阳帘总成", due: "2027-02-10", currentStage: 0,
+      versions: [],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Leapmotor", irs: "LEAP-RMQ-0920", vehicle: "遮阳帘总成", modelYear: "2028",
+          roof: "Rollo", plant: "Jinhua", sop: "01/10/2028", eop: "30/09/2034", life: "6 years",
+          kickoff: "12/01/2027", quoteDue: "10/02/2027"
+        }),
+        assign: crew({}),
+        volume: volumeBag([2028, 2029], {}),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "zeekr", code: "ZEEKR-RMQ-0924", short: "极氪", name: "极氪 · 智能尾门撑杆", due: "2027-02-20", currentStage: 0,
+      versions: [],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Zeekr", irs: "ZEEKR-RMQ-0924", vehicle: "智能尾门撑杆", modelYear: "2029",
+          roof: "Tailgate", plant: "Ningbo", sop: "01/03/2029", eop: "28/02/2036", life: "7 years",
+          kickoff: "18/01/2027", quoteDue: "20/02/2027"
+        }),
+        assign: crew({}),
+        volume: volumeBag([2029, 2030], {}),
+        pm1: flags(false)
+      }, emptyMods))
     }
   ];
 

@@ -187,6 +187,9 @@
     if (S && S.verMeta && S.verMeta[p.id] && S.verMeta[p.id].length) return S.verMeta[p.id];
     return p.versions || [];
   }
+  function hasQuotes(p) {
+    return !!(p && versionsOf(p).length);
+  }
   function bag(pid, verId) {
     var id = verId;
     if (!id) {
@@ -1336,6 +1339,7 @@
   function sideProjects() {
     return Q.projects.filter(function (p) {
       if (S.view === "input" && !S._inEmpty && p.id === S.projectId) return true;
+      if (!hasQuotes(p)) return false;
       return !(stageOf(p) === 7 && externalOf(p));
     });
   }
@@ -1442,6 +1446,7 @@
   function todoItems() {
     var items = [];
     Q.projects.forEach(function (p) {
+      if (!hasQuotes(p)) return;
       var ver = latestVer(p);
       var stage = liveStage(p);
       blocksFor(p.id, stage, ver && ver.id).forEach(function (b) {
@@ -1508,7 +1513,7 @@
       + "<li>" + top("archive", "archive") + "</li>"
       + "<li>" + top("compare", "compare") + "</li>"
       + "<li>" + top("profit", "profit") + "</li>"
-      + '</ul><div class="side-cta"><button type="button" class="btn btn-primary side-new-project" data-act="new-project">' + t("新建项目", "New Project") + "</button></div>";
+      + "</ul>";
   }
   function inOpenSub(el) {
     var sub = el.closest(".side-sub");
@@ -1815,17 +1820,21 @@
     var quotedN = 0;
     var approvalN = 0;
     var stageCounts = {};
+    var activeN = 0;
     Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
     Q.projects.forEach(function (p) {
+      if (!hasQuotes(p)) return;
+      activeN += 1;
       var stage = liveStage(p);
       stageCounts[stage] = (stageCounts[stage] || 0) + 1;
       if (quotedAmount(p)) quotedN += 1;
       else if (stage >= 5) approvalN += 1;
     });
-    return { quotedN: quotedN, approvalN: approvalN, stageCounts: stageCounts, activeN: Q.projects.length };
+    return { quotedN: quotedN, approvalN: approvalN, stageCounts: stageCounts, activeN: activeN };
   }
   function unreadProjects() {
     return Q.projects.filter(function (p) {
+      if (!hasQuotes(p)) return false;
       return !S.seen[p.id] || (S.freshMark && S.freshMark[p.id]);
     });
   }
@@ -1844,7 +1853,6 @@
     Q.stages.forEach(function (_s, i) {
       if ((stats.stageCounts[i] || 0) > maxStage) maxStage = stats.stageCounts[i];
     });
-    var launchPid = (Q.projects.filter(function (p) { return !isArchivedProject(p); })[0] || Q.projects[0] || {}).id;
     var kpis = '<ul class="home-kpis" aria-label="' + esc(t("摘要", "Summary")) + '">'
       + '<li class="home-kpi"><span class="mist">' + t("在办项目", "Active Projects") + '</span><span class="mono">' + activeN + "</span></li>"
       + '<li><button type="button" class="home-kpi is-link" data-act="go" data-hash="#/todo"><span class="mist">' + t("待我处理", "My Pending") + '</span><span class="mono">' + pending.length + "</span></button></li>"
@@ -1875,11 +1883,9 @@
     var hero = '<section class="home-hero">'
       + '<p class="home-hero-kicker">QWS · ' + t("工作舱", "Work Cabin") + "</p>"
       + "<h1>" + t("报价工作舱", "Quotation Cabin") + "</h1>"
-      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；可新建项目，或从项目档案开新一轮报价。", "Summary, stage mix and pending in one view — create a project, or launch a new round from Project Archive.") + "</p>"
+      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；从项目档案打开或发起报价。", "Summary, stage mix and pending in one view — open or start quotes from Project Archive.") + "</p>"
       + '<div class="home-hero-acts">'
-      + '<button type="button" class="btn btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
-      + '<button type="button" class="btn" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
-      + (launchPid ? '<button type="button" class="btn" data-act="new-round" data-pid="' + launchPid + '">' + t("发起报价", "Start Quote") + "</button>" : "")
+      + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
       + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("打开工作台", "Open Board") + "</button>"
       + "</div></section>";
     return '<div class="home-cabin">'
@@ -1916,20 +1922,22 @@
       });
       return order.map(function (cust) {
         var rows = groups[cust].map(function (p) {
-          var vers = versionsOf(p).map(function (v) {
+          var quoted = hasQuotes(p);
+          var vers = quoted ? versionsOf(p).map(function (v) {
             var st = stageFor(p, v);
             var ext = externalOn(p.id, v.id);
             return '<a class="arch-ver" href="#/p/' + p.id + "/s/" + st + '" data-act="go" data-hash="#/p/' + p.id + "/s/" + st + '" data-ver="' + esc(v.id) + '">'
               + esc(v.label) + (v.latest ? " · " + t("最新", "Latest") : "")
               + '<span class="mono">' + esc(stageShort(Q.stages[st])) + (ext ? " · " + t("已对外", "External") : "") + "</span></a>";
-          }).join("");
+          }).join("") : '<span class="arch-empty">' + t("尚未建报价", "No quotation yet") + "</span>";
+          var acts = quoted
+            ? ('<button type="button" class="btn btn-sm" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>"
+              + '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>")
+            : ('<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("发起报价", "Start Quote") + "</button>");
           return '<div class="arch-proj"><div class="arch-proj-id"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + "</span>"
             + '<div class="mist" style="margin-top:4px;font-size:12px">' + esc(p.name) + "</div>"
             + '<div class="arch-vers">' + vers + "</div></div>"
-            + '<div class="arch-acts">'
-            + '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("从本项目发起", "Start from project") + "</button>"
-            + '<button type="button" class="btn btn-sm" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>"
-            + "</div></div>";
+            + '<div class="arch-acts">' + acts + "</div></div>";
         }).join("");
         return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
       }).join("");
@@ -1945,11 +1953,8 @@
     var showActive = !filter || filter === "active";
     var showArchived = !filter || filter === "archived";
     return '<header class="page-head"><div><h1>' + t("项目档案", "Project Archive") + '</h1>'
-      + '<p class="lede mist">' + t("客户 → 项目 → 报价版本。已对外的进归档段，不与在办混列。", "Customer → project → quote versions. Externally quoted items sit in Archived.") + "</p></div>"
-      + '<div class="page-head-acts">'
-      + '<button type="button" class="btn btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
-      + '<button type="button" class="btn" data-act="new-round" data-pid="' + ((active[0] || archived[0] || {}).id || "") + '">' + t("新开一轮", "New Round") + "</button>"
-      + "</div></header>"
+      + '<p class="lede mist">' + t("客户 → 项目 → 报价。尚未建报价的可「发起报价」；已有版本的可「打开」或「新开一轮」。", "Customer → project → quote. Start a first quote, or open / new-round on existing ones.") + "</p></div>"
+      + "</header>"
       + chips
       + '<div class="arch-stack">'
       + (showActive ? ('<section data-arch-bucket="active"><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
@@ -2025,6 +2030,7 @@
   function viewBoard() {
     var pcts = [];
     Q.projects.forEach(function (p) {
+      if (!hasQuotes(p)) return;
       var ver = latestVer(p);
       pcts.push(stagePct(p.id, liveStage(p), ver && ver.id));
     });
@@ -2047,7 +2053,7 @@
       + '<li>' + t("审批中", "In Approval") + "<b>" + stats.approvalN + "</b></li>"
       + "</ul>";
     var strip = chevronStrip({ selected: filter, counts: stageCounts, act: "board-stage" });
-    var here = Q.projects.filter(function (p) { return liveStage(p) === filter; });
+    var here = Q.projects.filter(function (p) { return hasQuotes(p) && liveStage(p) === filter; });
     var groups = {};
     var order = [];
     here.forEach(function (p) {
@@ -2086,7 +2092,7 @@
     if (S.look !== cur) back = '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/p/' + p.id + "/s/" + cur + '">' + t("回到当前步", "Current Stage") + "</button>";
     var rollback = cur > 0 ? '<button type="button" class="btn btn-sm" data-act="rollback">' + t("回退到上一阶段", "Rollback Stage") + "</button>" : "";
     return '<div class="stage-tools"><div class="stage-tools-l">'
-      + '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("按最新版开新一轮", "New Round") + "</button>"
+      + '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>"
       + rollback + back
       + '</div><div class="stage-tools-r">'
       + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button>"
@@ -4998,7 +5004,33 @@
     var p = project(pid);
     if (!p) return;
     var prev = latestVer(p);
-    if (!prev) return;
+    if (!prev) {
+      var firstId = "v1";
+      var firstVs = [{ id: firstId, label: "V1", latest: true, hasProfit: false }];
+      p.versions = firstVs;
+      if (!S.verMeta) S.verMeta = {};
+      S.verMeta[pid] = firstVs;
+      if (!S.verForms) S.verForms = {};
+      S.verForms[pid] = {};
+      S.verForms[pid][firstId] = clone(S.forms[pid] || p.forms || {});
+      ensureForms(S.verForms[pid][firstId]);
+      if (!S.verStage) S.verStage = {};
+      S.verStage[pid] = {};
+      S.verStage[pid][firstId] = 0;
+      if (!S.verExternal) S.verExternal = {};
+      S.verExternal[pid] = {};
+      S.verExternal[pid][firstId] = false;
+      if (!S.approve) S.approve = {};
+      S.approve[pid] = [0, 0, 0, 0];
+      S.ver[pid] = firstId;
+      S.external[pid] = false;
+      S.look = 0;
+      S.seen[pid] = true;
+      pushEvent(pid, t("发起报价", "Start Quote"), t("为本项目建立首轮报价 V1，进入报价准备。", "Opened first quotation V1 for this project; entering prep."));
+      save();
+      go("#/p/" + pid + "/in/prep/project");
+      return;
+    }
     var oldVersions = versionsOf(p);
     var stageSnap = {};
     var extSnap = {};
