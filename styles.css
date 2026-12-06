@@ -2706,6 +2706,19 @@ button.home-kpi { width: 100%; }
 .home-unread .home-row { grid-template-columns: minmax(0, 1fr) auto auto; }
 
 /* —— Archive —— */
+.arch-sticky {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sub);
+  margin: calc(-1 * var(--s4)) calc(-1 * var(--s5)) 16px;
+  padding: var(--s4) var(--s5) 12px;
+  background: var(--ground);
+}
+.page-head-arch {
+  align-items: center;
+  margin-bottom: 12px;
+}
+.arch-sticky .arch-filters { margin-bottom: 0; }
 .arch-stack { display: flex; flex-direction: column; gap: 22px; }
 .arch-sec-head {
   display: flex;

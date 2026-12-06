@@ -1952,12 +1952,13 @@
       + "</div>";
     var showActive = !filter || filter === "active";
     var showArchived = !filter || filter === "archived";
-    return '<header class="page-head"><div><h1>' + t("项目档案", "Project Archive") + '</h1>'
-      + '<p class="lede mist">' + t("客户 → 项目 → 报价。尚未建报价的可「发起报价」；已有版本的可「打开」或「新开一轮」。", "Customer → project → quote. Start a first quote, or open / new-round on existing ones.") + "</p></div>"
+    return '<div class="arch-sticky">'
+      + '<header class="page-head page-head-arch"><div><h1>' + t("项目档案", "Project Archive") + "</h1></div>"
       + '<div class="page-head-acts">'
       + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
       + "</div></header>"
       + chips
+      + "</div>"
       + '<div class="arch-stack">'
       + (showActive ? ('<section data-arch-bucket="active"><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
         + (active.length ? groupByCustomer(active) : '<p class="empty">' + t("没有在办项目", "No active projects") + "</p>") + "</section>") : "")
