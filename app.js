@@ -1105,7 +1105,7 @@
   }
 
   function hashParts() {
-    var raw = location.hash || "#/todo";
+    var raw = location.hash || "#/home";
     try { raw = decodeURIComponent(raw); } catch (e) { /* keep */ }
     return raw.replace(/^#\/?/, "").split("/").filter(Boolean);
   }
@@ -1120,8 +1120,10 @@
     S._overlay = "";
     S._inEmpty = false;
     var parts = hashParts();
-    var head = parts[0] || "todo";
-    if (head === "todo" || head === "board" || head === "flow") {
+    var head = parts[0] || "home";
+    if (head === "home") {
+      S.view = "home";
+    } else if (head === "todo" || head === "board" || head === "flow" || head === "archive") {
       S.view = head === "flow" ? "board" : head;
       if (head === "flow") S._overlay = "flow";
     } else if (head === "input") {
@@ -1187,7 +1189,7 @@
         S.look = look;
         S.tab = parts[4] || "";
       }
-    } else S.view = "todo";
+    } else S.view = "home";
     if (S.view !== "input" || S.inputKind !== "start") S.picking = "";
   }
   function go(hash) {
@@ -1201,8 +1203,10 @@
   function crumbs() {
     var parts = [];
     var p = S.projectId ? project(S.projectId) : null;
-    if (S.view === "todo") parts = [t("待办", "Todo")];
+    if (S.view === "home") parts = [t("首页", "Home")];
+    else if (S.view === "todo") parts = [t("待办", "Todo")];
     else if (S.view === "board") parts = [t("工作台", "Board")];
+    else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
     else if (S.view === "compare") parts = [t("对比", "Compare")];
     else if (S.view === "profit") parts = [t("盈利", "Profit")];
     else if (S.view === "project" && p) parts = [t("工作台", "Board"), p.short, stageLabel(Q.stages[S.look])];
@@ -1224,7 +1228,7 @@
     }).join("");
     var langBtn = '<button type="button" class="btn btn-sm lang-toggle" data-act="lang" aria-label="' + t("切换语言", "Switch Language") + '">' + (isEn() ? "<b>EN</b> / 中" : "<b>中</b> / EN") + "</button>";
     return ''
-      + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/todo"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
+      + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
       + crumbs()
       + '<div class="top-tools"><label class="role-pick"><span class="mist">' + t("当前身份", "Role") + '</span><select data-act="role-select" aria-label="' + t("当前身份", "Role") + '">' + roleOpts + "</select></label>"
       + langBtn
@@ -1235,8 +1239,10 @@
   /* ---------- sidebar ---------- */
   function ico(name) {
     var d = {
+      home: '<path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-5.2v-6.2H10.2V21H5a1 1 0 01-1-1v-9.5z"/>',
       todo: '<path d="M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7h7.5M12.5 13h7.5M12.5 19h7.5"/>',
       board: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.4"/><rect x="10.5" y="4.5" width="5" height="9" rx="1.4"/><rect x="17.5" y="4.5" width="3" height="12" rx="1.2"/>',
+      archive: '<path d="M4 7.5h16v11.5a2 2 0 01-2 2H6a2 2 0 01-2-2V7.5z"/><path d="M3.5 4.5h17v3H3.5z"/><path d="M10 12h4"/>',
       fill: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3z"/><path d="M13.5 8l3 3"/>',
       compare: '<path d="M7 5v14M17 5v14"/><path d="M3.5 9L7 5.5 10.5 9M13.5 15l3.5 3.5 3.5-3.5"/>',
       profit: '<path d="M4 17.5l4.2-4.2 3.2 3.2L20 7"/><path d="M15 7h5v5"/>',
@@ -1408,8 +1414,10 @@
     return null;
   }
   function topSpec(key) {
+    if (key === "home") return { label: t("首页", "Home"), hash: "#/home" };
     if (key === "todo") return { label: t("待办", "Todo"), hash: "#/todo" };
     if (key === "board") return { label: t("工作台", "Board"), hash: "#/board" };
+    if (key === "archive") return { label: t("档案", "Archive"), hash: "#/archive" };
     if (key === "profit") {
       var pp = (S.profitCmp && S.profitCmp.pid) || (firstProfitProject() && firstProfitProject().id) || "";
       return { label: t("盈利", "Profit"), hash: pp ? "#/profit/" + pp : "#/profit" };
@@ -1468,7 +1476,9 @@
   }
   function sideHtml() {
     var view = S.view;
-    var trail = (view === "input" || view === "todo") ? "todo" : (view === "project" ? "board" : view);
+    var trail = view === "home" ? "home"
+      : (view === "input" || view === "todo") ? "todo"
+        : (view === "project" ? "board" : view);
     function top(key, ico_, extra) {
       var spec = topSpec(key);
       var on = trail === key;
@@ -1477,8 +1487,10 @@
     var nTodo = todoItems().length;
     var todoBadge = nTodo ? '<span class="side-badge mono">' + nTodo + "</span>" : "";
     return '<ul class="side-list">'
+      + "<li>" + top("home", "home") + "</li>"
       + "<li>" + top("todo", "todo", todoBadge) + "</li>"
       + "<li>" + top("board", "board") + "</li>"
+      + "<li>" + top("archive", "archive") + "</li>"
       + "<li>" + top("compare", "compare") + "</li>"
       + "<li>" + top("profit", "profit") + "</li>"
       + "</ul>";
@@ -1745,7 +1757,12 @@
     if (bucket === "returned") tag = '<span class="bucket-tag is-back">' + t("被退回", "Returned") + "</span>";
     else if (bucket === "downstream") tag = '<span class="bucket-tag is-down">' + t("已交下游", "Handed off") + "</span>";
     else if (bucket === "done") tag = '<span class="bucket-tag is-done">' + t("已处理", "Done") + "</span>";
-    return '<button type="button" class="todo" data-act="go" data-latest="1" data-hash="' + href + '"><b>' + esc(it.p.short) + '</b><span class="code">' + esc(it.p.code) + "</span><span>" + detail + "</span>" + whoChips([person]) + '<span class="todo-meta">' + dueBadge(it.p.due) + '<span class="stage-badge">' + esc(stageLabel(Q.stages[it.stage])) + "</span>" + tag + "</span></button>";
+    return '<button type="button" class="todo" data-act="go" data-latest="1" data-hash="' + href + '">'
+      + '<span class="code">' + esc(it.p.code) + "</span>"
+      + '<span class="todo-title"><b>' + esc(it.p.short) + '</b><span class="mist">' + detail + "</span></span>"
+      + '<span class="stage-badge">' + esc(stageShort(Q.stages[it.stage])) + "</span>"
+      + whoChips([person])
+      + '<span class="todo-meta">' + dueBadge(it.p.due, false) + tag + "</span></button>";
   }
   function viewTodo() {
     var open = todoItems();
@@ -1756,12 +1773,158 @@
       { id: "downstream", title: t("已交下游", "Handed Downstream"), items: seeds.downstream },
       { id: "done", title: t("已处理", "Handled"), items: seeds.done }
     ];
+    if (!S.ui) S.ui = {};
+    if (!S.ui.todoShut) S.ui.todoShut = {};
+    var filter = S.ui.todoFilter || "";
+    var chips = '<div class="todo-filters" role="tablist" aria-label="' + esc(t("待办筛选", "Todo filter")) + '">'
+      + '<button type="button" class="todo-chip' + (!filter ? " is-on" : "") + '" data-act="todo-filter" data-bucket="">' + t("全部", "All")
+      + ' <span class="mono">' + buckets.reduce(function (n, b) { return n + b.items.length; }, 0) + "</span></button>"
+      + buckets.map(function (bk) {
+        return '<button type="button" class="todo-chip' + (filter === bk.id ? " is-on" : "") + '" data-act="todo-filter" data-bucket="' + bk.id + '">'
+          + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>";
+      }).join("") + "</div>";
     var html = buckets.map(function (bk) {
+      if (filter && filter !== bk.id) return "";
+      var shut = !!S.ui.todoShut[bk.id];
+      if (filter === bk.id) shut = false;
       var list = bk.items.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
-      return '<section class="todo-bucket"><h2>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + '</span></h2><div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>";
+      return '<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
+        + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
+        + esc(bk.title) + ' <span class="mono">' + bk.items.length + '</span><i class="chevlet" aria-hidden="true"></i></button>'
+        + '<div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>";
     }).join("");
     return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
-      + '<div class="todo-buckets">' + html + "</div>";
+      + chips + '<div class="todo-buckets">' + html + "</div>";
+  }
+  function boardStats() {
+    var quotedN = 0;
+    var approvalN = 0;
+    var stageCounts = {};
+    Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
+    Q.projects.forEach(function (p) {
+      var stage = liveStage(p);
+      stageCounts[stage] = (stageCounts[stage] || 0) + 1;
+      if (quotedAmount(p)) quotedN += 1;
+      else if (stage >= 5) approvalN += 1;
+    });
+    return { quotedN: quotedN, approvalN: approvalN, stageCounts: stageCounts, activeN: Q.projects.length };
+  }
+  function unreadProjects() {
+    return Q.projects.filter(function (p) {
+      return !S.seen[p.id] || (S.freshMark && S.freshMark[p.id]);
+    });
+  }
+  function isArchivedProject(p) {
+    if (!p) return false;
+    var ver = latestVer(p);
+    return !!(ver && externalOn(p.id, ver.id));
+  }
+  function viewHome() {
+    var stats = boardStats();
+    var pending = todoItems();
+    var unread = unreadProjects();
+    var activeN = Q.projects.filter(function (p) { return !isArchivedProject(p); }).length;
+    var archivedN = Q.projects.filter(isArchivedProject).length;
+    var maxStage = 0;
+    Q.stages.forEach(function (_s, i) {
+      if ((stats.stageCounts[i] || 0) > maxStage) maxStage = stats.stageCounts[i];
+    });
+    var launchPid = (Q.projects.filter(function (p) { return !isArchivedProject(p); })[0] || Q.projects[0] || {}).id;
+    var kpis = '<ul class="home-kpis" aria-label="' + esc(t("摘要", "Summary")) + '">'
+      + '<li class="home-kpi"><span class="mist">' + t("在办项目", "Active Projects") + '</span><span class="mono">' + activeN + "</span></li>"
+      + '<li><button type="button" class="home-kpi is-link" data-act="go" data-hash="#/todo"><span class="mist">' + t("待我处理", "My Pending") + '</span><span class="mono">' + pending.length + "</span></button></li>"
+      + '<li class="home-kpi"><span class="mist">' + t("已报价", "Quoted") + '</span><span class="mono">' + stats.quotedN + "</span></li>"
+      + '<li><button type="button" class="home-kpi is-link" data-act="go" data-hash="#/archive"><span class="mist">' + t("已归档", "Archived") + '</span><span class="mono">' + archivedN + "</span></button></li>"
+      + "</ul>";
+    var stages = '<div class="home-stages">' + Q.stages.map(function (s, i) {
+      var n = stats.stageCounts[i] || 0;
+      var pct = maxStage ? Math.round(n / maxStage * 100) : 0;
+      return '<button type="button" class="home-stage" data-act="home-stage" data-i="' + i + '">'
+        + '<span class="home-stage-lab">' + esc(stageShort(s)) + "</span>"
+        + '<span class="home-stage-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'
+        + '<span class="home-stage-n mono">' + n + "</span></button>";
+    }).join("") + "</div>";
+    var pendingRows = pending.slice(0, 5).map(function (it) {
+      var title = it.b ? it.b.name : it.name;
+      return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="' + (it.b ? it.b.href : it.href) + '">'
+        + '<span class="proj">' + esc(it.p.short) + ' <span class="code">' + esc(it.p.code) + "</span></span>"
+        + '<span class="mod">' + esc(title) + "</span>"
+        + '<span class="due">' + dueBadge(it.p.due, false) + "</span></button>";
+    }).join("");
+    var unreadRows = unread.slice(0, 6).map(function (p) {
+      return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
+        + '<span class="proj">' + esc(p.short) + ' <span class="code">' + esc(p.code) + "</span></span>"
+        + '<span class="stage-badge">' + esc(stageShort(Q.stages[liveStage(p)])) + "</span>"
+        + '<span class="fresh">' + t("未点开", "Unread") + "</span></button>";
+    }).join("");
+    var hero = '<section class="home-hero">'
+      + '<p class="home-hero-kicker">QWS · ' + t("工作舱", "Work Cabin") + "</p>"
+      + "<h1>" + t("报价工作舱", "Quotation Cabin") + "</h1>"
+      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；从档案发起新一轮报价。", "Summary, stage mix and pending in one view — launch a new round from the archive.") + "</p>"
+      + '<div class="home-hero-acts">'
+      + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
+      + (launchPid ? '<button type="button" class="btn" data-act="new-round" data-pid="' + launchPid + '">' + t("发起报价", "Start Quote") + "</button>" : "")
+      + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("打开工作台", "Open Board") + "</button>"
+      + "</div></section>";
+    return '<div class="home-cabin">'
+      + '<div class="home-stack">' + hero
+      + '<section class="home-panel home-sec"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2>"
+      + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button></div>"
+      + stages + "</section>"
+      + '<section class="home-panel home-sec"><div class="home-sec-head"><h2>' + t("待我处理", "My Pending") + "</h2>"
+      + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/todo">' + t("查看全部", "View all") + "</button></div>"
+      + '<div class="home-rows">' + (pendingRows || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div></section>"
+      + "</div>"
+      + '<aside class="home-stack">'
+      + kpis
+      + '<section class="home-panel home-sec home-unread"><div class="home-sec-head"><h2>' + t("未读 / 最近", "Unread / Recent") + "</h2></div>"
+      + '<div class="home-rows">' + (unreadRows || '<p class="empty">' + t("没有未点开的项目", "No unread projects") + "</p>") + "</div></section>"
+      + "</aside></div>";
+  }
+  function viewArchive() {
+    var active = [];
+    var archived = [];
+    Q.projects.forEach(function (p) {
+      if (isArchivedProject(p)) archived.push(p);
+      else active.push(p);
+    });
+    function groupByCustomer(list) {
+      var groups = {};
+      var order = [];
+      list.forEach(function (p) {
+        var cust = customerOf(p);
+        if (!groups[cust]) { groups[cust] = []; order.push(cust); }
+        groups[cust].push(p);
+      });
+      return order.map(function (cust) {
+        var rows = groups[cust].map(function (p) {
+          var vers = versionsOf(p).map(function (v) {
+            var st = stageFor(p, v);
+            var ext = externalOn(p.id, v.id);
+            return '<a class="arch-ver" href="#/p/' + p.id + "/s/" + st + '" data-act="go" data-hash="#/p/' + p.id + "/s/" + st + '" data-ver="' + esc(v.id) + '">'
+              + esc(v.label) + (v.latest ? " · " + t("最新", "Latest") : "")
+              + '<span class="mono">' + esc(stageShort(Q.stages[st])) + (ext ? " · " + t("已对外", "External") : "") + "</span></a>";
+          }).join("");
+          return '<div class="arch-proj"><div class="arch-proj-id"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + "</span>"
+            + '<div class="mist" style="margin-top:4px;font-size:12px">' + esc(p.name) + "</div>"
+            + '<div class="arch-vers">' + vers + "</div></div>"
+            + '<div class="arch-acts">'
+            + '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("从本项目发起", "Start from project") + "</button>"
+            + '<button type="button" class="btn btn-sm" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>"
+            + "</div></div>";
+        }).join("");
+        return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
+      }).join("");
+    }
+    return '<header class="page-head"><div><h1>' + t("项目档案", "Project Archive") + '</h1>'
+      + '<p class="lede mist">' + t("客户 → 项目 → 报价版本。已对外的进归档段，不与在办混列。", "Customer → project → quote versions. Externally quoted items sit in Archived.") + "</p></div>"
+      + '<button type="button" class="btn btn-primary" data-act="new-round" data-pid="' + ((active[0] || archived[0] || {}).id || "") + '">' + t("新开一轮", "New Round") + "</button></header>"
+      + '<div class="arch-stack">'
+      + '<section><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
+      + (active.length ? groupByCustomer(active) : '<p class="empty">' + t("没有在办项目", "No active projects") + "</p>") + "</section>"
+      + '<section><div class="arch-sec-head"><h2>' + t("已归档", "Archived") + '</h2><span class="mono mist">' + archived.length + "</span></div>"
+      + (archived.length ? groupByCustomer(archived) : '<p class="empty">' + t("还没有归档报价", "No archived quotes yet") + "</p>") + "</section>"
+      + "</div>";
   }
 
   function ringSvg(pct, opts) {
@@ -1829,19 +1992,12 @@
   }
   function viewBoard() {
     var pcts = [];
-    var quotedN = 0;
-    var approvalN = 0;
-    var stageCounts = {};
-    Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
     Q.projects.forEach(function (p) {
       var ver = latestVer(p);
-      var stage = liveStage(p);
-      var ext = !!(ver && externalOn(p.id, ver.id));
-      pcts.push(stagePct(p.id, stage, ver && ver.id));
-      stageCounts[stage] = (stageCounts[stage] || 0) + 1;
-      if (quotedAmount(p)) quotedN += 1;
-      else if (stage >= 5) approvalN += 1;
+      pcts.push(stagePct(p.id, liveStage(p), ver && ver.id));
     });
+    var stats = boardStats();
+    var stageCounts = stats.stageCounts;
     var avg = pcts.length ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length) : 0;
     var filter = typeof S.boardStage === "number" ? S.boardStage : null;
     if (filter == null) {
@@ -1853,10 +2009,10 @@
       S.boardStage = filter;
     }
     var counts = '<ul class="board-counts" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
-      + '<li>' + t("在办", "Active") + "<b>" + Q.projects.length + "</b></li>"
+      + '<li>' + t("在办", "Active") + "<b>" + stats.activeN + "</b></li>"
       + '<li>' + t("均进度", "Avg Progress") + "<b>" + avg + "%</b></li>"
-      + '<li>' + t("已报价", "Quoted") + "<b>" + quotedN + "</b></li>"
-      + '<li>' + t("审批中", "In Approval") + "<b>" + approvalN + "</b></li>"
+      + '<li>' + t("已报价", "Quoted") + "<b>" + stats.quotedN + "</b></li>"
+      + '<li>' + t("审批中", "In Approval") + "<b>" + stats.approvalN + "</b></li>"
       + "</ul>";
     var strip = chevronStrip({ selected: filter, counts: stageCounts, act: "board-stage" });
     var here = Q.projects.filter(function (p) { return liveStage(p) === filter; });
@@ -1898,7 +2054,7 @@
     if (S.look !== cur) back = '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/p/' + p.id + "/s/" + cur + '">' + t("回到当前步", "Current Stage") + "</button>";
     var rollback = cur > 0 ? '<button type="button" class="btn btn-sm" data-act="rollback">' + t("回退到上一阶段", "Rollback Stage") + "</button>" : "";
     return '<div class="stage-tools"><div class="stage-tools-l">'
-      + '<button type="button" class="btn btn-sm" data-act="new-round">' + t("按最新版开新一轮", "New Round") + "</button>"
+      + '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("按最新版开新一轮", "New Round") + "</button>"
       + rollback + back
       + '</div><div class="stage-tools-r">'
       + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button>"
@@ -1951,21 +2107,52 @@
     });
     return names.length ? names.join("、") + "在做。" : "";
   }
-  function logList(p) {
+  function logList(p, focusStage) {
     var curStage = stageOf(p);
     var items = [];
     var i;
+    var focus = typeof focusStage === "number" ? focusStage : null;
     for (i = 0; i < curStage; i++) {
       var n = stageGapCount(p.id, i);
-      items.push("<li><strong>" + esc(stageLabel(Q.stages[i])) + "</strong>" + (n ? "还有 " + n + " 项空着。" : "已做完。") + '<span class="mist">' + esc(summaryShort(p, i)) + "</span></li>");
+      var doneText = isEn()
+        ? (n ? n + " items still empty." : "Completed.")
+        : (n ? "还有 " + n + " 项空着。" : "已做完。");
+      items.push({ stage: i, now: false, title: stageLabel(Q.stages[i]), text: doneText, mist: summaryShort(p, i) });
     }
     var cur = stageGapCount(p.id, curStage);
     var extra = cur ? whoLine(p) : summaryShort(p, curStage);
-    items.push("<li><strong>" + esc(stageLabel(Q.stages[curStage])) + "</strong>" + (cur ? "进行中，缺 " + cur + " 项。" : "进行中，这一步已齐。") + '<span class="mist">' + esc(extra) + "</span></li>");
+    var curText = isEn()
+      ? (cur ? "In progress, " + cur + " missing." : "In progress, this step is complete.")
+      : (cur ? "进行中，缺 " + cur + " 项。" : "进行中，这一步已齐。");
+    items.push({ stage: curStage, now: true, title: stageLabel(Q.stages[curStage]), text: curText, mist: extra });
     (S.events[p.id] || []).forEach(function (ev) {
-      items.push("<li><strong>" + esc(ev.title) + "</strong>" + esc(ev.text) + "</li>");
+      items.push({ stage: null, now: false, title: ev.title, text: ev.text, mist: "" });
     });
-    return "<ol>" + items.join("") + "</ol>";
+    if (focus != null) {
+      items = items.filter(function (it) {
+        return it.stage == null || it.stage === focus;
+      });
+      if (!items.length) {
+        items.push({
+          stage: focus,
+          now: focus === curStage,
+          title: stageLabel(Q.stages[focus]),
+          text: t("这一阶段还没有记录。", "No log entries for this stage yet."),
+          mist: summaryShort(p, focus)
+        });
+      }
+    }
+    return '<ol class="bubble-tl">' + items.map(function (it) {
+      return '<li class="' + (it.now ? "is-now" : "") + '"><div class="bubble-card"><strong>' + esc(it.title) + "</strong>"
+        + esc(it.text)
+        + (it.mist ? '<div class="mist">' + esc(it.mist) + "</div>" : "")
+        + "</div></li>";
+    }).join("") + "</ol>";
+  }
+  function drawerShell(title, body, aria) {
+    return '<div class="overlay is-drawer" data-act="close-overlay"><div class="overlay-card drawer-panel" role="dialog" aria-modal="true" aria-label="' + esc(aria || title) + '" data-stop="1">'
+      + '<div class="drawer-head"><h2>' + esc(title) + '</h2><button type="button" class="btn btn-sm" data-act="close-overlay">' + t("关闭", "Close") + "</button></div>"
+      + '<div class="drawer-body">' + body + "</div></div></div>";
   }
   function flowOverlay() {
     var cards = flowCopy().map(function (c) {
@@ -1976,7 +2163,11 @@
   function logOverlay() {
     var p = project(S.projectId) || (S.lastProject && project(S.lastProject));
     if (!p) return "";
-    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card log-pop" role="dialog" aria-modal="true" aria-label="' + t("推进记录", "Activity Log") + '"><h2>' + t("推进记录", "Activity Log") + "</h2>" + logList(p) + "</div></div>";
+    var focus = typeof S._rail === "number" ? S._rail : null;
+    var title = focus != null
+      ? (t("推进记录 · ", "Activity · ") + stageLabel(Q.stages[focus]))
+      : t("推进记录", "Activity Log");
+    return drawerShell(title, logList(p, focus), title);
   }
   function lookModOverlay() {
     if (!S._lookMod) return "";
@@ -1993,11 +2184,11 @@
     var totalInner = money == null
       ? ((blank(f.sampleTotal) || f.sampleTotal === "—") ? blankTag() : '<b class="mono">' + esc(f.sampleTotal) + "</b>")
       : '<b class="mono">' + esc(money2(money)) + "</b>";
-    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(modName(meta)) + '">'
-      + '<div class="card-top"><div><h2>' + esc(modName(meta)) + '</h2>' + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + '</div><span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
+    var body = '<div class="card-top"><div><p class="mist">' + (isEn() ? esc(meta.en) : esc(meta.name)) + '</p></div><span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
       + '<p class="pop-sum"><span>' + t("合计", "Total") + "</span> " + totalInner + ' · <span class="mist">' + esc(who) + "</span></p>"
-      + moduleDetail(p, meta, true)
-      + "</div></div>";
+      + '<ol class="bubble-tl"><li class="is-now"><div class="bubble-card"><strong>' + esc(t("模块明细", "Module detail")) + "</strong>"
+      + moduleDetail(p, meta, true) + "</div></li></ol>";
+    return drawerShell(modName(meta), body, modName(meta)).replace('drawer-panel"', 'drawer-panel pop-detail"');
   }
   function overlays() {
     var html = "";
@@ -2054,28 +2245,19 @@
     var items = Q.stages.map(function (s, i) {
       var walked = i < cur;
       var now = i === cur;
-      var future = i > cur;
-      var on = S._rail === i;
+      var on = S._rail === i && S._overlay === "log";
       var pct = stagePct(p.id, i);
       var statusText = walked ? t("已完成", "Done") : (now ? t("进行中 " + pct + "%", "In Progress " + pct + "%") : t("未开始", "Not Started"));
       var cls = "vstep" + (walked ? " is-done" : (now ? " is-now" : " is-future")) + (on ? " is-on" : "");
-      var inner = walked
-        ? checkSvg()
-        : (now ? ringSvg(pct, { size: 32, stroke: 3, center: pad2(i) }) : '<span class="node-num">' + pad2(i) + "</span>");
-      var btn = '<button type="button" class="vnode" data-act="rail" data-i="' + i + '" aria-label="' + esc(stageLabel(s) + " " + statusText) + '">' + inner + "</button>";
-      var tip = '<div class="vtip" role="tooltip">'
-        + '<div class="vtip-head"><b>' + esc(stageLabel(s)) + '</b><span class="vtip-badge' + (walked ? " is-done" : (now ? " is-now" : "")) + '">' + esc(statusText) + "</span></div>"
-        + whoChips(ownerNames(p, i))
-        + '<p class="vtip-sum">' + esc(future ? t("尚未开始 · 可点开查看", "Not started · click to view") : summaryShort(p, i)) + "</p>"
-        + "</div>";
+      var mark = walked
+        ? '<span class="vmark" aria-hidden="true">' + checkSvg() + "</span>"
+        : '<span class="vmark" aria-hidden="true">' + pad2(i) + "</span>";
+      var btn = '<button type="button" class="vnode" data-act="rail" data-i="' + i + '" aria-label="' + esc(stageLabel(s) + " " + statusText) + '">'
+        + mark + '<span class="vlab">' + esc(stageShort(s)) + "</span></button>";
       var conn = i < Q.stages.length - 1 ? '<i class="vconn' + (i < cur ? " is-walked" : "") + '"></i>' : "";
-      return '<li class="' + cls + '">' + btn + tip + conn + "</li>";
+      return '<li class="' + cls + '">' + btn + conn + "</li>";
     }).join("");
-    var canvas = "";
-    if (typeof S._rail === "number" && S._rail >= 0 && S._rail <= 7) {
-      canvas = '<aside class="vrail-canvas"><h2>' + esc(stageLabel(Q.stages[S._rail])) + '</h2><ul class="rail-nodes">' + railNodes(p, S._rail) + "</ul></aside>";
-    }
-    return '<div class="vrail" aria-label="' + t("阶段推进", "Stage Progress") + '"><ol class="vstepper">' + items + "</ol></div>" + canvas;
+    return '<div class="vrail" aria-label="' + t("阶段推进", "Stage Progress") + '"><ol class="vstepper">' + items + "</ol></div>";
   }
   function frame(p, inner) {
     var reveal = S._reveal === "rise" && !reducedMotion() ? " is-revealing" : "";
@@ -3713,8 +3895,9 @@
     if (stage === 1) return [{ id: "assign", label: t("角色指派", "Roles") }];
     if (stage === 2) return [{ id: "vol", label: t("量纲", "Volume") }, { id: "price", label: t("单价", "Price") }, { id: "rev", label: t("收入", "Revenue") }];
     if (stage === 4) {
-      // Entry is module cards only; module-level sub-tabs live inside each form.
-      return [];
+      return [{ id: "overview", label: t("总览", "Overview") }].concat(Q.costModules.map(function (m) {
+        return { id: m.id, label: modName(m) };
+      }));
     }
     if (stage === 3 || stage === 5) return [{ id: "list", label: t("清单", "Checklist") }];
     if (stage === 6) return [{ id: "profit", label: t("盈利分析", "Profitability") }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
@@ -3766,16 +3949,15 @@
   }
   function prepLookTab(p, tab) {
     var values = bag(p.id).prep;
-    if (tab === "fx") return '<article class="sheet look-card">' + lookHead(p, 0, tab, "汇率") + fxTable() + "</article>";
+    if (tab === "fx") return '<article class="sheet look-card">' + lookHead(p, 0, tab, t("汇率", "Ex-rates")) + fxTable() + "</article>";
     var side = tab === "param" ? "right" : "left";
-    var title = tab === "param" ? "参数" : "项目";
+    var title = tab === "param" ? t("参数", "Parameters") : t("项目", "Project");
     var html = "";
     var group = "";
     var buf = [];
     function flush() {
       if (!group) return;
-      var heading = group === "财务" ? '<span class="en">Financial</span><span class="zh">' + esc(group) + "</span>" : esc(group);
-      html += '<section class="group"><h3>' + heading + '</h3><div class="field-grid">' + buf.join("") + "</div></section>";
+      html += '<section class="group"><h3>' + esc(groupName(group)) + '</h3><div class="field-grid">' + buf.join("") + "</div></section>";
       buf = [];
     }
     Q.prepSchema.forEach(function (f) {
@@ -3784,33 +3966,65 @@
       var v = values[f.key];
       if (blank(v) && f.kind === "ro") v = f.sample;
       var spanCls = fieldSpanClass(f.key === "desc" ? "full" : 1);
-      buf.push('<div class="field' + spanCls + '"><span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + '</span><p class="ro-val">' + esc(v || "—") + "</p></div>");
+      var labels = isEn()
+        ? '<span class="en">' + esc(f.en) + "</span>"
+        : '<span class="en">' + esc(f.en) + '</span><span class="zh">' + esc(f.zh) + "</span>";
+      buf.push('<div class="field' + spanCls + '">' + labels + '<p class="ro-val">' + esc(v || "—") + "</p></div>");
     });
     flush();
-    if (tab === "param") html += '<section class="group"><h3>' + (isEn() ? '<span class="en">Notes</span>' : '<span class="en">Notes</span><span class="zh">注释区</span>') + "</h3></section>";
+    if (tab === "param") html += '<section class="group"><h3>' + esc(t("注释区", "Notes")) + "</h3></section>";
     return '<article class="sheet look-card">' + lookHead(p, 0, tab, title) + html + "</article>";
+  }
+  function yearMatrixTable(years, rows) {
+    var head = '<tr><th class="sticky">' + t("指标", "Metric") + "</th>" + years.map(function (y) {
+      return '<th class="num">' + y + "</th>";
+    }).join("") + "</tr>";
+    var body = rows.map(function (row) {
+      return '<tr' + (row.calc ? ' class="is-calc"' : "") + '><th class="sticky">' + esc(row.label) + "</th>" + years.map(function (y) {
+        var map = row.map || {};
+        var val = map[y] != null && String(map[y]) !== "" ? map[y] : "—";
+        return '<td class="num mono">' + esc(val) + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    return '<div class="year-scroll look-matrix"><table class="sheet-table">' + head + body + "</table></div>";
   }
   function volumeLookTab(p, tab) {
     var v = bag(p.id).volume || {};
     var years = yearsOf(p);
     var c = volumeCalc(Object.assign({}, v, { years: years }));
-    var title = tab === "price" ? "单价" : (tab === "rev" ? "收入" : "量纲");
-    function line(en, map) {
-      return '<p class="hint"><span class="en">' + esc(en) + "</span> " + years.map(function (y) {
-        var val = map && map[y] != null && String(map[y]) !== "" ? map[y] : "—";
-        return y + " " + val;
-      }).join(" · ") + "</p>";
-    }
+    var title = tab === "price" ? t("单价", "Price") : (tab === "rev" ? t("收入", "Revenue") : t("量纲", "Volume"));
     var body = "";
     if (tab === "price") {
-      body = '<p class="mono">Base Price (including LTA) ' + esc(v.basePrice || "—") + "</p>" + line("Net Quoted Sales Price", c.net);
+      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("基价（含年降）", "Base Price (including LTA)") + '</div><div class="mono">' + esc(v.basePrice || "—") + "</div></article>"
+        + '<article class="kpi"><div class="mist">' + t("净报价均价", "Avg Net Quoted Price") + '</div><div class="mono">' + esc((function () {
+          var sum = 0; var n = 0;
+          years.forEach(function (y) { var x = num(c.net && c.net[y]); if (c.net && !blank(c.net[y])) { sum += x; n += 1; } });
+          return n ? money2(sum / n) : "—";
+        })()) + "</div></article></div>"
+        + yearMatrixTable(years, [
+          { label: t("净报价销售价", "Net Quoted Sales Price"), map: c.net, calc: true },
+          { label: t("年降 %", "LTA %"), map: (v.ltaBase || {}), calc: false }
+        ]);
     } else if (tab === "rev") {
-      body = line("Total Revenue", c.revenue);
+      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("收入合计", "Total Revenue") + '</div><div class="mono">' + esc((function () {
+        var sum = 0; var any = false;
+        years.forEach(function (y) { if (c.revenue && !blank(c.revenue[y])) { sum += num(c.revenue[y]); any = true; } });
+        return any ? money2(sum) : "—";
+      })()) + "</div></article></div>"
+        + yearMatrixTable(years, [
+          { label: t("年度收入", "Total Revenue"), map: c.revenue, calc: true },
+          { label: t("客户量纲", "Customer Volume"), map: v.customer, calc: false },
+          { label: t("净报价", "Net Price"), map: c.net, calc: true }
+        ]);
     } else {
-      body = '<div class="kpi-row"><article class="kpi"><div class="mist">Customer Planning Volume</div><div class="mono">' + esc(c.customerTotal) + '</div></article>'
-        + '<article class="kpi"><div class="mist">Internal Planning Volume</div><div class="mono">' + esc(c.internalTotal) + '</div></article>'
-        + '<article class="kpi"><div class="mist">Max Capacity Planning Volume</div><div class="mono">' + esc(c.maxTotal) + "</div></article></div>"
-        + line("Customer Planning Volume", v.customer);
+      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("客户计划量纲", "Customer Planning Volume") + '</div><div class="mono">' + esc(c.customerTotal) + '</div></article>'
+        + '<article class="kpi"><div class="mist">' + t("内部计划量纲", "Internal Planning Volume") + '</div><div class="mono">' + esc(c.internalTotal) + '</div></article>'
+        + '<article class="kpi"><div class="mist">' + t("最大产能计划量纲", "Max Capacity Planning Volume") + '</div><div class="mono">' + esc(c.maxTotal) + "</div></article></div>"
+        + yearMatrixTable(years, [
+          { label: t("客户计划量纲", "Customer Planning Volume"), map: v.customer, calc: false },
+          { label: t("内部计划量纲", "Internal Planning Volume"), map: c.internal, calc: true },
+          { label: t("最大产能计划量纲", "Max Capacity Planning Volume"), map: c.maxCap, calc: true }
+        ]);
     }
     return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + body + "</article>";
   }
@@ -3840,7 +4054,7 @@
     var gaps = moduleGaps(meta, f);
     var money = moduleMoney(p, meta);
     var gapText = gaps.length ? t("缺 " + gaps.length + " 项", gaps.length + " missing") : t("已齐", "Complete");
-    return '<article class="mod-card is-clickable" data-act="go" data-hash="#/p/' + p.id + "/s/4/" + meta.id + '" tabindex="0" role="button"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "</div>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div><p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
+    return '<article class="mod-card is-clickable" data-act="look-mod" data-mod="' + esc(meta.id) + '" tabindex="0" role="button"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + "</div>" + cornerFill("#/p/" + p.id + "/in/s2/" + meta.id, t("填写", "Edit")) + "</div><p>" + esc(gapText) + '</p><p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + "</p></article>";
   }
   function profitSvg(series) {
     var years = [];
@@ -3983,16 +4197,19 @@
           return moduleLookCard(p, m);
         }).join("");
         var head = editing ? '<div class="card-top"><h2>' + t("二阶段模块", "Stage 2 Modules") + "</h2></div>" : lookHead(p, 4, "overview", t("二阶段模块", "Stage 2 Modules"));
-        return '<div class="stage4-entry">' + head + '<div class="mod-grid mod-enter-grid">' + cards + "</div></div>";
+        return '<div class="stage4-entry">' + head + costBars(p) + '<div class="mod-grid mod-enter-grid">' + cards + "</div></div>";
       }
-      var back = '<p class="mod-back"><button type="button" class="btn btn-sm" data-act="go" data-hash="' + (editing ? "#/p/" + p.id + "/in/s2" : "#/p/" + p.id + "/s/4") + '">' + t("返回模块", "Back to modules") + "</button></p>";
-      if (editing) return back + moduleForm(p, tab);
+      if (editing) return moduleForm(p, tab);
       var meta = Q.costModules.filter(function (m) { return m.id === tab; })[0];
-      if (!meta) return back + '<p class="empty">' + t("没有这一模块。", "Module not found.") + "</p>";
+      if (!meta) return '<p class="empty">' + t("没有这一模块。", "Module not found.") + "</p>";
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, f);
       var money = moduleMoney(p, meta);
-      return back + '<article class="sheet look-card">' + lookHead(p, 4, tab, modName(meta)) + (isEn() ? "" : '<p class="en">' + esc(meta.en) + '</p>') + '<p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + '</p><p>' + (gaps.length ? t("缺：", "Missing: ") + esc(gaps.join("、")) : t("已齐", "Complete")) + "</p></article>";
+      var status = gaps.length ? t("缺 " + gaps.length + " 项", gaps.length + " missing") : t("已齐", "Complete");
+      return '<article class="sheet look-card">' + lookHead(p, 4, tab, modName(meta))
+        + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>")
+        + '<p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + " · " + esc(status) + "</p>"
+        + moduleDetail(p, meta, true) + "</article>";
     }
     if (stage === 6) return profitView(p, tab);
     return (editing ? "" : lookHead(p, 7, tab, t("报价结论", "Quotation"))) + quoteView(p, editing);
@@ -4058,11 +4275,14 @@
       if (!lf) return '<button type="button" class="btn dock-nav" disabled>' + (dir < 0 ? ico("chev") : "") + "<span>" + label + "</span>" + (dir > 0 ? ico("chev") : "") + "</button>";
       return '<button type="button" class="btn dock-nav is-' + (dir < 0 ? "prev" : "next") + '" data-act="go" data-hash="' + lf.hash + '" title="' + esc(lf.name) + '">' + (dir < 0 ? ico("chev") : "") + "<span>" + label + '<em>' + esc(lf.name) + "</em></span>" + (dir > 0 ? ico("chev") : "") + "</button>";
     }
-    var dock = '<footer class="inws-dock"><div class="dock-in">' + nav(prev, -1) + nav(next, 1)
+    var hasStageTabs = stageTabs(stage).length > 1;
+    var dockNav = hasStageTabs ? "" : nav(prev, -1) + nav(next, 1);
+    var dock = '<footer class="inws-dock"><div class="dock-in' + (hasStageTabs ? " is-solo" : "") + '">' + dockNav
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
     var anchors = stage === 7 ? "" : '<nav class="leaf-anchors" data-anchors hidden><ol class="anchor-list"></ol></nav>';
-    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + anchors + inner + "</section></div>" + dock + "</div>";
+    var tabsHtml = hasStageTabs ? tabBar(p, stage) : "";
+    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + anchors + inner + "</section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
@@ -4717,7 +4937,7 @@
   function onClick(e) {
     var railClosed = false;
     if (flyKey && !e.target.closest("#side-fly") && !e.target.closest(".side-link[data-top]")) closeFly();
-    if (typeof S._rail === "number" && !e.target.closest(".vrail") && !e.target.closest(".vrail-canvas")) {
+    if (typeof S._rail === "number" && !e.target.closest(".vrail") && !e.target.closest(".overlay")) {
       S._rail = null;
       railClosed = true;
     }
@@ -4818,17 +5038,18 @@
     if (act === "reset") {
       sessionStorage.removeItem(KEY);
       S = fresh();
-      if ((location.hash || "") !== "#/todo") location.hash = "#/todo";
+      if ((location.hash || "") !== "#/home") location.hash = "#/home";
       else render();
       return;
     }
     if (act === "role") { S.role = t.dataset.role; save(); render(); return; }
-    if (act === "board-stage") {
+    if (act === "home-stage" || act === "board-stage") {
       var bi = Number(t.dataset.i);
       if (isNaN(bi) || bi < 0 || bi > 7) return;
       S.boardStage = bi;
       save();
-      render();
+      if (act === "home-stage") go("#/board");
+      else render();
       return;
     }
     if (act === "look") {
@@ -4863,7 +5084,14 @@
       var ri = Number(t.dataset.i);
       var railP = project(pid);
       if (!railP || ri < 0 || ri > 7) return;
-      S._rail = S._rail === ri ? null : ri;
+      if (S._overlay === "log" && S._rail === ri) {
+        S._rail = null;
+        S._overlay = "";
+      } else {
+        S._rail = ri;
+        S._overlay = "log";
+        S._lookMod = "";
+      }
       render();
       return;
     }
@@ -4882,7 +5110,34 @@
       go("#/p/" + pid + "/s/" + (curStage - 1));
       return;
     }
-    if (act === "new-round") { openNewRound(pid); return; }
+    if (act === "new-round") {
+      openNewRound(t.dataset.pid || pid);
+      return;
+    }
+    if (act === "todo-filter") {
+      if (!S.ui) S.ui = {};
+      S.ui.todoFilter = t.dataset.bucket || "";
+      if (S.ui.todoFilter) {
+        if (!S.ui.todoShut) S.ui.todoShut = {};
+        S.ui.todoShut[S.ui.todoFilter] = false;
+      }
+      save();
+      render();
+      if (S.ui.todoFilter) {
+        var el = document.getElementById("todo-bucket-" + S.ui.todoFilter);
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+      }
+      return;
+    }
+    if (act === "todo-fold") {
+      if (!S.ui) S.ui = {};
+      if (!S.ui.todoShut) S.ui.todoShut = {};
+      var bk = t.dataset.bucket || "";
+      S.ui.todoShut[bk] = !S.ui.todoShut[bk];
+      save();
+      render();
+      return;
+    }
     if (act === "lang") {
       S.lang = S.lang === "en" ? "zh" : "en";
       save();
@@ -4920,11 +5175,20 @@
       if (ep) exportProfitCsv(ep);
       return;
     }
-    if (act === "overlay") { S._overlay = t.dataset.overlay || ""; render(); return; }
+    if (act === "overlay") {
+      S._overlay = t.dataset.overlay || "";
+      if (S._overlay === "log") S._rail = null;
+      S._lookMod = "";
+      render();
+      return;
+    }
     if (act === "close-overlay") {
-      if (e.target.closest(".overlay-card")) return;
+      var fromBackdrop = t.classList.contains("overlay") && e.target === t;
+      var fromCloseBtn = t.classList.contains("btn") || t.tagName === "BUTTON";
+      if (!fromBackdrop && !fromCloseBtn) return;
       S._overlay = "";
       S._lookMod = "";
+      S._rail = null;
       render();
       return;
     }
@@ -5109,12 +5373,14 @@
     var y = S._scroll || 0;
     var focus = S.focus;
     var caret = S._caret;
-    var inner = S.view === "board" ? viewBoard()
-      : S.view === "compare" ? viewCompare()
-        : S.view === "profit" ? viewProfit()
-          : S.view === "input" ? viewInput()
-            : S.view === "project" ? viewProject()
-              : viewTodo();
+    var inner = S.view === "home" ? viewHome()
+      : S.view === "board" ? viewBoard()
+        : S.view === "archive" ? viewArchive()
+          : S.view === "compare" ? viewCompare()
+            : S.view === "profit" ? viewProfit()
+              : S.view === "input" ? viewInput()
+                : S.view === "project" ? viewProject()
+                  : viewTodo();
     S._flash = false;
     S._caret = null;
     document.getElementById("app").innerHTML = shell(inner);
@@ -5275,9 +5541,14 @@
     }
     if (e.key !== "Escape") return;
     if (flyKey) { closeFly(); return; }
-    if (typeof S._rail === "number") { S._rail = null; render(); return; }
     if (S.verOpen) { S.verOpen = ""; render(); return; }
-    if (S._overlay || S._lookMod) { S._overlay = ""; S._lookMod = ""; render(); return; }
+    if (S._overlay || S._lookMod || typeof S._rail === "number") {
+      S._overlay = "";
+      S._lookMod = "";
+      S._rail = null;
+      render();
+      return;
+    }
     if (S.picker) { S.picker = ""; render(); return; }
     if (S.view === "compare" && S.compare.open) {
       S.compare.open = "";
@@ -5285,6 +5556,6 @@
     }
   });
   window.addEventListener("hashchange", onHash);
-  if (!location.hash) location.hash = "#/todo";
+  if (!location.hash) location.hash = "#/home";
   else onHash();
 })();
