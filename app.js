@@ -2,6 +2,8 @@
 (function () {
   var Q = window.QWS;
   var KEY = "qws-web-session-v4";
+  var SEED_PROJECT_IDS = {};
+  Q.projects.forEach(function (p) { SEED_PROJECT_IDS[p.id] = true; });
   var KIND = { prep: 0, start: 1, s1: 2, pm1: 3, s2: 4, pm2: 5, profit: 6, quote: 7 };
   var STAGE_EN = {
     prep: ["Preparation", "Prep"],
@@ -37,7 +39,6 @@
   var flyKey = "";
   var flyAnchor = null;
   var sideDragging = false;
-  var spyQueued = false;
   var saveTimer = 0;
   var calcTimer = 0;
 
@@ -721,6 +722,17 @@
       if (r.lifetime == null) r.lifetime = "";
     });
   }
+  function pruneExtraProjects() {
+    for (var i = Q.projects.length - 1; i >= 0; i--) {
+      if (!SEED_PROJECT_IDS[Q.projects[i].id]) Q.projects.splice(i, 1);
+    }
+  }
+  function mergeExtraProjects(list) {
+    (list || []).forEach(function (p) {
+      if (!p || !p.id || project(p.id)) return;
+      Q.projects.push(p);
+    });
+  }
   function fresh() {
     var state = {
       v: 4, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
@@ -731,6 +743,7 @@
       profitCmp: { pid: "", focus: "", on: [] },
       reached: {}, profitOn: {}, freshMark: {}, picker: "",
       verMeta: {}, verForms: {}, verStage: {}, verExternal: {}, verProfit: {},
+      extraProjects: [],
       look: 0, view: "todo", projectId: "", inputKind: "", inputMod: "", lastProject: "", focus: ""
     };
     Q.projects.forEach(function (p) {
@@ -751,18 +764,20 @@
       if (!raw) return base;
       var saved = JSON.parse(raw);
       if (!saved || (saved.v !== 4 && saved.v !== 3) || !saved.forms) return base;
+      if (!saved.extraProjects) saved.extraProjects = [];
+      mergeExtraProjects(saved.extraProjects);
       Q.projects.forEach(function (p) {
-        if (!saved.forms[p.id]) saved.forms[p.id] = base.forms[p.id];
-        ensureForms(saved.forms[p.id]);
+        if (!saved.forms[p.id]) saved.forms[p.id] = base.forms[p.id] || (p.forms ? clone(p.forms) : null);
+        if (saved.forms[p.id]) ensureForms(saved.forms[p.id]);
         if (!saved.events[p.id]) saved.events[p.id] = [];
         if (saved.external[p.id] == null) saved.external[p.id] = false;
         if (!saved.approve) saved.approve = {};
         if (!Array.isArray(saved.approve[p.id]) || saved.approve[p.id].length !== 4) {
           saved.approve[p.id] = saved.external[p.id] ? [1, 1, 1, 1] : [0, 0, 0, 0];
         }
-        if (!saved.ver[p.id]) saved.ver[p.id] = base.ver[p.id];
+        if (!saved.ver[p.id]) saved.ver[p.id] = base.ver[p.id] || ((p.versions && p.versions[0] && p.versions[0].id) || "v1");
         if (!saved.seen) saved.seen = {};
-        if (saved.seen[p.id] == null) saved.seen[p.id] = base.seen[p.id];
+        if (saved.seen[p.id] == null) saved.seen[p.id] = base.seen[p.id] != null ? base.seen[p.id] : false;
       });
       saved.focus = "";
       saved.verOpen = "";
@@ -1417,7 +1432,7 @@
     if (key === "home") return { label: t("首页", "Home"), hash: "#/home" };
     if (key === "todo") return { label: t("待办", "Todo"), hash: "#/todo" };
     if (key === "board") return { label: t("工作台", "Board"), hash: "#/board" };
-    if (key === "archive") return { label: t("档案", "Archive"), hash: "#/archive" };
+    if (key === "archive") return { label: t("项目档案", "Project Archive"), hash: "#/archive" };
     if (key === "profit") {
       var pp = (S.profitCmp && S.profitCmp.pid) || (firstProfitProject() && firstProfitProject().id) || "";
       return { label: t("盈利", "Profit"), hash: pp ? "#/profit/" + pp : "#/profit" };
@@ -1493,7 +1508,7 @@
       + "<li>" + top("archive", "archive") + "</li>"
       + "<li>" + top("compare", "compare") + "</li>"
       + "<li>" + top("profit", "profit") + "</li>"
-      + "</ul>";
+      + '</ul><div class="side-cta"><button type="button" class="btn btn-primary side-new-project" data-act="new-project">' + t("新建项目", "New Project") + "</button></div>";
   }
   function inOpenSub(el) {
     var sub = el.closest(".side-sub");
@@ -1860,9 +1875,10 @@
     var hero = '<section class="home-hero">'
       + '<p class="home-hero-kicker">QWS · ' + t("工作舱", "Work Cabin") + "</p>"
       + "<h1>" + t("报价工作舱", "Quotation Cabin") + "</h1>"
-      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；从档案发起新一轮报价。", "Summary, stage mix and pending in one view — launch a new round from the archive.") + "</p>"
+      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；可新建项目，或从项目档案开新一轮报价。", "Summary, stage mix and pending in one view — create a project, or launch a new round from Project Archive.") + "</p>"
       + '<div class="home-hero-acts">'
-      + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
+      + '<button type="button" class="btn btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
+      + '<button type="button" class="btn" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
       + (launchPid ? '<button type="button" class="btn" data-act="new-round" data-pid="' + launchPid + '">' + t("发起报价", "Start Quote") + "</button>" : "")
       + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("打开工作台", "Open Board") + "</button>"
       + "</div></section>";
@@ -1888,6 +1904,8 @@
       if (isArchivedProject(p)) archived.push(p);
       else active.push(p);
     });
+    if (!S.ui) S.ui = {};
+    var filter = S.ui.archiveFilter || "";
     function groupByCustomer(list) {
       var groups = {};
       var order = [];
@@ -1916,14 +1934,28 @@
         return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
       }).join("");
     }
+    var chips = '<div class="todo-filters arch-filters" role="tablist" aria-label="' + esc(t("档案筛选", "Archive filter")) + '">'
+      + '<button type="button" class="todo-chip' + (!filter ? " is-on" : "") + '" data-act="arch-filter" data-bucket="">' + t("全部", "All")
+      + ' <span class="mono">' + (active.length + archived.length) + "</span></button>"
+      + '<button type="button" class="todo-chip' + (filter === "active" ? " is-on" : "") + '" data-act="arch-filter" data-bucket="active">' + t("在办", "Active")
+      + ' <span class="mono">' + active.length + "</span></button>"
+      + '<button type="button" class="todo-chip' + (filter === "archived" ? " is-on" : "") + '" data-act="arch-filter" data-bucket="archived">' + t("已归档", "Archived")
+      + ' <span class="mono">' + archived.length + "</span></button>"
+      + "</div>";
+    var showActive = !filter || filter === "active";
+    var showArchived = !filter || filter === "archived";
     return '<header class="page-head"><div><h1>' + t("项目档案", "Project Archive") + '</h1>'
       + '<p class="lede mist">' + t("客户 → 项目 → 报价版本。已对外的进归档段，不与在办混列。", "Customer → project → quote versions. Externally quoted items sit in Archived.") + "</p></div>"
-      + '<button type="button" class="btn btn-primary" data-act="new-round" data-pid="' + ((active[0] || archived[0] || {}).id || "") + '">' + t("新开一轮", "New Round") + "</button></header>"
+      + '<div class="page-head-acts">'
+      + '<button type="button" class="btn btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
+      + '<button type="button" class="btn" data-act="new-round" data-pid="' + ((active[0] || archived[0] || {}).id || "") + '">' + t("新开一轮", "New Round") + "</button>"
+      + "</div></header>"
+      + chips
       + '<div class="arch-stack">'
-      + '<section><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
-      + (active.length ? groupByCustomer(active) : '<p class="empty">' + t("没有在办项目", "No active projects") + "</p>") + "</section>"
-      + '<section><div class="arch-sec-head"><h2>' + t("已归档", "Archived") + '</h2><span class="mono mist">' + archived.length + "</span></div>"
-      + (archived.length ? groupByCustomer(archived) : '<p class="empty">' + t("还没有归档报价", "No archived quotes yet") + "</p>") + "</section>"
+      + (showActive ? ('<section data-arch-bucket="active"><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
+        + (active.length ? groupByCustomer(active) : '<p class="empty">' + t("没有在办项目", "No active projects") + "</p>") + "</section>") : "")
+      + (showArchived ? ('<section data-arch-bucket="archived"><div class="arch-sec-head"><h2>' + t("已归档", "Archived") + '</h2><span class="mono mist">' + archived.length + "</span></div>"
+        + (archived.length ? groupByCustomer(archived) : '<p class="empty">' + t("还没有归档报价", "No archived quotes yet") + "</p>") + "</section>") : "")
       + "</div>";
   }
 
@@ -2184,16 +2216,42 @@
     var totalInner = money == null
       ? ((blank(f.sampleTotal) || f.sampleTotal === "—") ? blankTag() : '<b class="mono">' + esc(f.sampleTotal) + "</b>")
       : '<b class="mono">' + esc(money2(money)) + "</b>";
+    var title = modName(meta);
     var body = '<div class="card-top"><div><p class="mist">' + (isEn() ? esc(meta.en) : esc(meta.name)) + '</p></div><span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
       + '<p class="pop-sum"><span>' + t("合计", "Total") + "</span> " + totalInner + ' · <span class="mist">' + esc(who) + "</span></p>"
       + '<ol class="bubble-tl"><li class="is-now"><div class="bubble-card"><strong>' + esc(t("模块明细", "Module detail")) + "</strong>"
       + moduleDetail(p, meta, true) + "</div></li></ol>";
-    return drawerShell(modName(meta), body, modName(meta)).replace('drawer-panel"', 'drawer-panel pop-detail"');
+    /* Centered floating modal — not a left/right drawer */
+    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" data-stop="1">'
+      + '<div class="pop-head"><h2>' + esc(title) + '</h2>'
+      + '<button type="button" class="btn btn-sm" data-act="close-overlay">' + t("关闭", "Close") + "</button></div>"
+      + body + "</div></div>";
+  }
+  function newProjectOverlay() {
+    var draft = (S.ui && S.ui.newProject) || {};
+    var short = draft.short || "";
+    var customer = draft.customer || "";
+    var code = draft.code || "";
+    var vehicle = draft.vehicle || "";
+    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card new-project-card" role="dialog" aria-modal="true" aria-label="' + t("新建项目", "New Project") + '" data-stop="1">'
+      + "<h2>" + t("新建项目", "New Project") + "</h2>"
+      + '<p class="mist">' + t("演示级：生成一个空壳项目并进入报价准备。", "Demo: create a starter project shell and open prep.") + "</p>"
+      + '<div class="new-project-grid">'
+      + '<label class="field"><span class="en">' + t("项目简称", "Short name") + '</span><input data-np="short" value="' + esc(short) + '" placeholder="' + esc(t("如：新客户", "e.g. New OEM")) + '" /></label>'
+      + '<label class="field"><span class="en">' + t("客户", "Customer") + '</span><input data-np="customer" value="' + esc(customer) + '" placeholder="' + esc(t("客户名称", "Customer name")) + '" /></label>'
+      + '<label class="field"><span class="en">' + t("项目代号", "Project code") + '</span><input data-np="code" value="' + esc(code) + '" placeholder="QWS-DEMO-xxxx" /></label>'
+      + '<label class="field"><span class="en">' + t("产品 / 车型", "Product / vehicle") + '</span><input data-np="vehicle" value="' + esc(vehicle) + '" placeholder="' + esc(t("待定", "TBD")) + '" /></label>'
+      + "</div>"
+      + '<div class="confirm-row" style="margin-top:16px">'
+      + '<button type="button" class="btn btn-primary" data-act="create-project">' + t("创建并进入准备", "Create & open prep") + "</button>"
+      + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
+      + "</div></div></div>";
   }
   function overlays() {
     var html = "";
     if (S._overlay === "flow") html += flowOverlay();
     if (S._overlay === "log") html += logOverlay();
+    if (S._overlay === "new-project") html += newProjectOverlay();
     if (S._lookMod) html += lookModOverlay();
     if (S.view === "compare") html += comparePop();
     return html;
@@ -4280,9 +4338,8 @@
     var dock = '<footer class="inws-dock"><div class="dock-in' + (hasStageTabs ? " is-solo" : "") + '">' + dockNav
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
-    var anchors = stage === 7 ? "" : '<nav class="leaf-anchors" data-anchors hidden><ol class="anchor-list"></ol></nav>';
     var tabsHtml = hasStageTabs ? tabBar(p, stage) : "";
-    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + anchors + inner + "</section></div>" + dock + "</div>";
+    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + inner + "</section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
@@ -4789,7 +4846,6 @@
     panel.innerHTML = stageBody(p, stage, true);
     restoreFocus(focus, caret);
     S._caret = null;
-    paintAnchors();
     syncStickyOffset();
   }
   function scheduleCalcRefresh() {
@@ -4873,6 +4929,70 @@
       return;
     }
     if (el.dataset.bind) applyBind(el);
+  }
+  function readNewProjectDraft() {
+    if (!S.ui) S.ui = {};
+    if (!S.ui.newProject) S.ui.newProject = {};
+    var card = document.querySelector(".new-project-card");
+    if (!card) return S.ui.newProject;
+    Array.prototype.forEach.call(card.querySelectorAll("[data-np]"), function (el) {
+      S.ui.newProject[el.getAttribute("data-np")] = el.value || "";
+    });
+    return S.ui.newProject;
+  }
+  function createDemoProject() {
+    var draft = readNewProjectDraft();
+    var short = String(draft.short || "").trim() || t("新项目", "New Project");
+    var customer = String(draft.customer || "").trim() || short;
+    var vehicle = String(draft.vehicle || "").trim() || t("待定产品", "TBD product");
+    var n = ((S.extraProjects && S.extraProjects.length) || 0) + 1;
+    var code = String(draft.code || "").trim() || ("QWS-DEMO-" + String(9000 + n));
+    var id = "demo-" + Date.now().toString(36);
+    while (project(id)) id = "demo-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1000);
+    var emptySrc = Q.projects.filter(function (p) { return p.id === "caf" || p.id === "byd"; })[0] || Q.projects[0];
+    var forms = clone(emptySrc.forms);
+    ensureForms(forms);
+    Q.roles.forEach(function (r) { forms.assign[r.id] = []; });
+    forms.prep = forms.prep || {};
+    forms.prep.customerName = customer;
+    forms.prep.irs = code;
+    forms.prep.vehicle = vehicle;
+    forms.prep.quoteNo = "Q-DEMO-" + n;
+    forms.prep.modelYear = forms.prep.modelYear || "2028";
+    forms.prep.currency = forms.prep.currency || "CNY";
+    forms.prep.kickoff = forms.prep.kickoff || "06/12/2026";
+    forms.prep.quoteDue = forms.prep.quoteDue || "20/12/2026";
+    forms.volume = forms.volume || { years: [2028], customer: {}, sample: {} };
+    if (!forms.volume.years || !forms.volume.years.length) forms.volume.years = [2028];
+    var p = {
+      id: id,
+      code: code,
+      short: short,
+      name: customer + " · " + vehicle,
+      due: "2026-12-20",
+      currentStage: 0,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms
+    };
+    if (!S.extraProjects) S.extraProjects = [];
+    S.extraProjects.push(p);
+    Q.projects.push(p);
+    S.forms[id] = clone(forms);
+    S.ver[id] = "v1";
+    S.external[id] = false;
+    S.approve[id] = [0, 0, 0, 0];
+    S.events[id] = [];
+    S.seen[id] = true;
+    if (!S.verStage) S.verStage = {};
+    S.verStage[id] = { v1: 0 };
+    if (!S.verExternal) S.verExternal = {};
+    S.verExternal[id] = { v1: false };
+    S.look = 0;
+    S._overlay = "";
+    if (S.ui) S.ui.newProject = {};
+    pushEvent(id, t("新建项目", "New Project"), t("演示空壳已建，进入报价准备。", "Demo shell created; opening prep."));
+    save();
+    go("#/p/" + id + "/in/prep/project");
   }
   function openNewRound(pid) {
     var p = project(pid);
@@ -5000,11 +5120,6 @@
       if (gg) focusGap(gg);
       return;
     }
-    if (act === "anchor") {
-      var ah = document.querySelector('[data-anchor="' + t.dataset.i + '"]');
-      if (ah) ah.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
-      return;
-    }
     if (act === "rollback-to") {
       var rtp = project(pid);
       var target = Number(t.dataset.stage);
@@ -5037,6 +5152,7 @@
     }
     if (act === "reset") {
       sessionStorage.removeItem(KEY);
+      pruneExtraProjects();
       S = fresh();
       if ((location.hash || "") !== "#/home") location.hash = "#/home";
       else render();
@@ -5112,6 +5228,23 @@
     }
     if (act === "new-round") {
       openNewRound(t.dataset.pid || pid);
+      return;
+    }
+    if (act === "new-project") {
+      S._overlay = "new-project";
+      if (!S.ui) S.ui = {};
+      if (!S.ui.newProject) S.ui.newProject = {};
+      render();
+      return;
+    }
+    if (act === "create-project") {
+      createDemoProject();
+      return;
+    }
+    if (act === "arch-filter") {
+      if (!S.ui) S.ui = {};
+      S.ui.archiveFilter = t.dataset.bucket || "";
+      render();
       return;
     }
     if (act === "todo-filter") {
@@ -5453,50 +5586,10 @@
     });
     svg.addEventListener("mouseleave", hide);
   }
-  function paintAnchors() {
-    var card = document.querySelector(".leaf-anchors[data-anchors]");
-    var scope = document.querySelector(".inws-main");
-    if (!card || !scope) return;
-    if (S.inputKind === "quote" || KIND[S.inputKind] === 7) return;
-    if (scope.querySelector(".section-tabs, [data-section-tabs]")) {
-      card.hidden = true;
-      return;
-    }
-    var seen = {};
-    var heads = [];
-    Array.prototype.forEach.call(scope.querySelectorAll("h2, h3"), function (h) {
-      if (h.classList.contains("leaf-title") || h.classList.contains("quote-h") || h.closest(".pm-item, .pm-head, .overlay, .kpi, .quote-preview, .send-check, .approve-log, .year-strip")) return;
-      var text = h.textContent.replace(/\s+/g, " ").trim();
-      if (!text || seen[text] || heads.length >= 12) return;
-      seen[text] = true;
-      h.setAttribute("data-anchor", String(heads.length));
-      heads.push({ el: h, text: text });
-    });
-    if (heads.length < 2) return;
-    card.hidden = false;
-    card.querySelector(".anchor-list").innerHTML = heads.map(function (h, i) {
-      return '<li><button type="button" class="anchor-link" data-act="anchor" data-i="' + i + '">' + esc(h.text) + "</button></li>";
-    }).join("");
-    spyAnchors();
-  }
-  function spyAnchors() {
-    var list = document.querySelector(".anchor-list");
-    if (!list) return;
-    var heads = document.querySelectorAll(".inws-main [data-anchor]");
-    var off = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 56) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--head-h")) || 0) + 32;
-    var on = 0;
-    Array.prototype.forEach.call(heads, function (h, i) {
-      if (h.getBoundingClientRect().top <= off) on = i;
-    });
-    Array.prototype.forEach.call(list.querySelectorAll(".anchor-link"), function (b, i) {
-      b.classList.toggle("is-on", i === on);
-    });
-  }
   function paintMotion() {
     var bar = document.querySelector(".topbar");
     if (bar) document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px");
     syncStickyOffset();
-    paintAnchors();
     bindCurveHover();
     var band = document.querySelector(".rail-blue");
     if (band && S._bandFrom != null && S._bandTo != null && S._bandFrom !== S._bandTo && !reducedMotion()) {
@@ -5521,11 +5614,6 @@
   SIDE = loadSide();
   initSide();
   applySide();
-  window.addEventListener("scroll", function () {
-    if (spyQueued) return;
-    spyQueued = true;
-    requestAnimationFrame(function () { spyQueued = false; spyAnchors(); });
-  }, { passive: true });
   document.body.addEventListener("click", onClick);
   document.body.addEventListener("input", onInput);
   document.body.addEventListener("change", onChange);
