@@ -26,6 +26,8 @@
     "尚未确认对外报价": "External quote not confirmed yet"
   };
   var KINDS = ["prep", "start", "s1", "pm1", "s2", "pm2", "profit", "quote"];
+  var STAGE_COLOR = ["#5C6B66", "#4E7364", "#3E7A62", "#2F7A55", "#6A7840", "#8C6840", "#A85A30", "#C45C26"];
+  function stageColor(i) { return STAGE_COLOR[i] || STAGE_COLOR[0]; }
   var SIDE_KEY = "qws-web-side-v1";
   var SIDE_MIN = 200;
   var SIDE_MAX = 360;
@@ -272,7 +274,7 @@
       }
       if (typeof look === "number" && look === i && look !== cur) cls += " is-looking";
       var n = counts[i] != null ? counts[i] : "";
-      return '<li><button type="button" class="' + cls + '" data-act="' + act + '" data-i="' + i + '" title="' + esc(stageLabel(s)) + '" aria-pressed="' + (cls.indexOf("is-on") >= 0 ? "true" : "false") + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span>' + (n === "" ? "" : '<span class="chev-n">' + n + "</span>") + "</button></li>";
+      return '<li><button type="button" class="' + cls + '" style="--stage:' + stageColor(i) + '" data-act="' + act + '" data-i="' + i + '" title="' + esc(stageLabel(s)) + '" aria-pressed="' + (cls.indexOf("is-on") >= 0 ? "true" : "false") + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span>' + (n === "" ? "" : '<span class="chev-n">' + n + "</span>") + "</button></li>";
     }).join("") + "</ol>";
   }
   function roleName(id) {
@@ -1080,7 +1082,7 @@
       compare: { left: "faw@v2", right: "faw@v1", open: "" },
       profitCmp: { pid: "", focus: "", on: [] },
       reached: {}, profitOn: {}, freshMark: {}, picker: "",
-      verMeta: {}, verForms: {}, verStage: {}, verExternal: {}, verProfit: {},
+      verMeta: {}, verForms: {}, verStage: {}, verExternal: {}, verProfit: {}, verApprove: {},
       extraProjects: [],
       look: 0, view: "todo", projectId: "", inputKind: "", inputMod: "", lastProject: "", focus: ""
     };
@@ -1145,6 +1147,7 @@
       if (!saved.verStage) saved.verStage = {};
       if (!saved.verExternal) saved.verExternal = {};
       if (!saved.verProfit) saved.verProfit = {};
+      if (!saved.verApprove) saved.verApprove = {};
       saved.picker = "";
       return saved;
     } catch (e) {
@@ -1585,7 +1588,7 @@
       + '<button type="button" class="role-btn" data-act="role-toggle" aria-haspopup="menu" aria-expanded="false"><span class="role-btn-name">' + esc(roleName(S.role)) + '</span><svg class="role-caret" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.2 2.6L4 5.4 6.8 2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
       + '<div class="role-pop" role="menu">' + roleItems + "</div></div></div>";
     var langBtn = '<button type="button" class="btn btn-sm lang-toggle" data-act="lang" aria-label="' + t("切换语言", "Switch Language") + '">' + (isEn() ? "<b>EN</b> / 中" : "<b>中</b> / EN") + "</button>";
-    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "");
+    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "");
     return ''
       + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
       + crumbs()
@@ -2232,7 +2235,7 @@
       + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
       + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button>"
       + "</div></section>";
-    return bar + '<div class="home-papers">'
+    return '<div class="home-root">' + bar + '<div class="home-papers">'
       + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2></div>"
       + stages + "</section>"
       + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("待我处理", "My Pending") + "</h2>"
@@ -2240,7 +2243,7 @@
       + '<div class="home-rows">' + (pendingRows || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div></section>"
       + '<section class="home-panel home-unread"><div class="home-sec-head"><h2>' + t("未读", "Unread") + "</h2></div>"
       + '<div class="home-rows">' + (unreadRows || '<p class="empty">' + t("没有未点开的项目", "No unread projects") + "</p>") + "</div></section>"
-      + "</div>";
+      + "</div></div>";
   }
   function viewArchive() {
     var active = [];
@@ -2409,7 +2412,7 @@
         var kind = settled ? "far" : dueKind(p.due);
         var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
         boardPreviews[p.id] = previewOf(p, stage);
-        return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
+        return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + ";--stage:" + stageColor(stage) + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
           + '<span class="cascade-name">' + esc(p.short) + "</span>"
           + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
           + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
@@ -2420,7 +2423,7 @@
         : '<p class="cascade-empty">' + t("暂无", "None") + "</p>";
       var pm = (s.id === "pm1" || s.id === "pm2") ? " is-pm" : "";
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
-      return '<li class="board-lane' + pm + '" data-stage="' + stage + '">' + chev + col + "</li>";
+      return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
     return '<div class="board-sheet"><header class="page-head"><div><h1>' + t("工作台", "Board") + "</h1>" + counts + '</div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header></div>"
       + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div></div>';
@@ -2598,11 +2601,22 @@
       + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
       + "</div></div></div>";
   }
+  function newRoundOverlay() {
+    var pid = S._newRoundPid || "";
+    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card confirm-card" role="dialog" aria-modal="true" aria-label="' + t("新开一轮", "New Round") + '" data-stop="1">'
+      + "<h2>" + t("新开一轮", "New Round") + "</h2>"
+      + '<p>' + t("从最新版复制出新版本，回到报价准备。已有版本的内容和对外状态保持不变。", "The new version is copied from the latest and returns to prep. Existing versions keep their content and external status.") + "</p>"
+      + '<div class="confirm-row" style="margin-top:16px">'
+      + '<button type="button" class="btn btn-primary" data-act="confirm-new-round" data-pid="' + esc(pid) + '">' + t("确定", "Confirm") + "</button>"
+      + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
+      + "</div></div></div>";
+  }
   function overlays() {
     var html = "";
     if (S._overlay === "flow") html += flowOverlay();
     if (S._overlay === "log") html += logOverlay();
     if (S._overlay === "new-project") html += newProjectOverlay();
+    if (S._overlay === "new-round") html += newRoundOverlay();
     if (S._lookMod) html += lookModOverlay();
     if (S.view === "compare") html += comparePop();
     return html;
@@ -3992,18 +4006,36 @@
     };
     return putChart("profit-wf", opt, 320);
   }
-  function approveFlags(p) {
+  function storeApprove(p, flags) {
+    var ver = p && versionOf(p);
+    var next = (flags || [0, 0, 0, 0]).slice();
+    if (ver && S.verApprove && S.verApprove[p.id] && Object.prototype.hasOwnProperty.call(S.verApprove[p.id], ver.id)) {
+      S.verApprove[p.id][ver.id] = next;
+      return;
+    }
     if (!S.approve) S.approve = {};
-    var cur = S.approve[p.id];
-    if (!Array.isArray(cur) || cur.length !== 4) {
-      cur = externalOf(p) ? [1, 1, 1, 1] : [0, 0, 0, 0];
-      S.approve[p.id] = cur;
+    S.approve[p.id] = next;
+  }
+  function approveFlags(p) {
+    if (!p) return [0, 0, 0, 0];
+    var ver = versionOf(p);
+    var flags;
+    var stored = ver && S.verApprove && S.verApprove[p.id] && S.verApprove[p.id][ver.id];
+    if (Array.isArray(stored) && stored.length === 4) flags = stored.slice();
+    else {
+      if (!S.approve) S.approve = {};
+      var cur = S.approve[p.id];
+      if (!Array.isArray(cur) || cur.length !== 4) {
+        cur = (ver && externalOn(p.id, ver.id)) ? [1, 1, 1, 1] : [0, 0, 0, 0];
+        S.approve[p.id] = cur;
+      }
+      flags = cur.slice();
     }
-    if (externalOf(p) && !cur[3]) {
-      cur = [1, 1, 1, 1];
-      S.approve[p.id] = cur;
+    if (ver && externalOn(p.id, ver.id) && !flags[3]) {
+      flags = [1, 1, 1, 1];
+      storeApprove(p, flags);
     }
-    return cur;
+    return flags;
   }
   function approveReady(p) {
     var f = approveFlags(p);
@@ -4012,7 +4044,7 @@
   function setApproveStep(p, step, on) {
     var f = approveFlags(p).slice();
     f[step] = on ? 1 : 0;
-    S.approve[p.id] = f;
+    storeApprove(p, f);
   }
   function markExternal(p) {
     if (!p) return false;
@@ -4020,8 +4052,7 @@
     var qv = versionOf(p);
     if (S.verExternal && S.verExternal[p.id] && qv && Object.prototype.hasOwnProperty.call(S.verExternal[p.id], qv.id)) S.verExternal[p.id][qv.id] = true;
     else S.external[p.id] = true;
-    if (!S.approve) S.approve = {};
-    S.approve[p.id] = [1, 1, 1, 1];
+    storeApprove(p, [1, 1, 1, 1]);
     return !already;
   }
   function approveRecord(p, editing) {
@@ -5630,11 +5661,15 @@
     var stageSnap = {};
     var extSnap = {};
     var formSnap = {};
+    var approveSnap = {};
     oldVersions.forEach(function (v) {
       stageSnap[v.id] = stageFor(p, v);
       if (S.verExternal && S.verExternal[pid] && Object.prototype.hasOwnProperty.call(S.verExternal[pid], v.id)) extSnap[v.id] = !!S.verExternal[pid][v.id];
       else extSnap[v.id] = !!S.external[pid];
       formSnap[v.id] = clone(bag(pid, v.id));
+      if (S.verApprove && S.verApprove[pid] && Array.isArray(S.verApprove[pid][v.id]) && S.verApprove[pid][v.id].length === 4) approveSnap[v.id] = S.verApprove[pid][v.id].slice();
+      else if (S.approve && Array.isArray(S.approve[pid]) && S.approve[pid].length === 4) approveSnap[v.id] = S.approve[pid].slice();
+      else approveSnap[v.id] = extSnap[v.id] ? [1, 1, 1, 1] : [0, 0, 0, 0];
     });
     var maxN = 0;
     oldVersions.forEach(function (v) {
@@ -5673,11 +5708,12 @@
     extSnap[newId] = false;
     if (!S.verExternal) S.verExternal = {};
     S.verExternal[pid] = extSnap;
-    if (!S.approve) S.approve = {};
-    S.approve[pid] = [0, 0, 0, 0];
+    approveSnap[newId] = [0, 0, 0, 0];
+    if (!S.verApprove) S.verApprove = {};
+    S.verApprove[pid] = approveSnap;
     S.ver[pid] = newId;
     S.look = 0;
-    pushEvent(pid, t("新一轮", "New Round"), t("承自 " + prev.label + "，开 V" + num + "。回到报价准备。对外报价已清，盈利尚未出结果。", "From " + prev.label + ", opened V" + num + ". Back to prep. External quote cleared; profit not ready."));
+    pushEvent(pid, t("新一轮", "New Round"), t("从 " + prev.label + " 复制出 V" + num + "。", "Copied " + prev.label + " to V" + num + "."));
     save();
     go("#/p/" + pid + "/s/0");
   }
@@ -5888,10 +5924,20 @@
       var nrPid = el.dataset.pid || pid;
       var nrp = project(nrPid);
       if (nrp && hasQuotes(nrp)) {
-        var ask = t("已有报价轮次。确定新开一轮？将承自最新版，回到报价准备，对外报价会清掉。", "This project already has a quote round. Open a new one from the latest version? It returns to prep and clears the external quote.");
-        if (!window.confirm(ask)) return;
+        S._newRoundPid = nrPid;
+        S._overlay = "new-round";
+        render();
+        return;
       }
       openNewRound(nrPid);
+      return;
+    }
+    if (act === "confirm-new-round") {
+      var crPid = el.dataset.pid || S._newRoundPid || "";
+      S._overlay = "";
+      S._newRoundPid = "";
+      if (!crPid) { render(); return; }
+      openNewRound(crPid);
       return;
     }
     if (act === "new-project") {
@@ -5985,6 +6031,7 @@
       var fromCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
       if (!fromBackdrop && !fromCloseBtn) return;
       S._overlay = "";
+      S._newRoundPid = "";
       S._lookMod = "";
       S._rail = null;
       render();
