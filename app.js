@@ -591,6 +591,7 @@
   var overlayReturn = null;
   var drawerWasOpen = false;
   var cascadeToken = 0;
+  var popHideTimer = 0;
   function chartFont() { return "IBM Plex Sans, IBM Plex Sans SC, PingFang SC, Noto Sans SC, sans-serif"; }
   function monoFont() { return "JetBrains Mono, ui-monospace, monospace"; }
   function chartTip() {
@@ -732,47 +733,136 @@
       chartInst.push(inst);
     });
   }
-  function showCascade(pid) {
-    var body = document.querySelector(".cascade-preview-body");
-    if (!body || !boardPreviews[pid]) return;
-    if (body.getAttribute("data-pid") === String(pid)) return;
-    S.boardPick = pid;
-    var token = ++cascadeToken;
-    function paint() {
-      if (token !== cascadeToken) return;
-      var live = document.querySelector(".cascade-preview-body");
-      if (!live) return;
-      live.setAttribute("data-pid", String(pid));
-      live.innerHTML = boardPreviews[pid];
-      live.style.opacity = "1";
+  function hideCascadePop() {
+    var pop = document.querySelector(".cascade-pop");
+    if (pop) {
+      pop.classList.remove("is-open");
+      pop.setAttribute("aria-hidden", "true");
+      pop.innerHTML = "";
+      pop.removeAttribute("data-pid");
     }
-    if (reducedMotion()) { paint(); return; }
-    body.style.opacity = "0";
-    setTimeout(paint, 90);
+    document.querySelectorAll(".cascade-card.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
+    document.querySelectorAll(".board-lane.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
+  }
+  function placeCascadePop(card) {
+    var pop = document.querySelector(".cascade-pop");
+    if (!pop || !card) return;
+    var r = card.getBoundingClientRect();
+    var gap = 8;
+    var w = 280;
+    var spaceRight = window.innerWidth - r.right - gap;
+    var spaceLeft = r.left - gap;
+    var left = (spaceRight >= w || spaceRight >= spaceLeft) ? r.right + gap : r.left - gap - w;
+    if (left < r.right && left + w > r.left) {
+      left = spaceRight >= spaceLeft ? r.right + gap : r.left - gap - w;
+    }
+    pop.style.left = left + "px";
+    var top = r.top;
+    pop.style.top = top + "px";
+    var h = pop.offsetHeight;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - 8 - h);
+    pop.style.top = top + "px";
+  }
+  function openCascade(card) {
+    if (!card) return;
+    clearTimeout(popHideTimer);
+    var pid = card.getAttribute("data-pid");
+    if (!pid || !boardPreviews[pid]) return;
+    document.querySelectorAll(".cascade-card.is-hot").forEach(function (el) {
+      if (el !== card) el.classList.remove("is-hot");
+    });
+    document.querySelectorAll(".board-lane.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
+    card.classList.add("is-hot");
+    var hotLane = card.closest(".board-lane");
+    if (hotLane) hotLane.classList.add("is-hot");
+    var pop = document.querySelector(".cascade-pop");
+    if (!pop) return;
+    if (pop.getAttribute("data-pid") !== pid) {
+      pop.setAttribute("data-pid", pid);
+      pop.innerHTML = boardPreviews[pid];
+    }
+    pop.classList.add("is-open");
+    pop.setAttribute("aria-hidden", "false");
+    placeCascadePop(card);
+  }
+  function scheduleHideCascade() {
+    clearTimeout(popHideTimer);
+    popHideTimer = setTimeout(function () {
+      var pop = document.querySelector(".cascade-pop");
+      var hot = document.querySelector(".cascade-card.is-hot");
+      var active = document.activeElement;
+      var focusCard = active && active.closest && active.closest(".cascade-card");
+      var focusPop = pop && active && pop.contains(active);
+      if ((hot && hot.matches(":hover")) || (pop && pop.matches(":hover")) || focusCard || focusPop) return;
+      hideCascadePop();
+    }, 80);
+  }
+  function repositionCascade() {
+    var pop = document.querySelector(".cascade-pop");
+    var card = document.querySelector(".cascade-card.is-hot");
+    if (!pop || !pop.classList.contains("is-open")) return;
+    if (!card || !card.offsetParent) { hideCascadePop(); return; }
+    placeCascadePop(card);
+  }
+  function flashBoardLane(i) {
+    var lane = document.querySelector('.board-lane[data-stage="' + i + '"]');
+    if (!lane) return;
+    document.querySelectorAll(".board-lane.is-flash").forEach(function (el) { el.classList.remove("is-flash"); });
+    lane.classList.add("is-flash");
+    try {
+      lane.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    } catch (err) { lane.scrollIntoView(); }
+    clearTimeout(lane._flashTimer);
+    lane._flashTimer = setTimeout(function () { lane.classList.remove("is-flash"); }, 1000);
   }
   function bindCascade() {
-    var col = document.querySelector(".cascade-col");
-    if (!col) return;
-    function hit(e) {
+    clearTimeout(popHideTimer);
+    var lanes = document.querySelector(".board-lanes");
+    var pop = document.querySelector(".cascade-pop");
+    if (!lanes || !pop) return;
+    lanes.addEventListener("mouseover", function (e) {
       var card = e.target.closest && e.target.closest(".cascade-card");
-      if (!card) return;
-      showCascade(card.getAttribute("data-pid"));
+      if (card && lanes.contains(card)) openCascade(card);
+    });
+    lanes.addEventListener("mouseout", function (e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (!card || !lanes.contains(card)) return;
+      var to = e.relatedTarget;
+      if (to && card.contains(to)) return;
+      scheduleHideCascade();
+    });
+    lanes.addEventListener("focusin", function (e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (card) openCascade(card);
+    });
+    lanes.addEventListener("focusout", function () { scheduleHideCascade(); });
+    pop.addEventListener("mouseenter", function () { clearTimeout(popHideTimer); });
+    pop.addEventListener("mouseleave", function () { scheduleHideCascade(); });
+    pop.addEventListener("focusin", function () { clearTimeout(popHideTimer); });
+    pop.addEventListener("focusout", function () { scheduleHideCascade(); });
+    var pageEl = document.querySelector(".page");
+    if (pageEl) pageEl.addEventListener("scroll", repositionCascade, { passive: true });
+  }
+  function syncRoleMenu() {
+    var ctl = document.querySelector(".role-ctl");
+    if (!ctl || !S._roleOpen) return;
+    var btn = ctl.querySelector(".role-btn");
+    function open() {
+      ctl.classList.add("is-open");
+      if (btn) btn.setAttribute("aria-expanded", "true");
     }
-    col.addEventListener("mouseover", hit);
-    col.addEventListener("focusin", function (e) {
-      var card = e.target.closest && e.target.closest(".cascade-card");
-      if (!card) return;
-      col.querySelectorAll(".cascade-card.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
-      card.classList.add("is-hot");
-      showCascade(card.getAttribute("data-pid"));
-    });
-    col.addEventListener("focusout", function () {
-      setTimeout(function () {
-        if (!col.contains(document.activeElement)) {
-          col.querySelectorAll(".cascade-card.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
-        }
-      }, 0);
-    });
+    if (reducedMotion()) open();
+    else requestAnimationFrame(open);
+  }
+  function closeRoleMenu(andFocus) {
+    S._roleOpen = false;
+    var ctl = document.querySelector(".role-ctl");
+    var btn = ctl && ctl.querySelector(".role-btn");
+    if (ctl) ctl.classList.remove("is-open");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (andFocus && btn) {
+      try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); }
+    }
   }
   function focusOverlay() {
     var drawer = document.querySelector(".overlay.is-drawer");
@@ -1487,17 +1577,22 @@
     }).join("") + "</ol></nav>";
   }
   function shell(inner) {
-    var roleOpts = Q.roles.map(function (r) {
-      return '<option value="' + r.id + '"' + (S.role === r.id ? " selected" : "") + ">" + esc(roleName(r.id)) + "</option>";
+    var roleItems = Q.roles.map(function (r) {
+      var on = S.role === r.id;
+      return '<button type="button" class="role-opt' + (on ? " is-on" : "") + '" role="menuitem" data-act="role" data-role="' + esc(r.id) + '"' + (on ? ' aria-current="true"' : "") + ">" + esc(roleName(r.id)) + "</button>";
     }).join("");
+    var roleUi = '<div class="role-pick"><span class="role-lab mist">' + t("当前身份", "Role") + '</span><div class="role-ctl">'
+      + '<button type="button" class="role-btn" data-act="role-toggle" aria-haspopup="menu" aria-expanded="false"><span class="role-btn-name">' + esc(roleName(S.role)) + '</span><svg class="role-caret" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.2 2.6L4 5.4 6.8 2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+      + '<div class="role-pop" role="menu">' + roleItems + "</div></div></div>";
     var langBtn = '<button type="button" class="btn btn-sm lang-toggle" data-act="lang" aria-label="' + t("切换语言", "Switch Language") + '">' + (isEn() ? "<b>EN</b> / 中" : "<b>中</b> / EN") + "</button>";
+    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "");
     return ''
       + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
       + crumbs()
-      + '<div class="top-tools"><label class="role-pick"><span class="mist">' + t("当前身份", "Role") + '</span><select data-act="role-select" aria-label="' + t("当前身份", "Role") + '">' + roleOpts + "</select></label>"
+      + '<div class="top-tools">' + roleUi
       + langBtn
       + '<button type="button" class="btn btn-sm" data-act="reset">' + t("重置本次浏览", "Reset") + "</button></div></header>"
-      + '<main class="page' + (S.view === "input" ? " page-input" : "") + '">' + inner + "</main>" + overlays();
+      + '<main class="' + pageCls + '">' + inner + "</main>" + overlays();
   }
 
   /* ---------- sidebar ---------- */
@@ -1571,20 +1666,11 @@
     syncStickyOffset();
   }
   function syncStickyOffset() {
-    var collapsed = sideCollapsed();
-    var projHead = document.querySelector(".proj-head");
-    var quoteHead = collapsed && projHead ? projHead.offsetHeight : 0;
-    document.documentElement.style.setProperty("--quote-head-h", quoteHead + "px");
-    var stack = document.querySelector(".sticky-stack");
-    var inws = document.querySelector(".inws-head");
-    var volSticky = document.querySelector(".vol-sticky");
-    var inwsStickyH = (!stack && collapsed && inws) ? inws.offsetHeight : 0;
-    document.documentElement.style.setProperty("--inws-sticky-h", inwsStickyH + "px");
-    var headH = quoteHead;
-    if (stack) headH += stack.offsetHeight;
-    else headH += inwsStickyH;
-    if (volSticky) headH += volSticky.offsetHeight;
-    document.documentElement.style.setProperty("--head-h", headH + "px");
+    /* Stage bar, project title, and input headers scroll with the page.
+       Year-column freeze stays on the table itself. */
+    document.documentElement.style.setProperty("--quote-head-h", "0px");
+    document.documentElement.style.setProperty("--inws-sticky-h", "0px");
+    document.documentElement.style.setProperty("--head-h", "0px");
   }
   function sideProjects() {
     return Q.projects.filter(function (p) {
@@ -2141,28 +2227,20 @@
         + '<span class="stage-badge">' + esc(stageShort(Q.stages[liveStage(p)])) + "</span>"
         + '<span class="fresh">' + t("未点开", "Unread") + "</span></button>";
     }).join("");
-    var hero = '<section class="home-hero">'
-      + '<p class="home-hero-kicker">QWS · ' + t("工作舱", "Work Cabin") + "</p>"
-      + "<h1>" + t("报价工作舱", "Quotation Cabin") + "</h1>"
-      + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；从项目档案打开或发起报价。", "Summary, stage mix and pending in one view — open or start quotes from Project Archive.") + "</p>"
-      + kpis
-      + '<div class="home-hero-acts">'
+    var bar = '<section class="home-bar">' + kpis
+      + '<div class="home-bar-acts">'
       + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
-      + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("打开工作台", "Open Board") + "</button>"
+      + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button>"
       + "</div></section>";
-    return '<div class="home-cabin">'
-      + '<div class="home-stack">' + hero
-      + '<section class="home-panel home-sec"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2>"
-      + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button></div>"
+    return bar + '<div class="home-papers">'
+      + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2></div>"
       + stages + "</section>"
-      + '<section class="home-panel home-sec"><div class="home-sec-head"><h2>' + t("待我处理", "My Pending") + "</h2>"
+      + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("待我处理", "My Pending") + "</h2>"
       + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/todo">' + t("查看全部", "View all") + "</button></div>"
       + '<div class="home-rows">' + (pendingRows || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div></section>"
-      + "</div>"
-      + '<aside class="home-stack">'
-      + '<section class="home-panel home-sec home-unread"><div class="home-sec-head"><h2>' + t("未读 / 最近", "Unread / Recent") + "</h2></div>"
+      + '<section class="home-panel home-unread"><div class="home-sec-head"><h2>' + t("未读", "Unread") + "</h2></div>"
       + '<div class="home-rows">' + (unreadRows || '<p class="empty">' + t("没有未点开的项目", "No unread projects") + "</p>") + "</div></section>"
-      + "</aside></div>";
+      + "</div>";
   }
   function viewArchive() {
     var active = [];
@@ -2301,65 +2379,51 @@
     var stats = boardStats();
     var stageCounts = stats.stageCounts;
     var avg = pcts.length ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length) : 0;
-    var filter = typeof S.boardStage === "number" ? S.boardStage : null;
-    if (filter == null) {
-      // default: first stage that has cards, else 0
-      filter = 0;
-      for (var si = 0; si < Q.stages.length; si++) {
-        if (stageCounts[si]) { filter = si; break; }
-      }
-      S.boardStage = filter;
-    }
     var counts = '<ul class="num-strip" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
       + "<li><span class=\"mist\">" + t("在办", "Active") + "</span><b class=\"mono\">" + stats.activeN + "</b></li>"
       + "<li><span class=\"mist\">" + t("均进度", "Avg Progress") + "</span><b class=\"mono\">" + avg + "%</b></li>"
       + "<li><span class=\"mist\">" + t("已报价", "Quoted") + "</span><b class=\"mono\">" + stats.quotedN + "</b></li>"
       + "<li><span class=\"mist\">" + t("审批中", "In Approval") + "</span><b class=\"mono\">" + stats.approvalN + "</b></li>"
       + "</ul>";
-    var strip = chevronStrip({ selected: filter, counts: stageCounts, act: "board-stage" });
-    var here = Q.projects.filter(function (p) { return hasQuotes(p) && liveStage(p) === filter; });
-    if (S.boardPickStage !== filter) {
-      S.boardPick = "";
-      S.boardPickStage = filter;
-    }
-    var picked = here.filter(function (p) { return p.id === S.boardPick; })[0] || here[0] || null;
     boardPreviews = {};
-    function previewOf(p) {
+    function previewOf(p, stage) {
       var ver = latestVer(p);
-      var pct = stagePct(p.id, filter, ver && ver.id);
-      var cust = customerOf(p);
-      var custLine = cust && cust !== p.short ? '<p class="cascade-cust mist">' + esc(cust) + "</p>" : "";
+      var pct = stagePct(p.id, stage, ver && ver.id);
       var latest = ver && ver.latest ? '<span class="latest-mark">' + t("最新", "Latest") + "</span>" : "";
-      return '<p class="cascade-kicker">' + esc(stageShort(Q.stages[filter])) + "</p>"
+      return '<p class="cascade-kicker">' + esc(stageShort(Q.stages[stage])) + "</p>"
         + "<h2>" + esc(p.short) + "</h2>"
         + '<p class="cascade-en">' + esc(p.name) + "</p>"
-        + custLine
         + '<p class="cascade-rfq mono">' + esc(p.code) + "</p>"
         + '<div class="cascade-meta">' + (ver ? '<span class="ver-pill">' + esc(ver.label) + "</span>" : "") + latest
         + dueBadge(p.due, false, quoteSettled(p)) + "</div>"
-        + '<p class="cascade-next">' + esc(summaryShort(p, filter)) + "</p>"
-        + '<div class="cascade-foot">' + whoChips(ownerNames(p, filter)) + '<span class="mono">' + pct + "%</span></div>"
-        + '<button type="button" class="btn btn-primary" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>";
+        + '<p class="cascade-next">' + esc(summaryShort(p, stage)) + "</p>"
+        + '<div class="cascade-foot">' + whoChips(ownerNames(p, stage)) + '<span class="mono">' + pct + "%</span></div>"
+        + '<button type="button" class="btn btn-primary cascade-open" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>";
     }
-    var cards = here.map(function (p, i) {
-      var ver = latestVer(p);
-      var pct = stagePct(p.id, filter, ver && ver.id);
-      var settled = quoteSettled(p);
-      var kind = settled ? "far" : dueKind(p.due);
-      var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
-      boardPreviews[p.id] = previewOf(p);
-      return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-        + '<span class="cascade-name">' + esc(p.short) + "</span>"
-        + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
-        + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
+    var lanes = Q.stages.map(function (s, stage) {
+      var here = Q.projects.filter(function (p) { return hasQuotes(p) && liveStage(p) === stage; });
+      var cards = here.map(function (p, i) {
+        var ver = latestVer(p);
+        var pct = stagePct(p.id, stage, ver && ver.id);
+        var settled = quoteSettled(p);
+        var kind = settled ? "far" : dueKind(p.due);
+        var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
+        boardPreviews[p.id] = previewOf(p, stage);
+        return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
+          + '<span class="cascade-name">' + esc(p.short) + "</span>"
+          + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
+          + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
+      }).join("");
+      var colH = here.length ? (8 + (here.length - 1) * 44 + 72) : 0;
+      var col = here.length
+        ? '<div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(stageLabel(s)) + '">' + cards + "</div>"
+        : '<p class="cascade-empty">' + t("暂无", "None") + "</p>";
+      var pm = (s.id === "pm1" || s.id === "pm2") ? " is-pm" : "";
+      var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
+      return '<li class="board-lane' + pm + '" data-stage="' + stage + '">' + chev + col + "</li>";
     }).join("");
-    var colH = here.length ? (96 * (here.length - 1) + 112) : 0;
-    var stage = here.length
-      ? ('<div class="cascade-stage"><div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(t("当前阶段项目", "Projects in this stage")) + '">' + cards + "</div>"
-        + '<aside class="cascade-preview"><div class="cascade-preview-body" data-pid="' + esc(picked.id) + '">' + boardPreviews[picked.id] + "</div></aside></div>")
-      : ('<div class="cascade-stage is-empty"><aside class="cascade-preview"><p class="cascade-empty">' + t("这一阶段暂无项目", "No projects in this stage") + "</p></aside></div>");
     return '<div class="board-sheet"><header class="page-head"><div><h1>' + t("工作台", "Board") + "</h1>" + counts + '</div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header></div>"
-      + strip + stage;
+      + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div></div>';
   }
   function stepper(p) {
     var cur = stageOf(p);
@@ -4444,38 +4508,108 @@
     var which = tab === "price" || tab === "rev" ? tab : "vol";
     return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + s1ResultChart(which, years, v, c) + body + "</article>";
   }
+  var COST_PALETTE = ["#C45C26", "#2F7A55", "#5F6963", "#8A5A2B", "#3D6B62", "#A64B1E", "#6B746E", "#C2473A"];
+  function costTip(name, amt, pct) {
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>"
+      + esc(amt) + "<br/>" + esc(t("占单件成本 ", "Share of unit cost ")) + esc(pct);
+  }
   function costBars(p) {
-    var rows = Q.costModules.map(function (m) {
-      return { name: m.name, en: m.en, n: moduleMoney(p, m) };
+    var rows = Q.costModules.map(function (m, i) {
+      return { name: m.name, en: m.en, n: moduleMoney(p, m), i: i };
     });
-    var max = 0;
+    rows.sort(function (a, b) {
+      var av = a.n == null ? -Infinity : a.n;
+      var bv = b.n == null ? -Infinity : b.n;
+      if (av !== bv) return bv - av;
+      return a.i - b.i;
+    });
     var sum = 0;
     var any = false;
     rows.forEach(function (r) {
       if (r.n == null) return;
       any = true;
       sum += r.n;
-      if (r.n > max) max = r.n;
     });
-    var opt = {
-      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
-      grid: { left: 8, right: 88, top: 8, bottom: 28, containLabel: true },
+    function pctOf(n) {
+      if (n == null || !sum) return "—";
+      return (Math.round(n / sum * 1000) / 10).toFixed(1) + "%";
+    }
+    function labelOf(r) { return isEn() ? r.en : r.name; }
+    function colorAt(i) { return COST_PALETTE[i % COST_PALETTE.length]; }
+    var barOpt = {
+      tooltip: Object.assign({
+        trigger: "item",
+        formatter: function (item) {
+          var d = (item && item.data) || {};
+          return costTip(item.name || "", d.tip || "—", d.pct || "—");
+        }
+      }, chartTip()),
+      grid: { left: 4, right: 112, top: 8, bottom: 8, containLabel: true },
       xAxis: valueAxis(t("元", "CNY")),
-      yAxis: catAxis(rows.map(function (r) { return isEn() ? r.en : r.name; }), { inverse: true }),
+      yAxis: catAxis(rows.map(labelOf), {
+        inverse: true,
+        axisLabel: { width: 84, overflow: "truncate", margin: 12 }
+      }),
       series: [{
-        name: t("合计", "Total"),
         type: "bar",
-        barMaxWidth: 16,
-        itemStyle: { color: CHART_RUST },
-        data: rows.map(function (r) {
+        barMaxWidth: 14,
+        barCategoryGap: "46%",
+        data: rows.map(function (r, i) {
           var v = r.n == null ? 0 : r.n;
-          return pt(v, r.n == null ? "—" : yuanAmt(r.n));
+          return pt(v, r.n == null ? "—" : yuanAmt(r.n), {
+            name: labelOf(r),
+            pct: pctOf(r.n),
+            itemStyle: { color: colorAt(i) }
+          });
         }),
-        label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } }
+        label: {
+          show: true,
+          position: "right",
+          distance: 8,
+          fontFamily: monoFont(),
+          fontSize: 11,
+          lineHeight: 14,
+          color: "#1C2421",
+          formatter: function (item) { return item.data && item.data.tip ? item.data.tip : ""; }
+        }
       }]
     };
-    return '<section class="chart-paper"><h3>' + t("成本构成", "Cost Breakdown") + "</h3>" + putChart("cost-compose", opt, 300)
-      + '<p class="mono" style="margin:4px 8px 10px">' + t("单件成本 ", "Unit Cost ") + esc(any ? yuanAmt(sum) : "—") + "</p></section>";
+    var pieOpt = {
+      tooltip: Object.assign({
+        trigger: "item",
+        formatter: function (item) {
+          var d = (item && item.data) || {};
+          return costTip(item.name || "", d.tip || "—", d.pct || "—");
+        }
+      }, chartTip()),
+      series: [{
+        type: "pie",
+        radius: "68%",
+        center: ["50%", "50%"],
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: {
+          focus: "none",
+          scale: true,
+          scaleSize: 6
+        },
+        blur: { itemStyle: { opacity: 1 } },
+        data: rows.map(function (r, i) {
+          var v = r.n == null || r.n < 0 ? 0 : r.n;
+          return {
+            name: labelOf(r),
+            value: v,
+            tip: r.n == null ? "—" : yuanAmt(r.n),
+            pct: pctOf(r.n),
+            itemStyle: { color: colorAt(i) }
+          };
+        })
+      }]
+    };
+    return '<section class="chart-paper cost-overview"><h3>' + t("成本构成", "Cost Breakdown") + "</h3>"
+      + '<div class="cost-split"><div class="cost-bars">' + putChart("cost-compose", barOpt, 336) + "</div>"
+      + '<div class="cost-pie">' + putChart("cost-pie", pieOpt, 336) + "</div></div>"
+      + '<p class="mono cost-unit">' + t("单件成本 ", "Unit Cost ") + esc(any ? yuanAmt(sum) : "—") + "</p></section>";
   }
   function moduleLookCard(p, meta) {
     var f = bag(p.id)[meta.id] || {};
@@ -4617,17 +4751,8 @@
     if (stage === 5) return pmEditor(p, "pm2");
     if (stage === 4) {
       if (tab === "overview" || !tab) {
-        var cards = Q.costModules.map(function (m) {
-          if (editing) {
-            return '<button type="button" class="mod-card" data-act="go" data-hash="#/p/' + p.id + "/in/s2/" + m.id + '">'
-              + '<div class="mod-top"><div><h3>' + esc(modName(m)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(m.en) + "</p>") + "</div></div>"
-              + '<p class="mist">' + esc(roleName(m.role)) + " · " + esc(assignLabel(bag(p.id).assign[m.role], t("未指定", "Unassigned"))) + "</p>"
-              + '<p class="mono">' + t("合计 ", "Total ") + esc((bag(p.id)[m.id] || {}).sampleTotal || "—") + "</p></button>";
-          }
-          return moduleLookCard(p, m);
-        }).join("");
         var head = editing ? '<div class="card-top"><h2>' + t("二阶段模块", "Stage 2 Modules") + "</h2></div>" : lookHead(p, 4, "overview", t("二阶段模块", "Stage 2 Modules"));
-        return '<div class="stage4-entry">' + head + costBars(p) + '<div class="mod-grid mod-enter-grid">' + cards + "</div></div>";
+        return '<div class="stage4-entry">' + head + costBars(p) + "</div>";
       }
       if (editing) return moduleForm(p, tab);
       var meta = Q.costModules.filter(function (m) { return m.id === tab; })[0];
@@ -4678,7 +4803,11 @@
     var pct = stagePct(p.id, stage);
     var nGaps = stageGapCount(p.id, stage);
     var tag = past ? '<span class="in-tag is-ro">' + t("只读", "Read only") + "</span>" : '<span class="in-tag">' + t("填写中", "Editing") + "</span>";
-    var actions = '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="log">' + t("推进记录", "Activity Log") + "</button>"
+    var stageNote = past
+      ? t("这一阶段已过，只能查看", "This stage is behind you. View only.")
+      : (nGaps ? t("本阶段缺 " + nGaps + " 项", nGaps + " missing in this stage") : t("本阶段已齐", "This stage is complete"));
+    var actions = '<span class="in-note in-gap">' + esc(stageNote) + "</span>"
+      + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="log">' + t("推进记录", "Activity Log") + "</button>"
       + (past ? '<button type="button" class="btn btn-sm" data-act="rollback-to" data-stage="' + stage + '">' + t("回退到这一阶段", "Roll back to this stage") + "</button>" : "")
       + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/p/' + p.id + "/s/" + Math.min(stage, cur) + '">' + t("查看结果", "View results") + "</button>";
     var gapRow = "";
@@ -4694,7 +4823,7 @@
     }
     var head = '<header class="inws-head"><div class="inws-id">' + tag + "<h1>" + esc(p.short) + '</h1><span class="code">' + esc(p.code) + "</span>" + verControl(p)
       + '<span class="due-line">' + t("截止 ", "Due ") + dueBadge(p.due, false, quoteSettled(p) || stage >= 7) + '</span><span class="in-stage">' + esc(stageLabel(Q.stages[stage])) + '</span><div class="actions">' + actions + "</div></div>"
-      + '<div class="inws-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + t("本阶段完成度", "Stage completion") + '"><span class="in-pct mono">' + pct + '%</span><span class="in-bar"><i style="width:' + pct + '%"></i></span><span class="in-note">' + (past ? t("这一阶段已过，只能查看", "This stage is behind you. View only.") : (nGaps ? t("本阶段缺 " + nGaps + " 项", nGaps + " missing in this stage") : t("本阶段已齐", "This stage is complete"))) + "</span></div>"
+      + '<div class="inws-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + t("本阶段完成度", "Stage completion") + '"><span class="in-pct mono">' + pct + '%</span><span class="in-bar"><i style="width:' + pct + '%"></i></span></div>'
       + gapRow + "</header>";
     var volSticky = stage === 4 && !past ? volStickyHtml(p) : "";
     var volFold = stage === 4 && !past ? volFoldHtml(p) : "";
@@ -4711,7 +4840,7 @@
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
     var tabsHtml = hasStageTabs ? tabBar(p, stage) : "";
-    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + inner + "</section></div>" + dock + "</div>";
+    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
@@ -4739,8 +4868,14 @@
   }
   function sideCard(which, title) {
     var side = takeSide(S.compare[which]);
-    if (!side.p) return '<div class="cmp-pick"><span class="mist">' + title + "</span><span>" + t("未选", "Unselected") + "</span></div>";
-    return '<div class="cmp-pick"><span class="mist">' + title + '</span><button type="button" class="cmp-proj" data-act="open-picker" data-which="' + which + '"><b>' + esc(side.p.short) + '</b><span class="code">' + esc(side.p.code) + "</span></button>" + verControl(side.p, { ver: side.v, change: "side-ver", which: which }) + "</div>";
+    if (!side.p) {
+      return '<div class="cmp-side"><span class="cmp-side-lab mist">' + esc(title) + '</span><button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + t("未选", "Unselected") + "</button></div>";
+    }
+    return '<div class="cmp-side"><span class="cmp-side-lab mist">' + esc(title) + "</span>"
+      + '<button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + esc(side.p.short) + "</button>"
+      + '<span class="code">' + esc(side.p.code) + "</span>"
+      + verControl(side.p, { ver: side.v, change: "side-ver", which: which })
+      + "</div>";
   }
   function pickerOverlay() {
     if (S.view !== "compare" || !S.picker) return "";
@@ -4982,30 +5117,27 @@
       var pctText = isNaN(pct) ? "—" : ((pct > 0 ? "+" : "") + (Math.round(pct * 10) / 10).toFixed(1) + "%");
       var leftText = fmtMetric(d[0], a);
       var rightText = fmtMetric(d[0], b);
-      return { name: d[1], pct: pct, pctText: pctText, leftText: leftText, rightText: rightText, tip: pctText + "  " + leftText + " | " + rightText };
+      return { name: d[1], pct: pct, pctText: pctText, leftText: leftText, rightText: rightText };
     });
-    var metricOpt = {
-      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
-      grid: { left: 8, right: 220, top: 12, bottom: 36, containLabel: true },
-      xAxis: valueAxis("%"),
-      yAxis: catAxis(rows.map(function (r) { return r.name; }), { inverse: true }),
-      series: [{
-        name: t("右侧相对左侧", "Right vs left"),
-        type: "bar",
-        barMaxWidth: 18,
-        data: rows.map(function (r) {
-          var v = isNaN(r.pct) ? 0 : r.pct;
-          return pt(v, r.tip, { itemStyle: { color: v < 0 ? CHART_RUST : (v > 0 ? CHART_GREEN : CHART_STONE) }, label: { position: v < 0 ? "left" : "right" } });
-        }),
-        label: {
-          show: true, fontFamily: monoFont(), fontSize: 11, color: "#1C2421",
-          formatter: function (p) {
-            var r = rows[p.dataIndex];
-            return r ? (r.pctText + "   " + r.leftText + " | " + r.rightText) : "";
-          }
-        }
-      }]
-    };
+    var maxAbs = 0;
+    rows.forEach(function (r) {
+      if (!isNaN(r.pct)) maxAbs = Math.max(maxAbs, Math.abs(r.pct));
+    });
+    var metricHtml = '<div class="cmp-metrics">' + rows.map(function (r) {
+      var dir = "flat";
+      var w = 0;
+      if (!isNaN(r.pct) && r.pct !== 0 && maxAbs) {
+        dir = r.pct > 0 ? "hi" : "lo";
+        w = Math.abs(r.pct) / maxAbs * 50;
+      }
+      var pctCls = dir === "lo" ? "is-lo" : (dir === "hi" ? "is-hi" : "is-flat");
+      var fill = dir === "flat" ? "" : '<i class="cmp-metric-fill is-' + dir + '"></i>';
+      return '<div class="cmp-metric" style="--w:' + w.toFixed(2) + '%">'
+        + '<span class="cmp-metric-name">' + esc(r.name) + "</span>"
+        + '<span class="cmp-metric-mid"><span class="cmp-metric-plot"><i class="cmp-metric-zero"></i>' + fill
+        + '<span class="cmp-metric-pct mono ' + pctCls + '">' + esc(r.pctText) + "</span></span></span>"
+        + '<span class="cmp-metric-vals mono">' + esc(r.leftText) + '<span class="cmp-metric-div">|</span>' + esc(r.rightText) + "</span></div>";
+    }).join("") + "</div>";
     var modIds = ["material", "labor", "ship", "capex", "dev", "reimb", "pre", "cons", "price"];
     var modRows = modIds.map(function (id) {
       var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
@@ -5057,7 +5189,7 @@
       + tabBtn("cost", t("成本", "Cost"))
       + "</div></div>";
     var body = "";
-    if (tab === "metrics") body = chartPaper(t("右侧相对左侧的百分比差", "Right versus left, percent"), "cmp-metrics", metricOpt, 320);
+    if (tab === "metrics") body = metricHtml;
     else if (tab === "cost") body = chartPaper(t("成本模块", "Cost modules"), "cmp-cost", costOpt, 360) + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
     else body = curves.length ? chartPaper(t("年度盈利", "Annual Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320) : '<p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p>";
     return '<header class="page-head"><div><h1>' + t("对比", "Compare") + "</h1></div></header>"
@@ -5309,9 +5441,12 @@
         if (active.selectionStart != null) caret = { start: active.selectionStart, end: active.selectionEnd };
       } catch (err) { /* number inputs */ }
     }
+    disposeCharts();
     panel.innerHTML = stageBody(p, stage, true);
     restoreFocus(focus, caret);
     S._caret = null;
+    hoistInputTabs();
+    mountCharts();
     syncStickyOffset();
   }
   function scheduleCalcRefresh() {
@@ -5553,35 +5688,36 @@
       S._rail = null;
       railClosed = true;
     }
-    var t = e.target.closest("[data-act]");
-    if (!t) {
+    var el = e.target.closest("[data-act]");
+    if (S._roleOpen && !e.target.closest(".role-ctl")) closeRoleMenu(!el);
+    if (!el) {
       if (S.verOpen && !e.target.closest(".ver-menu")) { S.verOpen = ""; render(); return; }
       if (railClosed) render();
       return;
     }
-    var act = t.dataset.act;
+    var act = el.dataset.act;
     if (act !== "ver-toggle" && act !== "ver-pick" && S.verOpen) S.verOpen = "";
     var pid = S.projectId;
     S.focus = "";
     var lockEdit = { add: 1, del: 1, assign: 1, pick: 1, "confirm-stage": 1, "confirm-pm1": 1, "enter-pm2": 1, external: 1, "approve-pass": 1 };
     if (lockEdit[act] && isPastView(project(pid))) return;
     if (act === "ver-toggle") {
-      S.verOpen = S.verOpen === t.dataset.key ? "" : t.dataset.key;
+      S.verOpen = S.verOpen === el.dataset.key ? "" : el.dataset.key;
       render();
       return;
     }
     if (act === "ver-pick") {
       S.verOpen = "";
-      if (t.dataset.change === "side-ver") {
-        var whichPick = t.dataset.which;
+      if (el.dataset.change === "side-ver") {
+        var whichPick = el.dataset.which;
         var sidePick = takeSide(S.compare[whichPick]);
         if (!sidePick.p) return;
-        S.compare[whichPick] = sidePick.p.id + "@" + t.dataset.ver;
+        S.compare[whichPick] = sidePick.p.id + "@" + el.dataset.ver;
         go("#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : ""));
         return;
       }
-      var vid = t.dataset.pid || S.projectId;
-      if (vid) S.ver[vid] = t.dataset.ver;
+      var vid = el.dataset.pid || S.projectId;
+      if (vid) S.ver[vid] = el.dataset.ver;
       var pvPick = project(vid);
       if (pvPick && S.look > stageOf(pvPick)) S.look = stageOf(pvPick);
       save();
@@ -5599,7 +5735,7 @@
     }
     if (act === "gap-toggle") {
       if (!S.ui) S.ui = {};
-      var gk = t.dataset.key || "";
+      var gk = el.dataset.key || "";
       S.ui.gapLeaf = S.ui.gapLeaf === gk ? "" : gk;
       save();
       render();
@@ -5608,13 +5744,13 @@
     if (act === "gap-focus") {
       var gp = project(pid);
       var gl = gp && curLeaf(gp);
-      var gg = gl && gl.gaps[Number(t.dataset.i)];
+      var gg = gl && gl.gaps[Number(el.dataset.i)];
       if (gg) focusGap(gg);
       return;
     }
     if (act === "rollback-to") {
       var rtp = project(pid);
-      var target = Number(t.dataset.stage);
+      var target = Number(el.dataset.stage);
       if (!rtp || isNaN(target) || target < 0) return;
       var rtCur = stageOf(rtp);
       if (target >= rtCur) return;
@@ -5635,8 +5771,8 @@
         saveSide();
         applySide();
       }
-      var hash = t.dataset.hash || "";
-      if (t.dataset.latest) {
+      var hash = el.dataset.hash || "";
+      if (el.dataset.latest) {
         var hm = hash.match(/^#\/p\/([^/]+)/);
         if (hm) {
           var bp = project(hm[1]);
@@ -5655,18 +5791,42 @@
       else render();
       return;
     }
-    if (act === "role") { S.role = t.dataset.role; save(); render(); return; }
-    if (act === "home-stage" || act === "board-stage") {
-      var bi = Number(t.dataset.i);
-      if (isNaN(bi) || bi < 0 || bi > 7) return;
-      S.boardStage = bi;
+    if (act === "role-toggle") {
+      var ctl = el.closest(".role-ctl");
+      if (!ctl) return;
+      var opening = !ctl.classList.contains("is-open");
+      S._roleOpen = opening;
+      ctl.classList.toggle("is-open", opening);
+      el.setAttribute("aria-expanded", opening ? "true" : "false");
+      if (!opening) {
+        try { el.focus({ preventScroll: true }); } catch (errRole) { el.focus(); }
+      }
+      return;
+    }
+    if (act === "role") {
+      S.role = el.dataset.role;
+      S._roleOpen = false;
       save();
-      if (act === "home-stage") go("#/board");
-      else render();
+      render();
+      var roleBtn = document.querySelector(".role-btn");
+      if (roleBtn) { try { roleBtn.focus({ preventScroll: true }); } catch (errRole2) { roleBtn.focus(); } }
+      return;
+    }
+    if (act === "home-stage") {
+      var hi = Number(el.dataset.i);
+      if (isNaN(hi) || hi < 0 || hi > 7) return;
+      S._boardJump = hi;
+      go("#/board");
+      return;
+    }
+    if (act === "board-stage") {
+      var bi = Number(el.dataset.i);
+      if (isNaN(bi) || bi < 0 || bi > 7) return;
+      flashBoardLane(bi);
       return;
     }
     if (act === "look") {
-      var i = Number(t.dataset.i);
+      var i = Number(el.dataset.i);
       var p = project(pid);
       if (!p || i < 0 || i > 7) return;
       go("#/p/" + pid + "/s/" + i);
@@ -5675,26 +5835,26 @@
     if (act === "section-tab") {
       if (!S.ui) S.ui = {};
       if (!S.ui.sectionTab) S.ui.sectionTab = {};
-      S.ui.sectionTab[t.dataset.key || ""] = t.dataset.tab || "";
+      S.ui.sectionTab[el.dataset.key || ""] = el.dataset.tab || "";
       save();
       render();
       return;
     }
     if (act === "tab") {
       if (S.view === "profit") {
-        S.tab = t.dataset.tab;
+        S.tab = el.dataset.tab;
         save();
         render();
         return;
       }
       var stageNow = S.view === "input" ? KIND[S.inputKind] : S.look;
-      var tabId = t.dataset.tab;
+      var tabId = el.dataset.tab;
       if (S.view === "input") go(tabHash(pid, stageNow, tabId, true));
       else go(tabHash(pid, stageNow, tabId, false));
       return;
     }
     if (act === "rail") {
-      var ri = Number(t.dataset.i);
+      var ri = Number(el.dataset.i);
       var railP = project(pid);
       if (!railP || ri < 0 || ri > 7) return;
       if (S._overlay === "log" && S._rail === ri) {
@@ -5725,7 +5885,7 @@
       return;
     }
     if (act === "new-round") {
-      var nrPid = t.dataset.pid || pid;
+      var nrPid = el.dataset.pid || pid;
       var nrp = project(nrPid);
       if (nrp && hasQuotes(nrp)) {
         var ask = t("已有报价轮次。确定新开一轮？将承自最新版，回到报价准备，对外报价会清掉。", "This project already has a quote round. Open a new one from the latest version? It returns to prep and clears the external quote.");
@@ -5747,13 +5907,13 @@
     }
     if (act === "arch-filter") {
       if (!S.ui) S.ui = {};
-      S.ui.archiveFilter = t.dataset.bucket || "";
+      S.ui.archiveFilter = el.dataset.bucket || "";
       render();
       return;
     }
     if (act === "todo-filter") {
       if (!S.ui) S.ui = {};
-      S.ui.todoFilter = t.dataset.bucket || "";
+      S.ui.todoFilter = el.dataset.bucket || "";
       if (S.ui.todoFilter) {
         if (!S.ui.todoShut) S.ui.todoShut = {};
         S.ui.todoShut[S.ui.todoFilter] = false;
@@ -5761,15 +5921,15 @@
       save();
       render();
       if (S.ui.todoFilter) {
-        var el = document.getElementById("todo-bucket-" + S.ui.todoFilter);
-        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+        var bucketEl = document.getElementById("todo-bucket-" + S.ui.todoFilter);
+        if (bucketEl && bucketEl.scrollIntoView) bucketEl.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
       }
       return;
     }
     if (act === "todo-fold") {
       if (!S.ui) S.ui = {};
       if (!S.ui.todoShut) S.ui.todoShut = {};
-      var bk = t.dataset.bucket || "";
+      var bk = el.dataset.bucket || "";
       S.ui.todoShut[bk] = !S.ui.todoShut[bk];
       save();
       render();
@@ -5782,27 +5942,27 @@
       return;
     }
     if (act === "look-mod") {
-      S._lookMod = t.dataset.mod || "";
+      S._lookMod = el.dataset.mod || "";
       render();
       return;
     }
     if (act === "profit-top") {
       if (!S.ui) S.ui = {};
-      S.ui.profitTop = t.dataset.mode || "curve";
+      S.ui.profitTop = el.dataset.mode || "curve";
       save();
       render();
       return;
     }
     if (act === "wf-mode") {
       if (!S.ui) S.ui = {};
-      S.ui.wfMode = t.dataset.mode || "first";
+      S.ui.wfMode = el.dataset.mode || "first";
       save();
       render();
       return;
     }
     if (act === "pick-scenario") {
       if (!S.ui) S.ui = {};
-      S.ui.scenario = t.dataset.scen || "base";
+      S.ui.scenario = el.dataset.scen || "base";
       save();
       render();
       return;
@@ -5813,7 +5973,7 @@
       return;
     }
     if (act === "overlay") {
-      S._overlay = t.dataset.overlay || "";
+      S._overlay = el.dataset.overlay || "";
       overlayReturn = S._overlay === "log" ? { act: "overlay", overlay: "log" } : null;
       if (S._overlay === "log") S._rail = null;
       S._lookMod = "";
@@ -5821,8 +5981,8 @@
       return;
     }
     if (act === "close-overlay") {
-      var fromBackdrop = t.classList.contains("overlay") && e.target === t;
-      var fromCloseBtn = t.classList.contains("btn") || t.tagName === "BUTTON";
+      var fromBackdrop = el.classList.contains("overlay") && e.target === el;
+      var fromCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
       if (!fromBackdrop && !fromCloseBtn) return;
       S._overlay = "";
       S._lookMod = "";
@@ -5831,15 +5991,15 @@
       return;
     }
     if (act === "close-compare") {
-      var cmpBackdrop = t.classList.contains("overlay") && e.target === t;
-      var cmpCloseBtn = t.classList.contains("btn") || t.tagName === "BUTTON";
+      var cmpBackdrop = el.classList.contains("overlay") && e.target === el;
+      var cmpCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
       if (!cmpBackdrop && !cmpCloseBtn) return;
       S.compare.open = "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right);
       return;
     }
     if (act === "confirm-stage") {
-      var next = Number(t.dataset.next);
+      var next = Number(el.dataset.next);
       var stage = next - 1;
       if (stageGapCount(pid, stage) !== 0) return;
       slideTo(pid, next, stageLabel(Q.stages[stage]), "确认本阶段，进入「" + stageLabel(Q.stages[next]) + "」。");
@@ -5855,7 +6015,7 @@
       slideTo(pid, 5, "二阶段成本", "进入 PM 确认 2。");
       return;
     }
-    if (act === "open-picker") { S.picker = t.dataset.which; render(); return; }
+    if (act === "open-picker") { S.picker = el.dataset.which; render(); return; }
     if (act === "close-picker" || act === "profit-pick-close") {
       if (e.target.closest(".overlay-card")) return;
       S.picker = "";
@@ -5868,7 +6028,7 @@
       return;
     }
     if (act === "profit-pick") {
-      var profitPid = t.dataset.pid;
+      var profitPid = el.dataset.pid;
       if (!project(profitPid)) return;
       S.picker = "";
       resetProfitCmp(profitPid);
@@ -5878,7 +6038,7 @@
     }
     if (act === "profit-chip") {
       ensureProfitCmp();
-      var chipVer = t.dataset.ver;
+      var chipVer = el.dataset.ver;
       if (!chipVer || !S.profitCmp) return;
       if (chipVer === S.profitCmp.focus) return;
       var onList = S.profitCmp.on || [];
@@ -5891,7 +6051,7 @@
     }
     if (act === "profit-focus") {
       ensureProfitCmp();
-      var focusVer = t.dataset.ver;
+      var focusVer = el.dataset.ver;
       if (!focusVer || !S.profitCmp) return;
       S.profitCmp.focus = focusVer;
       if ((S.profitCmp.on || []).indexOf(focusVer) < 0) S.profitCmp.on = (S.profitCmp.on || []).concat([focusVer]);
@@ -5903,18 +6063,18 @@
       return;
     }
     if (act === "pick-project") {
-      var chosen = project(t.dataset.pid);
+      var chosen = project(el.dataset.pid);
       if (!chosen) return;
       var latest = latestVer(chosen);
-      S.compare[t.dataset.which] = chosen.id + "@" + (latest ? latest.id : "v1");
+      S.compare[el.dataset.which] = chosen.id + "@" + (latest ? latest.id : "v1");
       S.picker = "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : ""));
       return;
     }
-    if (act === "pick") { S.picking = S.picking === t.dataset.role ? "" : t.dataset.role; save(); render(); return; }
+    if (act === "pick") { S.picking = S.picking === el.dataset.role ? "" : el.dataset.role; save(); render(); return; }
     if (act === "assign") {
-      var roleKey = t.dataset.role;
-      var personId = t.dataset.person || "";
+      var roleKey = el.dataset.role;
+      var personId = el.dataset.person || "";
       var curIds = assignIds(bag(pid).assign[roleKey]);
       if (!personId) curIds = [];
       else {
@@ -5928,7 +6088,7 @@
       return;
     }
     if (act === "toggle") {
-      var key = t.dataset.key;
+      var key = el.dataset.key;
       var wasOpen = String(key).indexOf("pmx:") === 0 ? S.ui[key] === true : S.ui[key] !== false;
       S.ui[key] = !wasOpen;
       if (!wasOpen) S._animDrawer = key;
@@ -5936,21 +6096,21 @@
       return;
     }
     if (act === "add") {
-      var kind = t.dataset.add;
+      var kind = el.dataset.add;
       var f = bag(pid);
       if (kind === "material") f.material.rows.push(Q.blanks.part());
       else if (kind === "labor") f.labor.ops.push(Q.blanks.op());
       else if (kind === "cons") f.cons.rows.push(Q.blanks.cons());
-      else if (kind === "capex") f.capex.groups[t.dataset.group].push(Q.blanks.equip());
+      else if (kind === "capex") f.capex.groups[el.dataset.group].push(Q.blanks.equip());
       save();
       render();
       return;
     }
-    if (act === "del") { delPath(bag(pid), t.dataset.path); save(); render(); return; }
+    if (act === "del") { delPath(bag(pid), el.dataset.path); save(); render(); return; }
     if (act === "approve-pass") {
       var ap = project(pid);
       if (!ap || isPastView(ap)) return;
-      var step = Number(t.dataset.step);
+      var step = Number(el.dataset.step);
       if (isNaN(step) || step < 0 || step > 3) return;
       var flags = approveFlags(ap);
       for (var ai = 0; ai < step; ai++) if (!flags[ai]) return;
@@ -5980,14 +6140,14 @@
       return;
     }
     if (act === "side") {
-      S.compare[t.dataset.which] = t.dataset.key;
+      S.compare[el.dataset.which] = el.dataset.key;
       var open = S.compare.open ? "/" + S.compare.open : "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right + open);
       return;
     }
     if (act === "compare-tab") {
       if (!S.ui) S.ui = {};
-      S.ui.compareTab = t.dataset.mode === "metrics" ? "metrics" : (t.dataset.mode === "cost" ? "cost" : "curve");
+      S.ui.compareTab = el.dataset.mode === "metrics" ? "metrics" : (el.dataset.mode === "cost" ? "cost" : "curve");
       save();
       render();
       return;
@@ -6000,7 +6160,7 @@
       return;
     }
     if (act === "compare-open") {
-      var mod = t.dataset.mod;
+      var mod = el.dataset.mod;
       var nextOpen = S.compare.open === mod ? "" : mod;
       S.compare.open = nextOpen;
       if (nextOpen) S._animDrawer = "cmp:" + nextOpen;
@@ -6018,9 +6178,21 @@
     if (S.view === "compare") return "compare:" + S.compare.left + ":" + S.compare.right;
     return S.view || "";
   }
+  function hoistInputTabs() {
+    var main = document.querySelector(".inws-main");
+    var scroll = main && main.querySelector(".inws-scroll");
+    if (!main || !scroll) return;
+    var stale = [];
+    Array.prototype.forEach.call(main.children, function (n) {
+      if (n.classList && n.classList.contains("section-tabs")) stale.push(n);
+    });
+    stale.forEach(function (n) { n.remove(); });
+    var first = scroll.querySelector(".section-tabs");
+    if (first) main.insertBefore(first, scroll);
+  }
   function captureScroll() {
     var pageEl = document.querySelector(".page");
-    var inws = document.querySelector(".inws-main");
+    var inws = document.querySelector(".inws-scroll");
     return {
       page: pageEl ? pageEl.scrollTop : 0,
       inws: inws ? inws.scrollTop : null
@@ -6035,9 +6207,9 @@
   function restoreScroll(pos) {
     if (!pos) return;
     var pageEl = document.querySelector(".page");
-    var inws = document.querySelector(".inws-main");
+    var inws = document.querySelector(".inws-scroll");
     if (pageEl) pageEl.scrollTop = pos.page || 0;
-    /* Input view: .page-input is overflow:hidden; .inws-main owns the scroll. */
+    /* Input view: .page-input is overflow:hidden; .inws-scroll owns the form scroll. */
     if (inws && pos.inws != null) inws.scrollTop = pos.inws;
   }
   function viewMissing() {
@@ -6050,7 +6222,9 @@
     disposeCharts();
     chartOpts = {};
     cascadeToken += 1;
-    /* Scroll owners: .page (most views) and .inws-main (input). Keep both across
+    clearTimeout(popHideTimer);
+    popHideTimer = 0;
+    /* Scroll owners: .page (most views) and .inws-scroll (input form). Keep both across
        same-identity re-renders (overlay / drawer / picker / gap panel / ver menu). */
     var pos = { page: 0, inws: null };
     var key = viewKey();
@@ -6076,6 +6250,7 @@
     document.getElementById("app").innerHTML = shell(inner);
     _renderedView = key;
     renderSide();
+    hoistInputTabs();
     restoreFocus(focus, caret);
     document.querySelectorAll(".main.is-readonly input, .main.is-readonly select, .main.is-readonly textarea").forEach(function (node) {
       node.disabled = true;
@@ -6088,8 +6263,16 @@
     }
     paintMotion();
     /* After focus()/layout: browsers may still scrollIntoView — re-apply twice. */
+    var boardJump = null;
+    if (S.view === "board" && typeof S._boardJump === "number") {
+      boardJump = S._boardJump;
+      S._boardJump = null;
+    }
     restoreScroll(pos);
-    requestAnimationFrame(function () { restoreScroll(pos); });
+    requestAnimationFrame(function () {
+      restoreScroll(pos);
+      if (boardJump != null) flashBoardLane(boardJump);
+    });
   }
   function bindCurveHover() {
     var box = document.querySelector(".curve-live");
@@ -6172,6 +6355,7 @@
     S._animDrawer = "";
     mountCharts();
     bindCascade();
+    syncRoleMenu();
     focusOverlay();
   }
 
@@ -6184,13 +6368,32 @@
   document.body.addEventListener("change", onChange);
   document.addEventListener("keydown", function (e) {
     var cascadeCard = document.activeElement && document.activeElement.closest && document.activeElement.closest(".cascade-card");
-    if (cascadeCard && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      var cards = Array.prototype.slice.call(document.querySelectorAll(".cascade-col .cascade-card"));
-      var ix = cards.indexOf(cascadeCard);
-      if (ix >= 0) {
+    if (cascadeCard && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      var lane = cascadeCard.closest(".board-lane");
+      if (lane) {
         e.preventDefault();
-        var nx = e.key === "ArrowDown" ? Math.min(cards.length - 1, ix + 1) : Math.max(0, ix - 1);
-        cards[nx].focus();
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          var cards = Array.prototype.slice.call(lane.querySelectorAll(".cascade-card"));
+          var ix = cards.indexOf(cascadeCard);
+          if (ix >= 0) {
+            var nx = e.key === "ArrowDown" ? Math.min(cards.length - 1, ix + 1) : Math.max(0, ix - 1);
+            if (cards[nx]) cards[nx].focus();
+          }
+        } else {
+          var laneList = Array.prototype.filter.call(document.querySelectorAll(".board-lane"), function (el) {
+            return el.offsetParent && el.querySelector(".cascade-card");
+          });
+          var li = laneList.indexOf(lane);
+          var dir = e.key === "ArrowRight" ? 1 : -1;
+          var nextLane = li >= 0 ? laneList[li + dir] : null;
+          if (nextLane) {
+            var hereCards = Array.prototype.slice.call(lane.querySelectorAll(".cascade-card"));
+            var idxHere = hereCards.indexOf(cascadeCard);
+            var nextCards = Array.prototype.slice.call(nextLane.querySelectorAll(".cascade-card"));
+            var target = nextCards[Math.min(Math.max(idxHere, 0), nextCards.length - 1)];
+            if (target) target.focus();
+          }
+        }
       }
       return;
     }
@@ -6204,6 +6407,7 @@
       return;
     }
     if (e.key !== "Escape") return;
+    if (S._roleOpen) { closeRoleMenu(true); return; }
     if (flyKey) { closeFly(); return; }
     if (S.verOpen) { S.verOpen = ""; render(); return; }
     if (S._overlay || S._lookMod || typeof S._rail === "number") {
@@ -6221,6 +6425,7 @@
   });
   window.addEventListener("resize", function () {
     chartInst.forEach(function (c) { try { c.resize(); } catch (err) { /* disposed */ } });
+    repositionCascade();
   });
   window.addEventListener("hashchange", onHash);
   if (!location.hash) location.hash = "#/home";
