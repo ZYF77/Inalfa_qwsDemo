@@ -1458,13 +1458,22 @@ p { margin: 0 0 8px; }
 .curve-tip-delta.is-down { color: var(--higher); font-weight: 600; }
 .is-profit-cmp .curve-tip { min-width: 240px; }
 
+.page-head.profit-head { align-items: center; margin-bottom: 12px; }
+.page-head.profit-head h1 { margin: 0; }
 .profit-proj {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  margin: 0 0 14px;
+  margin: 0;
 }
+.profit-proj .cmp-proj {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.profit-page-kpis { margin: 0 0 12px; }
+.profit-page-kpis .kpi-row { margin: 0; }
 .profit-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1532,7 +1541,7 @@ p { margin: 0 0 8px; }
 }
 .profit-chip-make:hover { color: var(--primary); background: rgba(196, 92, 38, 0.12); }
 .profit-hint { margin: 0 0 12px; font-size: 13px; }
-.profit-deep { margin-top: 20px; padding-top: 4px; }
+.profit-deep { margin-top: 0; padding-top: 0; }
 .profit-deep .stage-tabs { margin-bottom: 12px; }
 .proj-pick.is-on { outline: 2px solid var(--primary); outline-offset: 0; }
 .mod-card.is-clickable { cursor: pointer; }

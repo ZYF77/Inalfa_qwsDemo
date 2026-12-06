@@ -3975,13 +3975,14 @@
       var wfToggle = '<div class="seg-toggle" role="group">'
         + '<button type="button" class="seg-btn' + (wfMode === "first" ? " is-on" : "") + '" data-act="wf-mode" data-mode="first">' + t("首年", "First Year") + "</button>"
         + '<button type="button" class="seg-btn' + (wfMode === "avg" ? " is-on" : "") + '" data-act="wf-mode" data-mode="avg">' + t("全周期均值", "Program Avg") + "</button></div>";
-      return profitKpiGrid(pr)
-        + '<section class="sens-card"><div class="table-bar"><h3>' + t("成本结构瀑布图（¥/件）", "Cost Structure Waterfall (¥/pc)") + "</h3>" + wfToggle + "</div>" + waterfall(wfSteps) + "</section>"
+      var costBody = '<section class="sens-card"><div class="table-bar"><h3>' + t("成本结构瀑布图（¥/件）", "Cost Structure Waterfall (¥/pc)") + "</h3>" + wfToggle + "</div>" + waterfall(wfSteps) + "</section>"
         + '<div class="sens-grid">' + tornadoChart(pr) + bepBlock(pr) + "</div>"
         + scenarioTable(bundle.scens, pr.id);
+      if (S.view === "profit") return costBody;
+      return profitKpiGrid(pr) + costBody;
     }
-    // Independent #/profit page already has multi-version curve above; skip single-version curve + toggle.
-    if (S.view === "profit") return profitKpiGrid(pr) + profitTableHtml(pr);
+    // #/profit shows the six KPI cards under the title, so this tab is only the year table.
+    if (S.view === "profit") return profitTableHtml(pr);
     var topMode = (S.ui && S.ui.profitTop) || "curve";
     var topToggle = '<div class="table-bar"><div class="seg-toggle" role="group">'
       + '<button type="button" class="seg-btn' + (topMode === "curve" ? " is-on" : "") + '" data-act="profit-top" data-mode="curve">' + t("盈利曲线", "Profit Curve") + "</button>"
@@ -5392,8 +5393,7 @@
       projPick += '<div class="overlay" data-act="profit-pick-close"><div class="overlay-card pick-pop" role="dialog" aria-modal="true" aria-label="' + t("选择项目", "Select Project") + '"><h2>' + t("选择项目", "Select Project") + '</h2><div class="pick-list">' + items + "</div></div></div>";
     }
     if (!ready.length) {
-      return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + '</h1></div></header>'
-        + projPick
+      return '<header class="page-head profit-head"><h1>' + t("盈利", "Profit") + "</h1>" + projPick + "</header>"
         + '<p class="empty">' + t("这个项目还没有盈利结果。请推进到盈利分析后再来对比。", "No profitability result yet. Advance to profitability analysis first.") + "</p>";
     }
     var nonFocusOrder = ready.filter(function (v) { return v.id !== focusId; });
@@ -5444,11 +5444,26 @@
         + '<p class="curve-legend"><span class="curve-key"><i class="is-dash" style="background:#5F6963"></i>' + esc(t("当前版均值", "Focus average")) + (meanY == null ? "" : (" · " + kYuan(meanY))) + "</span></p>")
       : '<p class="empty">' + t("勾选至少一个版本查看曲线。", "Turn on at least one version.") + "</p>";
     var hint = '<p class="profit-hint mist">' + t("点色块开关对照版；「设为当前」切换基准。当前版不能关。", "Toggle comparison versions with chips; use Set focus to change the baseline. Focus cannot be turned off.") + "</p>";
-    var deep = '<div class="profit-deep">' + tabBar(p, 6) + profitView(p, activeTab(6)) + "</div>";
-    return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + '</h1><p class="mist">' + t("多版本对比 + 当前版深分析", "Multi-version compare + deep dive on focus") + '</p></div></header>'
-      + projPick
-      + '<div class="profit-chips" role="group" aria-label="' + esc(t("版本", "Versions")) + '">' + chips + "</div>"
-      + hint + chart + deep;
+    if (!S.ui) S.ui = {};
+    var pageTab = S.ui.profitPageTab || "curve";
+    if (pageTab !== "curve" && pageTab !== "profit" && pageTab !== "cost") pageTab = "curve";
+    var pageTabs = [
+      ["curve", t("年度盈利", "Annual Profit")],
+      ["profit", t("盈利分析", "Profitability")],
+      ["cost", t("成本结构与敏感性", "Cost & Sensitivity")]
+    ];
+    var tabBtns = pageTabs.map(function (pair) {
+      var on = pair[0] === pageTab;
+      return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="profit-page-tab" data-tab="' + pair[0] + '">' + esc(pair[1]) + "</button>";
+    }).join("");
+    var panel = pageTab === "cost" ? profitView(p, "cost")
+      : (pageTab === "profit" ? profitView(p, "profit")
+        : ('<div class="profit-chips" role="group" aria-label="' + esc(t("版本", "Versions")) + '">' + chips + "</div>" + hint + chart));
+    var focusPr = activeProfit(p);
+    var kpis = focusPr ? '<div class="profit-page-kpis">' + profitKpiGrid(focusPr.active) + "</div>" : "";
+    return '<header class="page-head profit-head"><h1>' + t("盈利", "Profit") + "</h1>" + projPick + "</header>"
+      + kpis
+      + '<div class="profit-deep"><div class="stage-tabs" role="tablist">' + tabBtns + "</div>" + panel + "</div>";
   }
 
   function itemName(gate, id) {
@@ -5897,6 +5912,13 @@
       if (!S.ui) S.ui = {};
       if (!S.ui.sectionTab) S.ui.sectionTab = {};
       S.ui.sectionTab[el.dataset.key || ""] = el.dataset.tab || "";
+      save();
+      render();
+      return;
+    }
+    if (act === "profit-page-tab") {
+      if (!S.ui) S.ui = {};
+      S.ui.profitPageTab = el.dataset.tab || "curve";
       save();
       render();
       return;
