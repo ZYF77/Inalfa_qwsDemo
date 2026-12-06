@@ -1954,7 +1954,9 @@
     var showArchived = !filter || filter === "archived";
     return '<header class="page-head"><div><h1>' + t("项目档案", "Project Archive") + '</h1>'
       + '<p class="lede mist">' + t("客户 → 项目 → 报价。尚未建报价的可「发起报价」；已有版本的可「打开」或「新开一轮」。", "Customer → project → quote. Start a first quote, or open / new-round on existing ones.") + "</p></div>"
-      + "</header>"
+      + '<div class="page-head-acts">'
+      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
+      + "</div></header>"
       + chips
       + '<div class="arch-stack">'
       + (showActive ? ('<section data-arch-bucket="active"><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
@@ -2223,15 +2225,16 @@
       ? ((blank(f.sampleTotal) || f.sampleTotal === "—") ? blankTag() : '<b class="mono">' + esc(f.sampleTotal) + "</b>")
       : '<b class="mono">' + esc(money2(money)) + "</b>";
     var title = modName(meta);
-    var body = '<div class="card-top"><div><p class="mist">' + (isEn() ? esc(meta.en) : esc(meta.name)) + '</p></div><span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
-      + '<p class="pop-sum"><span>' + t("合计", "Total") + "</span> " + totalInner + ' · <span class="mist">' + esc(who) + "</span></p>"
-      + '<ol class="bubble-tl"><li class="is-now"><div class="bubble-card"><strong>' + esc(t("模块明细", "Module detail")) + "</strong>"
-      + moduleDetail(p, meta, true) + "</div></li></ol>";
-    /* Centered floating modal — not a left/right drawer */
+    var enHint = isEn() ? "" : '<span class="pop-en mist">' + esc(meta.en) + "</span>";
+    /* Flat modal: title + status + close, then total/owner, then plain detail list (no bubble rail / nested card). */
     return '<div class="overlay" data-act="close-overlay"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" data-stop="1">'
-      + '<div class="pop-head"><h2>' + esc(title) + '</h2>'
+      + '<div class="pop-head"><div class="pop-title"><h2>' + esc(title) + '</h2>'
+      + '<span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
       + '<button type="button" class="btn btn-sm" data-act="close-overlay">' + t("关闭", "Close") + "</button></div>"
-      + body + "</div></div>";
+      + '<p class="pop-sum"><span>' + t("合计", "Total") + "</span> " + totalInner + ' · <span class="mist">' + esc(who) + "</span>"
+      + (enHint ? " · " + enHint : "") + "</p>"
+      + '<div class="pop-section"><p class="pop-section-lab">' + esc(t("模块明细", "Module detail")) + "</p>"
+      + moduleDetail(p, meta, true) + "</div></div></div>";
   }
   function newProjectOverlay() {
     var draft = (S.ui && S.ui.newProject) || {};
@@ -4508,9 +4511,9 @@
     var body = names.map(function (name) {
       var lv = val(a, name);
       var rv = val(b, name);
-      return '<tr><th class="sticky">' + esc(name) + "</th><td>" + alignCell(lv, "align-fade") + '</td><td class="align-arrow" aria-hidden="true">→</td><td>' + alignCell(rv, "align-now") + "</td><td>" + diffPill(lv, rv) + "</td></tr>";
+      return '<tr><th class="sticky">' + esc(name) + '</th><td class="align-left">' + alignCell(lv, "align-fade") + '</td><td class="align-right">' + alignCell(rv, "align-now") + '</td><td>' + diffPill(lv, rv) + "</td></tr>";
     }).join("");
-    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + "</th><th>" + t("左侧", "Left") + '</th><th class="align-arrow" aria-hidden="true"></th><th>' + t("右侧", "Right") + "</th><th>" + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
+    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + '</th><th class="align-left">' + t("左侧", "Left") + '</th><th class="align-right">' + t("右侧", "Right") + '</th><th>' + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
   }
   function comparePop() {
     if (S.view !== "compare" || !S.compare.open) return "";
@@ -4520,7 +4523,10 @@
     var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
     var a = sideModule(left, id);
     var b = sideModule(right, id);
-    return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(modName(meta)) + '"><h2>' + esc(modName(meta)) + "</h2>" + alignedTable(a, b) + "</div></div>";
+    return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(modName(meta)) + '" data-stop="1">'
+      + '<div class="pop-head"><h2>' + esc(modName(meta)) + '</h2>'
+      + '<button type="button" class="btn btn-sm" data-act="close-compare">' + t("关闭", "Close") + "</button></div>"
+      + alignedTable(a, b) + "</div></div>";
   }
   function cmpSplit(leftSide, rightSide, av, bv, leftText, rightText) {
     var aOk = !isNaN(av);
@@ -5358,7 +5364,9 @@
       return;
     }
     if (act === "close-compare") {
-      if (e.target.closest(".overlay-card")) return;
+      var cmpBackdrop = t.classList.contains("overlay") && e.target === t;
+      var cmpCloseBtn = t.classList.contains("btn") || t.tagName === "BUTTON";
+      if (!cmpBackdrop && !cmpCloseBtn) return;
       S.compare.open = "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right);
       return;
