@@ -60,6 +60,32 @@
     return isNaN(n) ? 0 : n;
   }
   function money2(n) { return (Math.round(n * 100) / 100).toFixed(2); }
+  function thou(n) {
+    var x = Number(n);
+    if (n == null || n === "" || n === "—" || isNaN(x)) return "—";
+    var neg = x < 0;
+    var abs = Math.abs(x);
+    var str = (Math.abs(abs - Math.round(abs)) < 1e-6) ? String(Math.round(abs)) : (Math.round(abs * 100) / 100).toFixed(2);
+    if (str.slice(-3) === ".00") str = str.slice(0, -3);
+    var bits = str.split(".");
+    var s = bits[0];
+    var out = "";
+    while (s.length > 3) {
+      out = "," + s.slice(-3) + out;
+      s = s.slice(0, -3);
+    }
+    return (neg ? "-" : "") + s + out + (bits[1] ? "." + bits[1] : "");
+  }
+  function kYuan(n) {
+    var text = thou(n);
+    if (text === "—") return "—";
+    return text + " " + t("千元", "k CNY");
+  }
+  function yuanAmt(n) {
+    var text = thou(n);
+    if (text === "—") return "—";
+    return text + " " + t("元", "CNY");
+  }
   function money4(n) { return (Math.round(n * 10000) / 10000).toFixed(4); }
   function intStr(n) { return String(Math.round(n)); }
   function yearOr(map, y, fallback) {
@@ -76,8 +102,8 @@
     var days = Math.round((d - t) / 86400000);
     return days <= 7 ? "near" : "far";
   }
-  function dueBadge(due, withWord) {
-    var kind = dueKind(due);
+  function dueBadge(due, withWord, settled) {
+    var kind = settled ? "far" : dueKind(due);
     var word = kind === "over" ? t("已超期", "Overdue") : (kind === "near" ? t("临近", "Due Soon") : t("还早", "On Track"));
     return '<span class="due-badge is-' + kind + '"><span class="mono">' + esc(due || "—") + "</span>" + (withWord === false ? "" : " " + word) + "</span>";
   }
@@ -312,6 +338,12 @@
     if (!verId && p) return externalOf(p);
     return !!(S.external && S.external[pid]);
   }
+  function quoteSettled(p) {
+    if (!p) return false;
+    if (liveStage(p) >= 7) return true;
+    var ver = latestVer(p);
+    return !!(ver && externalOn(p.id, ver.id));
+  }
   function parseYear(s) {
     var m = String(s || "").match(/(\d{4})\s*$/);
     return m ? Number(m[1]) : 0;
@@ -536,10 +568,9 @@
     S.projectId = p.id;
     return p;
   }
-  var PROFIT_PALETTE = ["#C45C26", "#1F8A4C", "#8B5E3C", "#6B4E9B", "#B8860B", "#2A9D8F", "#9A3412"];
   function profitVerColor(verId, focusId, idx) {
-    if (verId === focusId) return "#2F66C9";
-    return PROFIT_PALETTE[idx % PROFIT_PALETTE.length];
+    if (verId === focusId) return "#C45C26";
+    return idx % 2 === 0 ? "#2F7A55" : "#5F6963";
   }
   function sideReady(side) {
     if (!side || !side.v || !side.p || !side.v.metrics) return false;
@@ -550,6 +581,220 @@
   }
   function reducedMotion() {
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  var CHART_RUST = "#C45C26";
+  var CHART_GREEN = "#2F7A55";
+  var CHART_STONE = "#5F6963";
+  var chartInst = [];
+  var chartOpts = {};
+  var boardPreviews = {};
+  var overlayReturn = null;
+  var drawerWasOpen = false;
+  var cascadeToken = 0;
+  function chartFont() { return "IBM Plex Sans, IBM Plex Sans SC, PingFang SC, Noto Sans SC, sans-serif"; }
+  function monoFont() { return "JetBrains Mono, ui-monospace, monospace"; }
+  function chartTip() {
+    return {
+      backgroundColor: "#F7F8F6",
+      borderColor: "rgba(28,36,33,0.12)",
+      borderWidth: 1,
+      textStyle: { color: "#1C2421", fontFamily: chartFont(), fontSize: 13 },
+      extraCssText: "box-shadow:0 8px 16px rgba(28,36,33,0.06);border-radius:10px;"
+    };
+  }
+  function valueAxis(name) {
+    var ax = {
+      type: "value",
+      axisLabel: { color: "#6B746E", fontFamily: monoFont(), fontSize: 11, formatter: function (v) { return thou(v); } },
+      axisLine: { show: true, lineStyle: { color: "rgba(28,36,33,0.12)" } },
+      splitLine: { lineStyle: { color: "rgba(28,36,33,0.12)" } }
+    };
+    if (name) ax.name = name;
+    if (name) ax.nameTextStyle = { color: "#6B746E", fontFamily: chartFont(), fontSize: 12 };
+    return ax;
+  }
+  function catAxis(data, extra) {
+    var ax = {
+      type: "category",
+      data: data,
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: "rgba(28,36,33,0.12)" } },
+      axisLabel: { color: "#1C2421", fontFamily: chartFont(), fontSize: 12, interval: 0 }
+    };
+    extra = extra || {};
+    Object.keys(extra).forEach(function (k) {
+      if (k === "axisLabel") ax.axisLabel = Object.assign({}, ax.axisLabel, extra.axisLabel);
+      else ax[k] = extra[k];
+    });
+    return ax;
+  }
+  function chartLegend(names) {
+    return {
+      data: names,
+      bottom: 0,
+      icon: "roundRect",
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { color: "#1C2421", fontFamily: chartFont(), fontSize: 12 }
+    };
+  }
+  function tipFmt(params) {
+    var list = Array.isArray(params) ? params : [params];
+    var title = list[0] ? (list[0].axisValueLabel || list[0].name || "") : "";
+    var lines = list.filter(function (p) { return p.seriesName && p.seriesName !== "__pad"; }).map(function (p) {
+      var text = "—";
+      if (p.data && p.data.tip != null) text = p.data.tip;
+      else if (p.value != null && p.value !== "-") text = thou(p.value);
+      return (p.marker || "") + esc(p.seriesName) + "  " + esc(text);
+    });
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(title) + "</div>" + lines.join("<br/>");
+  }
+  function pt(value, tip, extra) {
+    var o = { value: value, tip: tip };
+    if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
+    return o;
+  }
+  function putChart(key, opt, h) {
+    chartOpts[key] = opt;
+    return '<div class="chart-host" data-chart-key="' + esc(key) + '" style="height:' + (h || 300) + 'px"></div>';
+  }
+  function chartPaper(title, key, opt, h) {
+    return '<section class="chart-paper">' + (title ? "<h3>" + title + "</h3>" : "") + putChart(key, opt, h) + "</section>";
+  }
+  function lineOpt(series, yName, meanY) {
+    var years = [];
+    series.forEach(function (s) {
+      (s.points || []).forEach(function (p) { if (years.indexOf(p.y) < 0) years.push(p.y); });
+    });
+    years.sort(function (a, b) { return a - b; });
+    var named = series.map(function (s) { return s.label; });
+    return {
+      color: series.map(function (s) { return s.color || CHART_RUST; }),
+      tooltip: Object.assign({ trigger: "axis", formatter: tipFmt }, chartTip()),
+      legend: chartLegend(named),
+      grid: { left: 16, right: 24, top: 28, bottom: 46, containLabel: true },
+      xAxis: catAxis(years.map(String), { name: t("年份", "Year"), nameLocation: "middle", nameGap: 28, nameTextStyle: { color: "#6B746E", fontFamily: chartFont(), fontSize: 12 } }),
+      yAxis: valueAxis(yName || t("千元", "k CNY")),
+      series: series.map(function (s, si) {
+        var map = {};
+        (s.points || []).forEach(function (p) { map[p.y] = p.v; });
+        var mark = [];
+        if (si === 0) mark.push({ yAxis: 0, label: { show: false }, lineStyle: { color: "rgba(28,36,33,0.45)", type: "solid", width: 1 } });
+        if (s.focus && meanY != null && !isNaN(meanY)) {
+          mark.push({
+            yAxis: meanY,
+            label: { show: true, formatter: t("当前版均值", "Focus avg"), color: "#6B746E", fontSize: 11, fontFamily: chartFont() },
+            lineStyle: { color: CHART_STONE, type: "dashed", width: 1.4 }
+          });
+        }
+        var item = {
+          name: s.label,
+          type: "line",
+          showSymbol: true,
+          symbolSize: s.focus ? 8 : 6,
+          lineStyle: { width: s.focus ? 2.6 : 2 },
+          data: years.map(function (y) {
+            if (map[y] == null || map[y] === "") return null;
+            return pt(map[y], kYuan(map[y]));
+          })
+        };
+        if (mark.length) item.markLine = { symbol: "none", data: mark, silent: true };
+        return item;
+      })
+    };
+  }
+  function disposeCharts() {
+    chartInst.forEach(function (c) { try { c.dispose(); } catch (err) { /* gone */ } });
+    chartInst = [];
+  }
+  function mountCharts() {
+    if (!window.echarts) return;
+    var reduce = reducedMotion();
+    document.querySelectorAll(".chart-host").forEach(function (el) {
+      var key = el.getAttribute("data-chart-key");
+      var opt = chartOpts[key];
+      if (!opt) return;
+      var inst = window.echarts.init(el, null, { renderer: "canvas" });
+      opt.animation = !reduce;
+      opt.animationDuration = reduce ? 0 : 480;
+      opt.animationDurationUpdate = reduce ? 0 : 200;
+      opt.textStyle = { fontFamily: chartFont() };
+      if (!opt.color) opt.color = [CHART_RUST, CHART_GREEN, CHART_STONE];
+      inst.setOption(opt, true);
+      if (key === "cmp-cost") {
+        inst.on("click", function (params) {
+          var mod = params.data && params.data.mod;
+          if (!mod) return;
+          S.compare.open = mod;
+          go("#/compare/" + S.compare.left + "/" + S.compare.right + "/" + mod);
+        });
+      }
+      chartInst.push(inst);
+    });
+  }
+  function showCascade(pid) {
+    var body = document.querySelector(".cascade-preview-body");
+    if (!body || !boardPreviews[pid]) return;
+    if (body.getAttribute("data-pid") === String(pid)) return;
+    S.boardPick = pid;
+    var token = ++cascadeToken;
+    function paint() {
+      if (token !== cascadeToken) return;
+      var live = document.querySelector(".cascade-preview-body");
+      if (!live) return;
+      live.setAttribute("data-pid", String(pid));
+      live.innerHTML = boardPreviews[pid];
+      live.style.opacity = "1";
+    }
+    if (reducedMotion()) { paint(); return; }
+    body.style.opacity = "0";
+    setTimeout(paint, 90);
+  }
+  function bindCascade() {
+    var col = document.querySelector(".cascade-col");
+    if (!col) return;
+    function hit(e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (!card) return;
+      showCascade(card.getAttribute("data-pid"));
+    }
+    col.addEventListener("mouseover", hit);
+    col.addEventListener("focusin", function (e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (!card) return;
+      col.querySelectorAll(".cascade-card.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
+      card.classList.add("is-hot");
+      showCascade(card.getAttribute("data-pid"));
+    });
+    col.addEventListener("focusout", function () {
+      setTimeout(function () {
+        if (!col.contains(document.activeElement)) {
+          col.querySelectorAll(".cascade-card.is-hot").forEach(function (el) { el.classList.remove("is-hot"); });
+        }
+      }, 0);
+    });
+  }
+  function focusOverlay() {
+    var drawer = document.querySelector(".overlay.is-drawer");
+    if (drawer) {
+      if (!drawerWasOpen) {
+        drawerWasOpen = true;
+        var btn = drawer.querySelector(".drawer-head .btn");
+        if (btn) { try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); } }
+      }
+      return;
+    }
+    if (drawerWasOpen || overlayReturn) {
+      drawerWasOpen = false;
+      var back = overlayReturn;
+      overlayReturn = null;
+      if (!back) return;
+      var sel = "";
+      if (back.act === "rail" && back.i != null) sel = '[data-act="rail"][data-i="' + back.i + '"]';
+      else if (back.overlay) sel = '[data-act="overlay"][data-overlay="' + back.overlay + '"]';
+      var el = sel && document.querySelector(sel);
+      if (el) { try { el.focus({ preventScroll: true }); } catch (err2) { el.focus(); } }
+    }
   }
   function verControl(p, opts) {
     opts = opts || {};
@@ -1207,7 +1452,7 @@
         S.look = look;
         S.tab = parts[4] || "";
       }
-    } else S.view = "home";
+    } else S.view = "missing";
     if (S.view !== "input" || S.inputKind !== "start") S.picking = "";
   }
   function go(hash) {
@@ -1227,6 +1472,7 @@
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
     else if (S.view === "compare") parts = [t("对比", "Compare")];
     else if (S.view === "profit") parts = [t("盈利", "Profit")];
+    else if (S.view === "missing") parts = [t("未找到", "Not Found")];
     else if (S.view === "project" && p) parts = [t("工作台", "Board"), p.short, stageLabel(Q.stages[S.look])];
     else if (S.view === "input") {
       parts = [t("待办", "Todo")];
@@ -1306,6 +1552,10 @@
     var c = sideCollapsed();
     document.documentElement.style.setProperty("--side-w", (c ? SIDE_RAIL : clampW(SIDE.w)) + "px");
     el.classList.toggle("is-collapsed", c);
+    var narrow = window.innerWidth < 900;
+    document.body.classList.toggle("is-side-open", !!(narrow && !c));
+    var scrim = document.querySelector(".side-scrim");
+    if (scrim) scrim.setAttribute("aria-label", t("关闭侧栏", "Close sidebar"));
     var grip = el.querySelector(".side-grip");
     if (grip) grip.setAttribute("aria-valuenow", String(clampW(SIDE.w)));
     var tg = el.querySelector(".side-toggle");
@@ -1681,6 +1931,12 @@
       + '<div class="side-quote" hidden></div>'
       + '<div class="side-grip" role="separator" aria-orientation="vertical" aria-valuemin="' + SIDE_MIN + '" aria-valuemax="' + SIDE_MAX + '" tabindex="0"></div>';
     document.body.insertBefore(el, app);
+    var scrim = document.createElement("button");
+    scrim.type = "button";
+    scrim.className = "side-scrim";
+    scrim.dataset.act = "side-collapse";
+    scrim.setAttribute("aria-label", "关闭侧栏");
+    document.body.insertBefore(scrim, el);
     var fly = document.createElement("div");
     fly.id = "side-fly";
     fly.className = "side-fly";
@@ -1782,7 +2038,7 @@
       + '<span class="todo-title"><b>' + esc(it.p.short) + '</b><span class="mist">' + detail + "</span></span>"
       + '<span class="stage-badge">' + esc(stageShort(Q.stages[it.stage])) + "</span>"
       + whoChips([person])
-      + '<span class="todo-meta">' + dueBadge(it.p.due, false) + tag + "</span></button>";
+      + '<span class="todo-meta">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + tag + "</span></button>";
   }
   function viewTodo() {
     var open = todoItems();
@@ -1853,11 +2109,16 @@
     Q.stages.forEach(function (_s, i) {
       if ((stats.stageCounts[i] || 0) > maxStage) maxStage = stats.stageCounts[i];
     });
-    var kpis = '<ul class="home-kpis" aria-label="' + esc(t("摘要", "Summary")) + '">'
-      + '<li class="home-kpi"><span class="mist">' + t("在办项目", "Active Projects") + '</span><span class="mono">' + activeN + "</span></li>"
-      + '<li><button type="button" class="home-kpi is-link" data-act="go" data-hash="#/todo"><span class="mist">' + t("待我处理", "My Pending") + '</span><span class="mono">' + pending.length + "</span></button></li>"
-      + '<li class="home-kpi"><span class="mist">' + t("已报价", "Quoted") + '</span><span class="mono">' + stats.quotedN + "</span></li>"
-      + '<li><button type="button" class="home-kpi is-link" data-act="go" data-hash="#/archive"><span class="mist">' + t("已归档", "Archived") + '</span><span class="mono">' + archivedN + "</span></button></li>"
+    function numHit(label, value, rust, hash) {
+      var num = '<span class="mist">' + esc(label) + '</span><b class="mono' + (rust ? " is-rust" : "") + '">' + esc(value) + "</b>";
+      if (!hash) return "<li>" + num + "</li>";
+      return '<li><button type="button" class="num-hit" data-act="go" data-hash="' + hash + '">' + num + "</button></li>";
+    }
+    var kpis = '<ul class="num-strip" aria-label="' + esc(t("摘要", "Summary")) + '">'
+      + numHit(t("在办项目", "Active Projects"), activeN, false, "")
+      + numHit(t("待我处理", "My Pending"), pending.length, true, "#/todo")
+      + numHit(t("已报价", "Quoted"), stats.quotedN, false, "")
+      + numHit(t("已归档", "Archived"), archivedN, false, "#/archive")
       + "</ul>";
     var stages = '<div class="home-stages">' + Q.stages.map(function (s, i) {
       var n = stats.stageCounts[i] || 0;
@@ -1872,7 +2133,7 @@
       return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="' + (it.b ? it.b.href : it.href) + '">'
         + '<span class="proj">' + esc(it.p.short) + ' <span class="code">' + esc(it.p.code) + "</span></span>"
         + '<span class="mod">' + esc(title) + "</span>"
-        + '<span class="due">' + dueBadge(it.p.due, false) + "</span></button>";
+        + '<span class="due">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + "</span></button>";
     }).join("");
     var unreadRows = unread.slice(0, 6).map(function (p) {
       return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
@@ -1884,6 +2145,7 @@
       + '<p class="home-hero-kicker">QWS · ' + t("工作舱", "Work Cabin") + "</p>"
       + "<h1>" + t("报价工作舱", "Quotation Cabin") + "</h1>"
       + '<p class="lede mist">' + t("摘要数字、阶段分布与待办同屏；从项目档案打开或发起报价。", "Summary, stage mix and pending in one view — open or start quotes from Project Archive.") + "</p>"
+      + kpis
       + '<div class="home-hero-acts">'
       + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
       + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("打开工作台", "Open Board") + "</button>"
@@ -1898,7 +2160,6 @@
       + '<div class="home-rows">' + (pendingRows || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div></section>"
       + "</div>"
       + '<aside class="home-stack">'
-      + kpis
       + '<section class="home-panel home-sec home-unread"><div class="home-sec-head"><h2>' + t("未读 / 最近", "Unread / Recent") + "</h2></div>"
       + '<div class="home-rows">' + (unreadRows || '<p class="empty">' + t("没有未点开的项目", "No unread projects") + "</p>") + "</div></section>"
       + "</aside></div>";
@@ -2049,40 +2310,56 @@
       }
       S.boardStage = filter;
     }
-    var counts = '<ul class="board-counts" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
-      + '<li>' + t("在办", "Active") + "<b>" + stats.activeN + "</b></li>"
-      + '<li>' + t("均进度", "Avg Progress") + "<b>" + avg + "%</b></li>"
-      + '<li>' + t("已报价", "Quoted") + "<b>" + stats.quotedN + "</b></li>"
-      + '<li>' + t("审批中", "In Approval") + "<b>" + stats.approvalN + "</b></li>"
+    var counts = '<ul class="num-strip" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
+      + "<li><span class=\"mist\">" + t("在办", "Active") + "</span><b class=\"mono\">" + stats.activeN + "</b></li>"
+      + "<li><span class=\"mist\">" + t("均进度", "Avg Progress") + "</span><b class=\"mono\">" + avg + "%</b></li>"
+      + "<li><span class=\"mist\">" + t("已报价", "Quoted") + "</span><b class=\"mono\">" + stats.quotedN + "</b></li>"
+      + "<li><span class=\"mist\">" + t("审批中", "In Approval") + "</span><b class=\"mono\">" + stats.approvalN + "</b></li>"
       + "</ul>";
     var strip = chevronStrip({ selected: filter, counts: stageCounts, act: "board-stage" });
     var here = Q.projects.filter(function (p) { return hasQuotes(p) && liveStage(p) === filter; });
-    var groups = {};
-    var order = [];
-    here.forEach(function (p) {
+    if (S.boardPickStage !== filter) {
+      S.boardPick = "";
+      S.boardPickStage = filter;
+    }
+    var picked = here.filter(function (p) { return p.id === S.boardPick; })[0] || here[0] || null;
+    boardPreviews = {};
+    function previewOf(p) {
+      var ver = latestVer(p);
+      var pct = stagePct(p.id, filter, ver && ver.id);
       var cust = customerOf(p);
-      if (!groups[cust]) { groups[cust] = []; order.push(cust); }
-      groups[cust].push(p);
-    });
-    var albums = order.map(function (cust) {
-      var cards = groups[cust].map(function (p) {
-        var ver = latestVer(p);
-        var price = quotedAmount(p);
-        var fresh = (!S.seen[p.id] || (S.freshMark && S.freshMark[p.id])) ? '<span class="fresh">' + t("未点开", "Unread") + "</span>" : "";
-        var priceHtml = price ? '<span class="lane-price"><span class="mist">' + esc(price.label) + '</span> <b class="mono">' + esc(price.text) + "</b></span>" : "";
-        return '<button type="button" class="album-card" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-          + '<span class="album-row"><span class="proj-short">' + esc(p.short) + '</span><span class="code">' + esc(p.code) + '</span>'
-          + '<span class="ver-pill">' + esc(ver ? ver.label : "") + "</span>"
-          + '<span class="due-soft">' + boardDue(p.due) + "</span></span>"
-          + '<span class="album-more"><span class="album-more-in">' + whoChips(ownerNames(p, filter)) + priceHtml + fresh
-          + '<span class="album-sum">' + esc(summaryShort(p, filter)) + "</span></span></span>"
-          + "</button>";
-      }).join("");
-      return '<div class="album-group"><p class="album-cust">' + esc(cust) + "</p>" + cards + "</div>";
+      var custLine = cust && cust !== p.short ? '<p class="cascade-cust mist">' + esc(cust) + "</p>" : "";
+      var latest = ver && ver.latest ? '<span class="latest-mark">' + t("最新", "Latest") + "</span>" : "";
+      return '<p class="cascade-kicker">' + esc(stageShort(Q.stages[filter])) + "</p>"
+        + "<h2>" + esc(p.short) + "</h2>"
+        + '<p class="cascade-en">' + esc(p.name) + "</p>"
+        + custLine
+        + '<p class="cascade-rfq mono">' + esc(p.code) + "</p>"
+        + '<div class="cascade-meta">' + (ver ? '<span class="ver-pill">' + esc(ver.label) + "</span>" : "") + latest
+        + dueBadge(p.due, false, quoteSettled(p)) + "</div>"
+        + '<p class="cascade-next">' + esc(summaryShort(p, filter)) + "</p>"
+        + '<div class="cascade-foot">' + whoChips(ownerNames(p, filter)) + '<span class="mono">' + pct + "%</span></div>"
+        + '<button type="button" class="btn btn-primary" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>";
+    }
+    var cards = here.map(function (p, i) {
+      var ver = latestVer(p);
+      var pct = stagePct(p.id, filter, ver && ver.id);
+      var settled = quoteSettled(p);
+      var kind = settled ? "far" : dueKind(p.due);
+      var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
+      boardPreviews[p.id] = previewOf(p);
+      return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
+        + '<span class="cascade-name">' + esc(p.short) + "</span>"
+        + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
+        + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
     }).join("");
-    var empty = here.length ? "" : '<p class="empty">' + t("这一阶段没有项目", "No projects in this stage") + "</p>";
-    return '<header class="page-head"><div><h1>' + t("工作台", "Board") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
-      + counts + strip + '<div class="album-stack">' + albums + empty + "</div>";
+    var colH = here.length ? (96 * (here.length - 1) + 112) : 0;
+    var stage = here.length
+      ? ('<div class="cascade-stage"><div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(t("当前阶段项目", "Projects in this stage")) + '">' + cards + "</div>"
+        + '<aside class="cascade-preview"><div class="cascade-preview-body" data-pid="' + esc(picked.id) + '">' + boardPreviews[picked.id] + "</div></aside></div>")
+      : ('<div class="cascade-stage is-empty"><aside class="cascade-preview"><p class="cascade-empty">' + t("这一阶段暂无项目", "No projects in this stage") + "</p></aside></div>");
+    return '<div class="board-sheet"><header class="page-head"><div><h1>' + t("工作台", "Board") + "</h1>" + counts + '</div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header></div>"
+      + strip + stage;
   }
   function stepper(p) {
     var cur = stageOf(p);
@@ -2279,7 +2556,7 @@
   }
   function projHead(p) {
     var cur = stageOf(p);
-    return '<header class="proj-head"><div class="id-line"><p class="code">' + esc(p.code) + "</p><h1>" + esc(p.name) + "</h1>" + verControl(p) + '<p class="now-step">' + t("当前阶段 ", "Stage ") + esc(stageLabel(Q.stages[cur])) + '</p><p class="due-line">' + t("报价提交截止 ", "Due ") + dueBadge(p.due, false) + "</p></div></header>";
+    return '<header class="proj-head"><div class="id-line"><p class="code">' + esc(p.code) + "</p><h1>" + esc(p.name) + "</h1>" + verControl(p) + '<p class="now-step">' + t("当前阶段 ", "Stage ") + esc(stageLabel(Q.stages[cur])) + '</p><p class="due-line">' + t("报价提交截止 ", "Due ") + dueBadge(p.due, false, quoteSettled(p)) + "</p></div></header>";
   }
   function isPastView(p) {
     if (!p || (S.view !== "project" && S.view !== "input")) return false;
@@ -2435,18 +2712,19 @@
     }).join("");
   }
   function sticky(en, zh, missing) {
-    if (isEn()) return '<th class="sticky"><span class="en">' + esc(en) + (missing ? ' <i class="mark" title="Missing"></i>' : "") + "</span></th>";
-    return '<th class="sticky"><span class="en">' + esc(en) + (missing ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</span><span class="zh">' + esc(zh) + "</span></th>";
+    var mark = missing ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "";
+    if (isEn()) return '<th class="sticky"><span class="lab-zh">' + esc(en) + mark + "</span></th>";
+    return '<th class="sticky"><span class="lab-zh">' + esc(zh) + mark + '</span><span class="lab-en">' + esc(en) + "</span></th>";
   }
   function stickyCalc(en, zh) {
-    if (isEn()) return '<th class="sticky"><span class="en">' + esc(en) + ' <span class="calc-tag">Calc</span></span></th>';
-    return '<th class="sticky"><span class="en">' + esc(en) + ' <span class="calc-tag">计算</span></span><span class="zh">' + esc(zh) + "</span></th>";
+    if (isEn()) return '<th class="sticky"><span class="lab-zh">' + esc(en) + ' <span class="calc-tag">Calc</span></span></th>';
+    return '<th class="sticky"><span class="lab-zh">' + esc(zh) + ' <span class="calc-tag">' + t("计算", "Calc") + '</span></span><span class="lab-en">' + esc(en) + "</span></th>";
   }
   function pendingRow(en, zh, cols) {
     var span = cols || 8;
     var head = isEn()
-      ? '<span class="en">' + esc(en) + ' <span class="pending-tag">TBD</span></span>'
-      : '<span class="en">' + esc(en) + ' <span class="pending-tag">' + t("待确认", "TBD") + '</span></span><span class="zh">' + esc(zh) + "</span>";
+      ? '<span class="lab-zh">' + esc(en) + ' <span class="pending-tag">TBD</span></span>'
+      : '<span class="lab-zh">' + esc(zh) + ' <span class="pending-tag">' + t("待确认", "TBD") + '</span></span><span class="lab-en">' + esc(en) + "</span>";
     return '<tr><th class="sticky">' + head + '</th><td class="ro" colspan="' + span + '">—</td></tr>';
   }
   function volumeForm(p, tab) {
@@ -2458,7 +2736,7 @@
     var mergedCols = years.length + 2;
     function hand(en, zh, map, path, leadPath, leadVal, missing, total) {
       var lead = leadPath ? '<td><input class="num" data-bind="' + leadPath + '" data-focus="' + leadPath + '" value="' + esc(leadVal || "") + '" aria-label="' + esc(en) + ' Default" /></td>' : '<td class="ro">—</td>';
-      return "<tr>" + sticky(en, zh, missing) + lead + yCells(years, map, path, false, en) + '<td class="num ro">' + esc(total || "—") + "</td></tr>";
+      return "<tr>" + sticky(en, zh, missing) + lead + yCells(years, map, path, false, en) + '<td class="num ro total-end">' + esc(total || "—") + "</td></tr>";
     }
     function cellsOf(map) {
       return years.map(function (y) {
@@ -2479,15 +2757,23 @@
     }
     function calcRow(en, zh, map, total, key, withLead) {
       var lead = withLead ? '<td class="ro">—</td>' : "";
-      return '<tr class="is-calc" data-calc="' + key + '">' + stickyCalc(en, zh) + lead + cellsOf(map) + '<td class="num ro">' + esc(total) + "</td></tr>";
+      return '<tr class="is-calc" data-calc="' + key + '">' + stickyCalc(en, zh) + lead + cellsOf(map) + '<td class="num ro total-end">' + esc(total) + "</td></tr>";
     }
-    var headMerged = '<tr><th class="sticky">' + t("行", "Item") + "</th><th>" + t("默认", "Default") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + "<th>" + t("合计", "Total") + "</th></tr>";
-    var headRo = '<tr><th class="sticky">' + t("行", "Item") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + "<th>" + t("合计", "Total") + "</th></tr>";
+    var headMerged = '<tr><th class="sticky">' + t("行", "Item") + "</th><th>" + t("默认", "Default") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + '<th class="num total-end">' + t("合计", "Total") + "</th></tr>";
+    var headRo = '<tr><th class="sticky">' + t("行", "Item") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + '<th class="num total-end">' + t("合计", "Total") + "</th></tr>";
     var missBase = blank(v.basePrice);
     var missCust = years.some(function (y) { return blank(v.customer[y]); });
-    var volBlock = '<div class="kpi-row"><article class="kpi"><div class="mist">Customer Planning Volume</div><div class="mono" data-calc="customer-total">' + esc(c.customerTotal) + '</div><div class="zh">' + t("合计", "Total") + '</div></article>'
-      + '<article class="kpi"><div class="mist">Internal Planning Volume</div><div class="mono" data-calc="internal-total">' + esc(c.internalTotal) + '</div><div class="zh">' + t("合计", "Total") + '</div></article>'
-      + '<article class="kpi"><div class="mist">Max Capacity Planning Volume</div><div class="mono" data-calc="max-total">' + esc(c.maxTotal) + '</div><div class="zh">' + t("合计，千件", "Total (k pcs)") + '</div></article></div>'
+    function volKpi(zh, en, val, attr, note) {
+      var title = isEn() ? en : zh;
+      var sub = isEn() ? "" : '<div class="lab-en">' + esc(en) + "</div>";
+      var foot = note ? '<div class="lab-en">' + esc(note) + "</div>" : "";
+      return '<article class="kpi"><div class="lab-zh">' + esc(title) + "</div>" + sub + '<div class="mono" data-calc="' + attr + '">' + esc(val) + "</div>" + foot + "</article>";
+    }
+    var volBlock = '<div class="kpi-row">'
+      + volKpi("客户计划量纲", "Customer Planning Volume", c.customerTotal, "customer-total", t("合计", "Total"))
+      + volKpi("内部计划量纲", "Internal Planning Volume", c.internalTotal, "internal-total", t("合计", "Total"))
+      + volKpi("最大产能计划量纲", "Max Capacity Planning Volume", c.maxTotal, "max-total", t("合计，千件", "Total (k pcs)"))
+      + "</div>"
       + '<section class="zone"><p class="hint">(1) take Customer Planning Volume</p><div class="year-scroll"><table class="sheet-table">' + headMerged
       + hand("Customer Planning Volume *", "客户计划量纲", v.customer, "volume.customer", "", "", missCust, c.customerTotal)
       + hand("Internal Planning Volume % *", "内部量纲比例", v.internalPct, "volume.internalPct", "volume.internalPctDefault", v.internalPctDefault, blank(v.internalPctDefault), "—")
@@ -2498,7 +2784,10 @@
       + calcRow("Max Capacity Planning Volume", "按最大产能算出的量纲", c.maxCap, c.maxTotal, "max", true)
       + "</table></div></section>";
     var priceBlock = '<div class="kpi-row"><article class="kpi"><div class="mist">EBIT / ROCE</div><div class="mono">' + esc(sample.ebit || "—") + " / " + esc(sample.roce || "—") + '</div></article></div>'
-      + '<div class="field-grid"><label class="field"><span class="en">Base Price (including LTA) *' + (missBase ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</span>' + (isEn() ? "" : '<span class="zh">含年降的基价</span>') + '<input class="num" data-bind="volume.basePrice" data-focus="volume.basePrice" value="' + esc(v.basePrice || "") + '" aria-label="Base Price (including LTA)" /></label></div>'
+      + '<div class="field-grid"><label class="field">' + (isEn()
+        ? '<span class="lab-zh">Base Price (including LTA) *' + (missBase ? ' <i class="mark" title="Missing"></i>' : "") + "</span>"
+        : '<span class="lab-zh">含年降的基价 *' + (missBase ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</span><span class="lab-en">Base Price (including LTA)</span>')
+        + '<input class="num" data-bind="volume.basePrice" data-focus="volume.basePrice" value="' + esc(v.basePrice || "") + '" aria-label="Base Price (including LTA)" /></label></div>'
       + '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + headMerged
       + hand("LTA % on Base Price", "相对基价的年降比例", v.ltaBase, "volume.ltaBase", "", "", false, "—")
       + calcRow("Base Price (including LTA)", "各年年降后基价", c.baseAfter, "—", "base-after", true)
@@ -3393,7 +3682,7 @@
     return '<div class="kpi-row kpi-6">'
       + '<article class="kpi"><div class="mist">' + t("边际贡献 CM%", "Contribution Margin CM%") + '</div><div class="mono">' + esc(pr.cm) + '%</div></article>'
       + '<article class="kpi"><div class="mist">' + t("EBIT 利润率", "EBIT Margin") + '</div><div class="mono ' + ebitCls + '">' + esc(pr.ebit) + '%</div><div class="zh">' + t("底线 ", "Floor ") + pr.floor + '%</div></article>'
-      + '<article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(pr.npv) + ' k¥</div></article>'
+      + '<article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(kYuan(pr.npv)) + "</div></article>"
       + '<article class="kpi"><div class="mist">IRR</div><div class="mono">' + esc(pr.irr) + '%</div></article>'
       + '<article class="kpi"><div class="mist">' + t("回收期（自 SOP）", "Payback (from SOP)") + '</div><div class="mono">' + esc(pr.pb) + ' ' + t("年", "yrs") + '</div></article>'
       + '<article class="kpi"><div class="mist">' + t("盈亏平衡点 BEP", "Break-even BEP") + '</div><div class="mono">' + esc(pr.bep) + '%</div></article>'
@@ -3402,33 +3691,17 @@
   function profitCurveSvg(pr) {
     var years = pr.years || [];
     if (!years.length) return "";
-    var w = 680, h = 210, padL = 52, padR = 24, padT = 22, padB = 30;
-    var vals = years.map(function (y) { return num(y.profitK); });
-    var minV = Math.min(0, Math.min.apply(null, vals));
-    var maxV = Math.max(0, Math.max.apply(null, vals));
-    if (minV === maxV) { minV = -1; maxV = 1; }
-    function xOf(i) { return years.length === 1 ? padL + (w - padL - padR) / 2 : padL + i / (years.length - 1) * (w - padL - padR); }
-    function yOf(v) { return padT + (maxV - v) / (maxV - minV) * (h - padT - padB); }
-    var zero = yOf(0);
-    var d = years.map(function (r, i) { return (i ? "L" : "M") + xOf(i).toFixed(1) + " " + yOf(num(r.profitK)).toFixed(1); }).join(" ");
-    var dots = years.map(function (r, i) {
-      var cx = xOf(i).toFixed(1);
-      var cy = yOf(num(r.profitK)).toFixed(1);
-      var tip = r.y + " · " + t("销量 ", "Vol ") + r.vol + "k · " + t("净报价 ", "Price ") + r.price + " · EBIT " + r.ebitPct + "%";
-      var valY = num(r.profitK) >= 0 ? (Number(cy) - 9) : (Number(cy) + 15);
-      return '<g class="curve-pt"><circle cx="' + cx + '" cy="' + cy + '" r="4.5" fill="#2f66c9" stroke="#fff" stroke-width="1.5"><title>' + esc(tip) + '</title></circle>'
-        + '<text x="' + cx + '" y="' + valY.toFixed(1) + '" text-anchor="middle" font-size="10.5" fill="#17191b">' + esc(r.profitK) + '</text></g>';
-    }).join("");
-    var labels = years.map(function (r, i) {
-      return '<text x="' + xOf(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" font-size="11" fill="#6b6b66">' + r.y + "</text>";
-    }).join("");
     var fromText = pr.profitFrom && pr.profitFrom !== "—" ? t("从 " + pr.profitFrom + " 年开始盈利", "Profitable from " + pr.profitFrom) : t("还没有为正的年份", "No positive profit year yet");
-    return '<section class="curve-box"><div class="curve-head"><h3>' + t("年度盈利曲线（k¥）", "Annual Profit Curve (k¥)") + '</h3><span class="curve-key"><i style="background:#2f66c9"></i>' + esc(fromText) + '</span></div>'
-      + '<svg class="profit-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + t("年度盈利曲线", "Annual Profit Curve") + '">'
-      + '<line x1="' + padL + '" y1="' + zero.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + zero.toFixed(1) + '" stroke="rgba(23,25,27,0.28)" stroke-dasharray="4 3" />'
-      + '<path d="' + d + '" fill="none" stroke="#2f66c9" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />'
-      + dots + labels + "</svg></section>";
+    var series = [{
+      label: t("年度盈利", "Annual Profit"),
+      color: CHART_RUST,
+      focus: true,
+      points: years.map(function (y) { return { y: Number(y.y), v: num(y.profitK) }; })
+    }];
+    return chartPaper(t("年度盈利", "Annual Profit"), "profit-one", lineOpt(series, t("千元", "k CNY")), 300)
+      + '<p class="curve-legend"><span class="curve-key"><i style="background:' + CHART_RUST + '"></i>' + esc(fromText) + "</span></p>";
   }
+
   function profitTableHtml(pr) {
     var years = pr.years || [];
     var floor = pr.floor || 11;
@@ -3488,7 +3761,7 @@
       + row(t("质保 + 项目专项", "Warranty & Program Spec."), "warr")
       + row(t("EBIT (¥/件)", "EBIT (¥/pc)"), "ebit", { bold: true, negRisk: true })
       + row(t("EBIT 利润率", "EBIT Margin %"), "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
-      + row(t("年度利润 (k¥)", "Annual Profit (k¥)"), "profitK", { bold: true, agg: "sum", negRisk: true })
+      + row(t("年度利润（千元）", "Annual Profit (k CNY)"), "profitK", { bold: true, agg: "sum", negRisk: true })
       + "</table></div>";
   }
   function tornadoChart(pr) {
@@ -3505,16 +3778,26 @@
       { name: t("直接人工费率 ±8%", "Direct Labor Rate ±8%"), neg: -(labShare * 8), pos: +(labShare * 8) },
       { name: t("间接费分摊 ±5%", "Indirect Overhead ±5%"), neg: -(ohShare * 5), pos: +(ohShare * 5) }
     ].sort(function (a, b) { return (Math.abs(b.neg) + Math.abs(b.pos)) - (Math.abs(a.neg) + Math.abs(a.pos)); });
-    var maxAbs = Math.max.apply(null, factors.map(function (f) { return Math.max(Math.abs(f.neg), Math.abs(f.pos)); })) || 3;
-    var rows = factors.map(function (f) {
-      var lw = (Math.abs(f.neg) / maxAbs * 100).toFixed(1);
-      var rw = (Math.abs(f.pos) / maxAbs * 100).toFixed(1);
-      return '<div class="tor-row"><span class="tor-name">' + esc(f.name) + '</span>'
-        + '<div class="tor-left"><span class="tor-val mono">' + f.neg.toFixed(1) + 'pp</span><div class="tor-track-l"><i class="tor-bar-neg" style="width:' + lw + '%"></i></div></div>'
-        + '<div class="tor-axis"></div>'
-        + '<div class="tor-right"><div class="tor-track-r"><i class="tor-bar-pos" style="width:' + rw + '%"></i></div><span class="tor-val mono">+' + f.pos.toFixed(1) + 'pp</span></div></div>';
-    }).join("");
-    return '<section class="sens-card"><h3>' + t("敏感性分析 · 龙卷风图（对 EBIT% 影响）", "Sensitivity · Tornado (EBIT% Impact)") + '</h3><div class="tor-wrap">' + rows + "</div></section>";
+    var opt = {
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+      legend: chartLegend([t("下行", "Downside"), t("上行", "Upside")]),
+      grid: { left: 8, right: 64, top: 8, bottom: 36, containLabel: true },
+      xAxis: valueAxis(t("对 EBIT 的百分点", "EBIT pp")),
+      yAxis: catAxis(factors.map(function (f) { return f.name; }), { inverse: true }),
+      series: [
+        {
+          name: t("下行", "Downside"), type: "bar", itemStyle: { color: CHART_RUST },
+          data: factors.map(function (f) { return pt(f.neg, f.neg.toFixed(1) + " pp"); }),
+          label: { show: true, position: "left", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return factors[p.dataIndex].neg.toFixed(1) + " pp"; } }
+        },
+        {
+          name: t("上行", "Upside"), type: "bar", itemStyle: { color: CHART_GREEN },
+          data: factors.map(function (f) { return pt(f.pos, "+" + f.pos.toFixed(1) + " pp"); }),
+          label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return "+" + factors[p.dataIndex].pos.toFixed(1) + " pp"; } }
+        }
+      ]
+    };
+    return '<section class="sens-card"><h3>' + t("敏感性分析 · 龙卷风图（对 EBIT 的百分点）", "Sensitivity · Tornado (EBIT pp)") + "</h3>" + putChart("profit-tor", opt, 320) + "</section>";
   }
   function bepBlock(pr) {
     var bep = Math.max(0, Math.min(100, Number(pr.bep) || 65));
@@ -3534,7 +3817,7 @@
         + '<td class="num mono">' + esc(s.lta) + "</td>"
         + '<td class="num mono">' + esc(s.cm) + "%</td>"
         + '<td class="num mono ' + (s.ebitWarn ? "num-risk" : "num-profit") + '">' + esc(s.ebit) + "%</td>"
-        + '<td class="num mono">' + esc(s.npv) + " k¥</td>"
+        + '<td class="num mono">' + esc(kYuan(s.npv)) + "</td>"
         + '<td><span class="scen-badge ' + s.badgeCls + '">' + esc(s.badge) + "</span></td></tr>";
     }).join("");
     return '<section class="sens-card"><h3>' + t("情景对比（点击切换联动上方指标）", "Scenario Comparison (Click to Switch)") + '</h3>'
@@ -3561,7 +3844,7 @@
       [t("质保 + 项目专项", "Warranty & Spec."), "warr", "avg"],
       [t("EBIT (¥/件)", "EBIT (¥/pc)"), "ebit", "avg"],
       [t("EBIT 利润率%", "EBIT Margin %"), "ebitPct", "avg"],
-      [t("年度利润 (k¥)", "Annual Profit (k¥)"), "profitK", "sum"]
+      [t("年度利润（千元）", "Annual Profit (k CNY)"), "profitK", "sum"]
     ];
     var lines = [header.join(",")];
     specs.forEach(function (sp) {
@@ -3606,30 +3889,44 @@
   }
   function waterfall(steps) {
     if (!steps || !steps.length) return "";
-    var base = Math.abs(steps[0].v) || 1;
+    var bases = [];
+    var vals = [];
+    var colors = [];
     var cursor = 0;
-    var cols = steps.map(function (s) {
-      var bottom;
-      var height;
-      var cls;
+    steps.forEach(function (s) {
       if (s.kind === "drop") {
         var next = cursor + s.v;
-        bottom = (next / base) * 100;
-        height = (Math.abs(s.v) / base) * 100;
+        bases.push(Math.min(cursor, next));
+        vals.push(Math.abs(s.v));
+        colors.push(CHART_RUST);
         cursor = next;
-        cls = "drop";
       } else {
-        bottom = 0;
-        height = (Math.abs(s.v) / base) * 100;
+        bases.push(0);
+        vals.push(Math.abs(s.v));
+        colors.push(Number(s.v) < 0 ? CHART_RUST : CHART_GREEN);
         cursor = s.v;
-        cls = s.kind === "up" ? "up" : s.kind;
       }
-      return { name: s.name, v: s.v, bottom: bottom, height: Math.max(height, 2), cls: cls };
     });
-    return '<div class="wf">' + cols.map(function (c) {
-      var numCls = c.cls === "ebit" ? (Number(c.v) < 0 ? "num-risk" : "num-profit") : "";
-      return '<div class="wf-col"><span class="wf-num mono ' + numCls + '">' + esc(c.v) + '</span><div class="wf-track"><i class="wf-bar ' + c.cls + '" style="bottom:' + Math.max(c.bottom, 0).toFixed(1) + "%;height:" + c.height.toFixed(1) + '%"></i></div><span class="wf-lab">' + esc(c.name) + "</span></div>";
-    }).join("") + "</div>";
+    var opt = {
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+      grid: { left: 16, right: 12, top: 28, bottom: 8, containLabel: true },
+      xAxis: catAxis(steps.map(function (s) { return s.name; }), {
+        axisLabel: { interval: 0, rotate: 28, fontSize: 11, color: "#1C2421", fontFamily: chartFont() }
+      }),
+      yAxis: valueAxis(t("元/件", "CNY/pc")),
+      series: [
+        { name: "__pad", type: "bar", stack: "wf", data: bases, itemStyle: { color: "transparent" }, emphasis: { disabled: true }, tooltip: { show: false } },
+        {
+          name: t("金额", "Amount"), type: "bar", stack: "wf",
+          data: steps.map(function (s, i) { return pt(vals[i], yuanAmt(s.v), { itemStyle: { color: colors[i] } }); }),
+          label: {
+            show: true, position: "top", fontFamily: monoFont(), fontSize: 11, color: "#1C2421",
+            formatter: function (p) { return steps[p.dataIndex] ? thou(steps[p.dataIndex].v) : ""; }
+          }
+        }
+      ]
+    };
+    return putChart("profit-wf", opt, 320);
   }
   function approveFlags(p) {
     if (!S.approve) S.approve = {};
@@ -3696,7 +3993,7 @@
     var priceShow = metrics.price != null && metrics.price !== "" ? metrics.price : (profit.years[0] ? profit.years[0].price : "—");
     return '<div class="kpi-row quote-sum">'
       + '<article class="kpi"><div class="mist">EBIT%</div><div class="mono">' + esc(profit.ebit) + '</div></article>'
-      + '<article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(profit.npv) + ' k¥</div></article>'
+      + '<article class="kpi"><div class="mist">NPV</div><div class="mono">' + esc(kYuan(profit.npv)) + "</div></article>"
       + '<article class="kpi"><div class="mist">' + t("净报价", "Net price") + '</div><div class="mono">' + esc(priceShow) + "</div></article>"
       + '<article class="kpi"><div class="mist">' + t("从哪一年开始盈利", "Profitable from") + '</div><div class="mono">' + esc(profit.profitFrom) + "</div></article></div>";
   }
@@ -4056,6 +4353,56 @@
     }).join("");
     return '<div class="year-scroll look-matrix"><table class="sheet-table">' + head + body + "</table></div>";
   }
+  function s1ResultChart(tab, years, v, c) {
+    if (!years || !years.length) return "";
+    var cats = years.map(String);
+    var xName = { name: t("年份", "Year"), nameLocation: "middle", nameGap: 28, nameTextStyle: { color: "#6B746E", fontSize: 12, fontFamily: chartFont() } };
+    var grid = { left: 16, right: 16, top: 24, bottom: 40, containLabel: true };
+    if (tab === "price") {
+      return chartPaper(t("净报价走势", "Net price"), "s1-price", {
+        tooltip: Object.assign({ trigger: "axis", formatter: tipFmt }, chartTip()),
+        legend: chartLegend([t("净报价", "Net Price")]),
+        grid: grid,
+        xAxis: catAxis(cats, xName),
+        yAxis: valueAxis(t("元/件", "CNY/pc")),
+        series: [{
+          name: t("净报价", "Net Price"), type: "line", showSymbol: true, itemStyle: { color: CHART_RUST },
+          data: years.map(function (y) {
+            var n = c.net && !blank(c.net[y]) ? num(c.net[y]) : null;
+            return n == null ? null : pt(n, yuanAmt(n));
+          })
+        }]
+      }, 280);
+    }
+    if (tab === "rev") {
+      return chartPaper(t("收入", "Revenue"), "s1-rev", {
+        tooltip: Object.assign({ trigger: "axis", formatter: tipFmt }, chartTip()),
+        legend: chartLegend([t("收入", "Revenue")]),
+        grid: grid,
+        xAxis: catAxis(cats, xName),
+        yAxis: valueAxis(t("千元", "k CNY")),
+        series: [{
+          name: t("收入", "Revenue"), type: "bar", itemStyle: { color: CHART_RUST }, barMaxWidth: 28,
+          data: years.map(function (y) {
+            var n = c.revenue && !blank(c.revenue[y]) ? num(c.revenue[y]) : 0;
+            return pt(n, kYuan(n));
+          })
+        }]
+      }, 280);
+    }
+    return chartPaper(t("量纲", "Volume"), "s1-vol", {
+      color: [CHART_RUST, CHART_GREEN],
+      tooltip: Object.assign({ trigger: "axis", formatter: tipFmt }, chartTip()),
+      legend: chartLegend([t("客户量", "Customer"), t("内部量", "Internal")]),
+      grid: grid,
+      xAxis: catAxis(cats, xName),
+      yAxis: valueAxis(t("千件", "k pcs")),
+      series: [
+        { name: t("客户量", "Customer"), type: "bar", data: years.map(function (y) { var n = num(v.customer && v.customer[y]); return pt(n, thou(n) + " " + t("千件", "k pcs")); }) },
+        { name: t("内部量", "Internal"), type: "bar", data: years.map(function (y) { var n = num(c.internal && c.internal[y]); return pt(n, thou(n) + " " + t("千件", "k pcs")); }) }
+      ]
+    }, 280);
+  }
   function volumeLookTab(p, tab) {
     var v = bag(p.id).volume || {};
     var years = yearsOf(p);
@@ -4094,7 +4441,8 @@
           { label: t("最大产能计划量纲", "Max Capacity Planning Volume"), map: c.maxCap, calc: true }
         ]);
     }
-    return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + body + "</article>";
+    var which = tab === "price" || tab === "rev" ? tab : "vol";
+    return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + s1ResultChart(which, years, v, c) + body + "</article>";
   }
   function costBars(p) {
     var rows = Q.costModules.map(function (m) {
@@ -4109,11 +4457,25 @@
       sum += r.n;
       if (r.n > max) max = r.n;
     });
-    var bars = rows.map(function (r) {
-      var w = r.n == null || !max ? 0 : Math.max(2, Math.round(100 * Math.abs(r.n) / max));
-      return '<div class="cost-row"><span class="cost-name">' + esc(r.name) + '<i>' + esc(r.en) + '</i></span><span class="cost-track"><i style="width:' + w + '%"></i></span><b class="mono">' + esc(r.n == null ? "—" : money2(r.n)) + "</b></div>";
-    }).join("");
-    return '<section class="cost-compose"><h3>' + t("成本构成", "Cost Breakdown") + "</h3>" + bars + '<p class="mono">' + t("单件成本 ", "Unit Cost ") + esc(any ? money2(sum) : "—") + "</p></section>";
+    var opt = {
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+      grid: { left: 8, right: 88, top: 8, bottom: 28, containLabel: true },
+      xAxis: valueAxis(t("元", "CNY")),
+      yAxis: catAxis(rows.map(function (r) { return isEn() ? r.en : r.name; }), { inverse: true }),
+      series: [{
+        name: t("合计", "Total"),
+        type: "bar",
+        barMaxWidth: 16,
+        itemStyle: { color: CHART_RUST },
+        data: rows.map(function (r) {
+          var v = r.n == null ? 0 : r.n;
+          return pt(v, r.n == null ? "—" : yuanAmt(r.n));
+        }),
+        label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } }
+      }]
+    };
+    return '<section class="chart-paper"><h3>' + t("成本构成", "Cost Breakdown") + "</h3>" + putChart("cost-compose", opt, 300)
+      + '<p class="mono" style="margin:4px 8px 10px">' + t("单件成本 ", "Unit Cost ") + esc(any ? yuanAmt(sum) : "—") + "</p></section>";
   }
   function moduleLookCard(p, meta) {
     var f = bag(p.id)[meta.id] || {};
@@ -4219,7 +4581,7 @@
       var hx = Math.max(padL, Math.min(w - padR - hw, x - hw / 2));
       return '<rect class="yr-hit" x="' + hx.toFixed(1) + '" y="' + padT + '" width="' + hw.toFixed(1) + '" height="' + (plotB - padT).toFixed(1) + '" fill="transparent" data-year="' + yr + '" data-x="' + x.toFixed(1) + '" data-rows="' + esc(JSON.stringify(byYear[String(yr)] || [])) + '" />';
     }).join("");
-    return '<svg class="profit-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(t("年度盈利（k¥）", "Annual profit (k¥)")) + '">'
+    return '<svg class="profit-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(t("年度盈利（千元）", "Annual profit (k CNY)")) + '">'
       + '<line class="yr-guide" y1="' + padT + '" y2="' + plotB + '" stroke="#1a1a18" stroke-opacity="0.35" stroke-dasharray="3 3" visibility="hidden" />'
       + '<line x1="' + padL + '" y1="' + zero.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + zero.toFixed(1) + '" stroke="rgba(23,25,27,0.28)" />'
       + axis + drawn + dots + valueTexts + yearTexts + hits + "</svg>";
@@ -4230,7 +4592,7 @@
       var from = s.from && s.from !== "—" ? t("从 " + s.from + " 年开始盈利", "Profitable from " + s.from) : t("还没有为正的年份", "No positive year yet");
       return '<span class="curve-key"><i style="background:' + s.color + '"></i>' + esc(s.label) + " · " + esc(from) + "</span>";
     }).join("");
-    return '<section class="curve-box curve-live"><h3>' + t("年度盈利（k¥）", "Annual Profit (k¥)") + "</h3>" + profitSvg(series) + '<div class="curve-tip" hidden></div><p class="curve-legend">' + legend + "</p></section>";
+    return '<section class="curve-box curve-live"><h3>' + t("年度盈利（千元）", "Annual Profit (k CNY)") + "</h3>" + profitSvg(series) + '<div class="curve-tip" hidden></div><p class="curve-legend">' + legend + "</p></section>";
   }
   function pointsOf(profit) {
     return (profit.years || []).map(function (y) { return { y: Number(y.y), v: num(y.profitK) }; });
@@ -4331,7 +4693,7 @@
         + "</button>" + (gapOpen ? '<ul class="gap-list">' + gapRows + "</ul>" : "") + "</div>";
     }
     var head = '<header class="inws-head"><div class="inws-id">' + tag + "<h1>" + esc(p.short) + '</h1><span class="code">' + esc(p.code) + "</span>" + verControl(p)
-      + '<span class="due-line">' + t("截止 ", "Due ") + dueBadge(p.due, false) + '</span><span class="in-stage">' + esc(stageLabel(Q.stages[stage])) + '</span><div class="actions">' + actions + "</div></div>"
+      + '<span class="due-line">' + t("截止 ", "Due ") + dueBadge(p.due, false, quoteSettled(p) || stage >= 7) + '</span><span class="in-stage">' + esc(stageLabel(Q.stages[stage])) + '</span><div class="actions">' + actions + "</div></div>"
       + '<div class="inws-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + t("本阶段完成度", "Stage completion") + '"><span class="in-pct mono">' + pct + '%</span><span class="in-bar"><i style="width:' + pct + '%"></i></span><span class="in-note">' + (past ? t("这一阶段已过，只能查看", "This stage is behind you. View only.") : (nGaps ? t("本阶段缺 " + nGaps + " 项", nGaps + " missing in this stage") : t("本阶段已齐", "This stage is complete"))) + "</span></div>"
       + gapRow + "</header>";
     var volSticky = stage === 4 && !past ? volStickyHtml(p) : "";
@@ -4524,10 +4886,43 @@
     var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
     var a = sideModule(left, id);
     var b = sideModule(right, id);
+    var popChart = "";
+    var names = [];
+    function absorb(block) {
+      if (!block || !block.lines) return;
+      block.lines.forEach(function (l) { if (names.indexOf(l.name) < 0) names.push(l.name); });
+    }
+    absorb(a);
+    absorb(b);
+    function lineVal(block, name) {
+      if (!block || !block.lines) return null;
+      var hit = block.lines.filter(function (l) { return l.name === name; })[0];
+      if (!hit || hit.value == null || blank(hit.value) || hit.value === "—") return null;
+      var n = parseFloat(hit.value);
+      return isNaN(n) ? null : n;
+    }
+    var both = names.filter(function (name) { return lineVal(a, name) != null && lineVal(b, name) != null; });
+    if (both.length) {
+      var lName = sideLabel(left);
+      var rName = sideLabel(right);
+      var popOpt = {
+        color: [CHART_RUST, CHART_GREEN],
+        tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+        legend: chartLegend([lName, rName]),
+        grid: { left: 8, right: 72, top: 8, bottom: 32, containLabel: true },
+        xAxis: valueAxis(t("元", "CNY")),
+        yAxis: catAxis(both, { inverse: true }),
+        series: [
+          { name: lName, type: "bar", data: both.map(function (name) { var n = lineVal(a, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14 },
+          { name: rName, type: "bar", data: both.map(function (name) { var n = lineVal(b, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14 }
+        ]
+      };
+      popChart = chartPaper("", "cmp-pop", popOpt, Math.max(180, Math.min(320, 48 + both.length * 36)));
+    }
     return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(modName(meta)) + '" data-stop="1">'
       + '<div class="pop-head"><h2>' + esc(modName(meta)) + '</h2>'
       + '<button type="button" class="btn btn-sm" data-act="close-compare">' + t("关闭", "Close") + "</button></div>"
-      + alignedTable(a, b) + "</div></div>";
+      + popChart + alignedTable(a, b) + "</div></div>";
   }
   function cmpSplit(leftSide, rightSide, av, bv, leftText, rightText) {
     var aOk = !isNaN(av);
@@ -4556,55 +4951,115 @@
     var right = takeSide(S.compare.right);
     var lm = sideMetrics(left);
     var rm = sideMetrics(right);
-    function vsPair(leftText, rightText, av, bv) {
-      var comparable = !isNaN(av) && !isNaN(bv);
-      var card = "";
-      var leftCls = "";
-      var rightCls = "";
-      if (comparable && av !== bv) {
-        if (av < bv) {
-          card = " is-behind";
-          leftCls = " is-smaller";
-        } else {
-          rightCls = " is-smaller";
-        }
-      }
-      return {
-        card: card,
-        html: '<p class="vs-line"><span class="vs-num mono' + leftCls + '">' + esc(leftText) + '</span><span class="vs-word">vs</span><span class="vs-num mono' + rightCls + '">' + esc(rightText) + "</span></p>"
-      };
+    var leftName = sideLabel(left);
+    var rightName = sideLabel(right);
+    function fmtMetric(key, raw) {
+      if (raw == null || raw === "" || raw === "—") return "—";
+      var n = Number(raw);
+      if (isNaN(n)) return String(raw);
+      if (key === "npv") return kYuan(n);
+      if (key === "vol") return thou(n) + " " + t("千件", "k pcs");
+      if (key === "price") return thou(n) + " " + t("元/件", "CNY/pc");
+      if (key === "pb") return thou(n) + " " + t("年", "yr");
+      return thou(n) + "%";
     }
-    var defs = [["vol", t("销量", "Volume"), "k pcs"], ["price", t("净报价", "Net Price"), "CNY/pc"], ["cm", "CM%", "%"], ["ebit", "EBIT%", "%"], ["npv", "NPV", "k¥"], ["pb", t("回收期", "Payback"), t("年", "yr")], ["bep", t("盈亏平衡", "BEP"), "%"], ["irr", "IRR", "%"]];
-    var metrics = defs.map(function (d) {
+    var defs = [
+      ["vol", t("销量", "Volume")],
+      ["price", t("净报价", "Net Price")],
+      ["cm", "CM%"],
+      ["ebit", "EBIT%"],
+      ["npv", "NPV"],
+      ["pb", t("回收期", "Payback")],
+      ["bep", t("盈亏平衡", "BEP")],
+      ["irr", "IRR"]
+    ];
+    var rows = defs.map(function (d) {
       var a = lm && lm[d[0]] != null && lm[d[0]] !== "" ? lm[d[0]] : "—";
       var b = rm && rm[d[0]] != null && rm[d[0]] !== "" ? rm[d[0]] : "—";
       var av = a === "—" ? NaN : Number(a);
       var bv = b === "—" ? NaN : Number(b);
-      var pair = vsPair(a, b, av, bv);
-      return '<article class="metric-card' + pair.card + '"><h3>' + esc(d[1]) + '</h3><p class="zh">' + esc(d[2]) + "</p>" + pair.html + "</article>";
-    }).join("");
-    var mods = ["material", "labor", "ship", "capex", "dev", "reimb", "pre", "cons", "price"].map(function (id) {
+      var pct = (!isNaN(av) && !isNaN(bv) && av !== 0) ? ((bv - av) / Math.abs(av) * 100) : NaN;
+      var pctText = isNaN(pct) ? "—" : ((pct > 0 ? "+" : "") + (Math.round(pct * 10) / 10).toFixed(1) + "%");
+      var leftText = fmtMetric(d[0], a);
+      var rightText = fmtMetric(d[0], b);
+      return { name: d[1], pct: pct, pctText: pctText, leftText: leftText, rightText: rightText, tip: pctText + "  " + leftText + " | " + rightText };
+    });
+    var metricOpt = {
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+      grid: { left: 8, right: 220, top: 12, bottom: 36, containLabel: true },
+      xAxis: valueAxis("%"),
+      yAxis: catAxis(rows.map(function (r) { return r.name; }), { inverse: true }),
+      series: [{
+        name: t("右侧相对左侧", "Right vs left"),
+        type: "bar",
+        barMaxWidth: 18,
+        data: rows.map(function (r) {
+          var v = isNaN(r.pct) ? 0 : r.pct;
+          return pt(v, r.tip, { itemStyle: { color: v < 0 ? CHART_RUST : (v > 0 ? CHART_GREEN : CHART_STONE) }, label: { position: v < 0 ? "left" : "right" } });
+        }),
+        label: {
+          show: true, fontFamily: monoFont(), fontSize: 11, color: "#1C2421",
+          formatter: function (p) {
+            var r = rows[p.dataIndex];
+            return r ? (r.pctText + "   " + r.leftText + " | " + r.rightText) : "";
+          }
+        }
+      }]
+    };
+    var modIds = ["material", "labor", "ship", "capex", "dev", "reimb", "pre", "cons", "price"];
+    var modRows = modIds.map(function (id) {
       var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
       var a = sideModule(left, id);
       var b = sideModule(right, id);
       var av = a && a.total != null && a.total !== "" ? parseFloat(a.total) : NaN;
       var bv = b && b.total != null && b.total !== "" ? parseFloat(b.total) : NaN;
-      var leftText = a && a.total != null && a.total !== "" ? a.total : "—";
-      var rightText = b && b.total != null && b.total !== "" ? b.total : "—";
-      return '<button type="button" class="metric-card bar-card" data-act="compare-open" data-mod="' + id + '"><h3>' + esc(modName(meta)) + "</h3>" + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + cmpSplit(left, right, av, bv, leftText, rightText) + "</button>";
-    }).join("");
+      return {
+        id: id,
+        name: modName(meta),
+        av: av,
+        bv: bv,
+        leftText: isNaN(av) ? "—" : yuanAmt(av),
+        rightText: isNaN(bv) ? "—" : yuanAmt(bv)
+      };
+    });
+    function costSeries(which) {
+      return modRows.map(function (r) {
+        var n = which === "left" ? r.av : r.bv;
+        var text = which === "left" ? r.leftText : r.rightText;
+        return pt(isNaN(n) ? 0 : n, text, { mod: r.id });
+      });
+    }
+    var costOpt = {
+      color: [CHART_RUST, CHART_GREEN],
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
+      legend: chartLegend([leftName, rightName]),
+      grid: { left: 8, right: 96, top: 12, bottom: 36, containLabel: true },
+      xAxis: valueAxis(t("元", "CNY")),
+      yAxis: catAxis(modRows.map(function (r) { return r.name; }), { inverse: true }),
+      series: [
+        { name: leftName, type: "bar", cursor: "pointer", data: costSeries("left"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } },
+        { name: rightName, type: "bar", cursor: "pointer", data: costSeries("right"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } }
+      ]
+    };
     var curves = [];
     var leftProfit = curveOf(left);
     var rightProfit = curveOf(right);
-    if (leftProfit && leftProfit.years && leftProfit.years.length) curves.push({ label: sideLabel(left), color: "#2f66c9", from: leftProfit.profitFrom, points: pointsOf(leftProfit) });
-    if (rightProfit && rightProfit.years && rightProfit.years.length) curves.push({ label: sideLabel(right), color: "#1f8a4c", from: rightProfit.profitFrom, points: pointsOf(rightProfit) });
-    var tab = (S.ui && S.ui.compareTab) === "metrics" ? "metrics" : "curve";
+    if (leftProfit && leftProfit.years && leftProfit.years.length) curves.push({ label: leftName, color: CHART_RUST, focus: true, from: leftProfit.profitFrom, points: pointsOf(leftProfit) });
+    if (rightProfit && rightProfit.years && rightProfit.years.length) curves.push({ label: rightName, color: CHART_GREEN, from: rightProfit.profitFrom, points: pointsOf(rightProfit) });
+    var tab = S.ui && S.ui.compareTab;
+    if (tab !== "metrics" && tab !== "cost") tab = "curve";
+    function tabBtn(mode, label) {
+      return '<button type="button" class="seg-btn' + (tab === mode ? " is-on" : "") + '" data-act="compare-tab" data-mode="' + mode + '">' + label + "</button>";
+    }
     var toggle = '<div class="cmp-tabs"><div class="seg-toggle" role="group" aria-label="' + esc(t("对比分页", "Compare pages")) + '">'
-      + '<button type="button" class="seg-btn' + (tab === "curve" ? " is-on" : "") + '" data-act="compare-tab" data-mode="curve">' + t("盈利对比", "Profit") + "</button>"
-      + '<button type="button" class="seg-btn' + (tab === "metrics" ? " is-on" : "") + '" data-act="compare-tab" data-mode="metrics">' + t("指标对比", "Metrics") + "</button></div></div>";
-    var body = tab === "metrics"
-      ? ("<h2>" + t("项目层", "Program Metrics") + '</h2><div class="metric-grid">' + metrics + "</div><h2>" + t("成本", "Cost Breakdown") + '</h2><div class="metric-grid">' + mods + "</div>")
-      : (curves.length ? curveBlock(curves) : '<p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p>");
+      + tabBtn("curve", t("盈利", "Profit"))
+      + tabBtn("metrics", t("指标", "Metrics"))
+      + tabBtn("cost", t("成本", "Cost"))
+      + "</div></div>";
+    var body = "";
+    if (tab === "metrics") body = chartPaper(t("右侧相对左侧的百分比差", "Right versus left, percent"), "cmp-metrics", metricOpt, 320);
+    else if (tab === "cost") body = chartPaper(t("成本模块", "Cost modules"), "cmp-cost", costOpt, 360) + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
+    else body = curves.length ? chartPaper(t("年度盈利", "Annual Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320) : '<p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p>";
     return '<header class="page-head"><div><h1>' + t("对比", "Compare") + "</h1></div></header>"
       + '<div class="cmp-picks">' + sideCard("left", t("左侧", "Left")) + '<button type="button" class="btn btn-sm cmp-swap" data-act="swap">' + t("左右对调", "Swap") + "</button>" + sideCard("right", t("右侧", "Right")) + "</div>"
       + toggle + body + pickerOverlay();
@@ -4722,7 +5177,7 @@
       var hx = Math.max(padL, Math.min(w - padR - hw, x - hw / 2));
       return '<rect class="yr-hit" x="' + hx.toFixed(1) + '" y="' + padT + '" width="' + hw.toFixed(1) + '" height="' + (plotB - padT).toFixed(1) + '" fill="transparent" data-year="' + yr + '" data-x="' + x.toFixed(1) + '" data-rows="' + esc(JSON.stringify(byYear[String(yr)] || [])) + '" />';
     }).join("");
-    return '<svg class="profit-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(t("多版本年度盈利（k¥）", "Multi-version annual profit (k¥)")) + '">'
+    return '<svg class="profit-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(t("多版本年度盈利（千元）", "Multi-version annual profit (k CNY)")) + '">'
       + '<line class="yr-guide" y1="' + padT + '" y2="' + plotB + '" stroke="#1a1a18" stroke-opacity="0.35" stroke-dasharray="3 3" visibility="hidden" />'
       + '<line x1="' + padL + '" y1="' + zero.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + zero.toFixed(1) + '" stroke="rgba(23,25,27,0.28)" />'
       + axis + meanLine + drawn + dots + valueTexts + yearTexts + hits + "</svg>";
@@ -4756,7 +5211,7 @@
     }
     var nonFocusOrder = ready.filter(function (v) { return v.id !== focusId; });
     function colorFor(verId) {
-      if (verId === focusId) return "#2F66C9";
+      if (verId === focusId) return "#C45C26";
       var ix = -1;
       nonFocusOrder.forEach(function (v, i) { if (v.id === verId) ix = i; });
       return profitVerColor(verId, focusId, Math.max(0, ix));
@@ -4782,7 +5237,7 @@
       var isFocus = v.id === focusId;
       series.push({
         id: v.id,
-        label: v.label + (isFocus ? t("（当前）", " (focus)") : ""),
+        label: p.short + " " + v.label + (isFocus ? t("（当前）", " (focus)") : ""),
         color: colorFor(v.id),
         focus: isFocus,
         from: pr.profitFrom,
@@ -4798,10 +5253,8 @@
       meanY = sum / focusSeries.points.length;
     }
     var chart = series.length
-      ? ('<section class="curve-box curve-live is-profit-cmp"><h3>' + t("年度盈利（k¥）", "Annual Profit (k¥)") + '</h3>'
-        + profitCmpSvg(series, meanY)
-        + '<div class="curve-tip" hidden></div>'
-        + '<p class="curve-legend"><span class="curve-key"><i class="is-dash" style="background:#8a8a84"></i>' + esc(t("当前版均值", "Focus average")) + (meanY == null ? "" : (" · " + Math.round(meanY) + " k¥")) + "</span></p></section>")
+      ? (chartPaper(t("年度盈利", "Annual Profit"), "profit-multi", lineOpt(series, t("千元", "k CNY"), meanY), 320)
+        + '<p class="curve-legend"><span class="curve-key"><i class="is-dash" style="background:#5F6963"></i>' + esc(t("当前版均值", "Focus average")) + (meanY == null ? "" : (" · " + kYuan(meanY))) + "</span></p>")
       : '<p class="empty">' + t("勾选至少一个版本查看曲线。", "Turn on at least one version.") + "</p>";
     var hint = '<p class="profit-hint mist">' + t("点色块开关对照版；「设为当前」切换基准。当前版不能关。", "Toggle comparison versions with chips; use Set focus to change the baseline. Focus cannot be turned off.") + "</p>";
     var deep = '<div class="profit-deep">' + tabBar(p, 6) + profitView(p, activeTab(6)) + "</div>";
@@ -5177,6 +5630,11 @@
     }
     if (act === "go") {
       closeFly();
+      if (window.innerWidth < 900 && !sideCollapsed()) {
+        SIDE.c = true;
+        saveSide();
+        applySide();
+      }
       var hash = t.dataset.hash || "";
       if (t.dataset.latest) {
         var hm = hash.match(/^#\/p\/([^/]+)/);
@@ -5245,6 +5703,7 @@
       } else {
         S._rail = ri;
         S._overlay = "log";
+        overlayReturn = { act: "rail", i: String(ri) };
         S._lookMod = "";
       }
       render();
@@ -5266,7 +5725,13 @@
       return;
     }
     if (act === "new-round") {
-      openNewRound(t.dataset.pid || pid);
+      var nrPid = t.dataset.pid || pid;
+      var nrp = project(nrPid);
+      if (nrp && hasQuotes(nrp)) {
+        var ask = t("已有报价轮次。确定新开一轮？将承自最新版，回到报价准备，对外报价会清掉。", "This project already has a quote round. Open a new one from the latest version? It returns to prep and clears the external quote.");
+        if (!window.confirm(ask)) return;
+      }
+      openNewRound(nrPid);
       return;
     }
     if (act === "new-project") {
@@ -5349,6 +5814,7 @@
     }
     if (act === "overlay") {
       S._overlay = t.dataset.overlay || "";
+      overlayReturn = S._overlay === "log" ? { act: "overlay", overlay: "log" } : null;
       if (S._overlay === "log") S._rail = null;
       S._lookMod = "";
       render();
@@ -5521,7 +5987,7 @@
     }
     if (act === "compare-tab") {
       if (!S.ui) S.ui = {};
-      S.ui.compareTab = t.dataset.mode === "metrics" ? "metrics" : "curve";
+      S.ui.compareTab = t.dataset.mode === "metrics" ? "metrics" : (t.dataset.mode === "cost" ? "cost" : "curve");
       save();
       render();
       return;
@@ -5574,8 +6040,16 @@
     /* Input view: .page-input is overflow:hidden; .inws-main owns the scroll. */
     if (inws && pos.inws != null) inws.scrollTop = pos.inws;
   }
+  function viewMissing() {
+    return '<header class="page-head"><div><h1>' + t("找不到这一页", "Page not found") + "</h1>"
+      + '<p class="lede">' + t("这个地址没有对应的页面。", "Nothing lives at this address.") + "</p>"
+      + '<p><button type="button" class="btn btn-primary" data-act="go" data-hash="#/home">' + t("回首页", "Back home") + "</button></p></div></header>";
+  }
   function render() {
     if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
+    disposeCharts();
+    chartOpts = {};
+    cascadeToken += 1;
     /* Scroll owners: .page (most views) and .inws-main (input). Keep both across
        same-identity re-renders (overlay / drawer / picker / gap panel / ver menu). */
     var pos = { page: 0, inws: null };
@@ -5595,6 +6069,7 @@
             : S.view === "profit" ? viewProfit()
               : S.view === "input" ? viewInput()
                 : S.view === "project" ? viewProject()
+                : S.view === "missing" ? viewMissing()
                   : viewTodo();
     S._flash = false;
     S._caret = null;
@@ -5652,9 +6127,9 @@
       tip.innerHTML = "<b>" + esc(year) + "</b>" + rows.map(function (r) {
         if (cmpMode && !r.focus && (r.delta != null || r.pct != null)) {
           var toneCls = r.tone === "up" ? " is-up" : (r.tone === "down" ? " is-down" : "");
-          return '<div class="curve-tip-row"><i style="background:' + esc(r.color) + '"></i><span>' + esc(r.name) + '</span><span class="curve-tip-vals"><b class="mono">' + esc(r.v) + ' k¥</b><em class="curve-tip-delta mono' + toneCls + '">' + esc(r.delta || "—") + " · " + esc(r.pct || "—") + "</em></span></div>";
+          return '<div class="curve-tip-row"><i style="background:' + esc(r.color) + '"></i><span>' + esc(r.name) + '</span><span class="curve-tip-vals"><b class="mono">' + esc(kYuan(r.v)) + '</b><em class="curve-tip-delta mono' + toneCls + '">' + esc(r.delta || "—") + " · " + esc(r.pct || "—") + "</em></span></div>";
         }
-        return '<div class="curve-tip-row"><i style="background:' + esc(r.color) + '"></i><span>' + esc(r.name) + '</span><b class="mono">' + esc(r.v) + " k¥</b></div>";
+        return '<div class="curve-tip-row"><i style="background:' + esc(r.color) + '"></i><span>' + esc(r.name) + '</span><b class="mono">' + esc(kYuan(r.v)) + "</b></div>";
       }).join("");
       tip.hidden = false;
       var br = box.getBoundingClientRect();
@@ -5695,6 +6170,9 @@
       el.classList.add("is-open");
     });
     S._animDrawer = "";
+    mountCharts();
+    bindCascade();
+    focusOverlay();
   }
 
   S = load();
@@ -5705,6 +6183,17 @@
   document.body.addEventListener("input", onInput);
   document.body.addEventListener("change", onChange);
   document.addEventListener("keydown", function (e) {
+    var cascadeCard = document.activeElement && document.activeElement.closest && document.activeElement.closest(".cascade-card");
+    if (cascadeCard && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      var cards = Array.prototype.slice.call(document.querySelectorAll(".cascade-col .cascade-card"));
+      var ix = cards.indexOf(cascadeCard);
+      if (ix >= 0) {
+        e.preventDefault();
+        var nx = e.key === "ArrowDown" ? Math.min(cards.length - 1, ix + 1) : Math.max(0, ix - 1);
+        cards[nx].focus();
+      }
+      return;
+    }
     if (S.verOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       var opts = Array.prototype.slice.call(document.querySelectorAll(".ver-pop .ver-opt"));
       if (!opts.length) return;
@@ -5729,6 +6218,9 @@
       S.compare.open = "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right);
     }
+  });
+  window.addEventListener("resize", function () {
+    chartInst.forEach(function (c) { try { c.resize(); } catch (err) { /* disposed */ } });
   });
   window.addEventListener("hashchange", onHash);
   if (!location.hash) location.hash = "#/home";
