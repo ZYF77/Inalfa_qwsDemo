@@ -1005,10 +1005,19 @@
     var lanes = document.querySelector(".board-lanes");
     var pop = document.querySelector(".cascade-pop");
     if (!lanes || !pop) return;
-    lanes.addEventListener("mouseover", function (e) {
-      var card = e.target.closest && e.target.closest(".cascade-card");
-      if (card && lanes.contains(card)) openCascade(card);
-    });
+    function wheelDir(col, e) {
+      var dy = e.deltaY;
+      if (!dy) return 0;
+      if (e.deltaMode === 1 || e.deltaMode === 2 || Math.abs(dy) >= 40) {
+        col._wheelAcc = 0;
+        return dy > 0 ? 1 : -1;
+      }
+      col._wheelAcc = (col._wheelAcc || 0) + dy;
+      if (Math.abs(col._wheelAcc) < 40) return 0;
+      var dir = col._wheelAcc > 0 ? 1 : -1;
+      col._wheelAcc = 0;
+      return dir;
+    }
     lanes.addEventListener("mouseout", function (e) {
       var card = e.target.closest && e.target.closest(".cascade-card");
       if (!card || !lanes.contains(card)) return;
@@ -1016,15 +1025,30 @@
       if (to && card.contains(to)) return;
       scheduleHideCascade();
     });
-    lanes.addEventListener("focusin", function (e) {
-      var card = e.target.closest && e.target.closest(".cascade-card");
-      if (card) openCascade(card);
-    });
     lanes.addEventListener("focusout", function () { scheduleHideCascade(); });
     pop.addEventListener("mouseenter", function () { clearTimeout(popHideTimer); });
     pop.addEventListener("mouseleave", function () { scheduleHideCascade(); });
     pop.addEventListener("focusin", function () { clearTimeout(popHideTimer); });
     pop.addEventListener("focusout", function () { scheduleHideCascade(); });
+    lanes.addEventListener("wheel", function (e) {
+      if (e.ctrlKey || e.metaKey) return;
+      var lane = e.target.closest && e.target.closest(".board-lane");
+      if (!lane || !lanes.contains(lane)) return;
+      var col = lane.querySelector(".cascade-col");
+      if (!col) return;
+      if (!e.deltaY) return;
+      e.preventDefault();
+      var dir = wheelDir(col, e);
+      if (!dir) return;
+      var maxShift = col.querySelectorAll(".cascade-card").length - 1;
+      if (maxShift < 0) return;
+      var shift = parseInt(col.style.getPropertyValue("--shift"), 10);
+      if (isNaN(shift)) shift = 0;
+      var next = shift + dir;
+      if (next < 0) next = 0;
+      if (next > maxShift) next = maxShift;
+      if (next !== shift) col.style.setProperty("--shift", String(next));
+    }, { passive: false });
     var pageEl = document.querySelector(".page");
     if (pageEl) pageEl.addEventListener("scroll", repositionCascade, { passive: true });
   }
@@ -1043,6 +1067,17 @@
     S._roleOpen = false;
     var ctl = document.querySelector(".role-ctl");
     var btn = ctl && ctl.querySelector(".role-btn");
+    if (ctl) ctl.classList.remove("is-open");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (andFocus && btn) {
+      try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); }
+    }
+  }
+  function closeListSearch(andFocus) {
+    if (!S.ui) S.ui = {};
+    S.ui.listSearchOpen = false;
+    var ctl = document.querySelector(".search-ctl");
+    var btn = ctl && ctl.querySelector("[data-act='list-search']");
     if (ctl) ctl.classList.remove("is-open");
     if (btn) btn.setAttribute("aria-expanded", "false");
     if (andFocus && btn) {
@@ -1250,6 +1285,56 @@
       if (!SEED_PROJECT_IDS[Q.projects[i].id]) Q.projects.splice(i, 1);
     }
   }
+  // 近 30 日每天的填写次数（从旧到今）。末 7 天单独也有起伏，曲线按归桶算，不在绘制时抖动。
+  var FILL_WAVE = [2, 4, 1, 5, 3, 0, 6, 2, 4, 7, 3, 1, 5, 8, 2, 0, 4, 6, 1, 3, 7, 2, 5, 1, 4, 0, 6, 3, 2, 5];
+  function eventsInTrend(list) {
+    var start = isoShift(TODAY, -29);
+    var i;
+    for (i = 0; i < (list || []).length; i++) {
+      var day = eventDay(list[i]);
+      if (day && day >= start && day <= TODAY) return true;
+    }
+    return false;
+  }
+  function seedBoardEvents() {
+    var slots = [];
+    var i;
+    var k;
+    for (i = 0; i < FILL_WAVE.length; i++) {
+      var day = isoShift(TODAY, i - (FILL_WAVE.length - 1));
+      for (k = 0; k < FILL_WAVE[i]; k++) slots.push(day);
+    }
+    var rows = [];
+    Q.projects.forEach(function (p) {
+      if (!p || !p.id) return;
+      var stage = clampStage(typeof p.currentStage === "number" ? p.currentStage : 0);
+      rows.push({ id: p.id, short: p.short || p.name || p.id, next: 0, max: stage + 1 });
+    });
+    var byId = {};
+    var cursor = 0;
+    slots.forEach(function (day) {
+      var guard = 0;
+      while (rows.length && guard < rows.length) {
+        var row = rows[cursor % rows.length];
+        cursor += 1;
+        guard += 1;
+        if (row.next >= row.max) continue;
+        var stage = row.next;
+        var meta = Q.stages[stage] || {};
+        var name = meta.name || ("阶段 " + stage);
+        if (!byId[row.id]) byId[row.id] = [];
+        byId[row.id].push({
+          title: name,
+          text: row.short + " 写入「" + name + "」。",
+          at: day,
+          stage: stage
+        });
+        row.next += 1;
+        break;
+      }
+    });
+    return byId;
+  }
   function mergeExtraProjects(list) {
     (list || []).forEach(function (p) {
       if (!p || !p.id || project(p.id)) return;
@@ -1257,6 +1342,7 @@
     });
   }
   function fresh() {
+    var seededEvents = seedBoardEvents();
     var state = {
       v: 4, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
       seen: { faw: true, bhmc: true, bmw: true, fot: true, bb: false, gwm: false, caf: true, chery: true, byd: false, nio: true, honda: false, geely: true, saic: true },
@@ -1276,7 +1362,7 @@
       state.forms[p.id] = clone(p.forms);
       state.external[p.id] = p.id === "bhmc";
       state.approve[p.id] = p.id === "bhmc" ? [1, 1, 1, 1] : [0, 0, 0, 0];
-      state.events[p.id] = [];
+      state.events[p.id] = seededEvents[p.id] ? clone(seededEvents[p.id]) : [];
     });
     return state;
   }
@@ -1292,7 +1378,11 @@
       Q.projects.forEach(function (p) {
         if (!saved.forms[p.id]) saved.forms[p.id] = base.forms[p.id] || (p.forms ? clone(p.forms) : null);
         if (saved.forms[p.id]) ensureForms(saved.forms[p.id]);
-        if (!saved.events[p.id]) saved.events[p.id] = [];
+        if (!saved.events[p.id] || !saved.events[p.id].length) {
+          saved.events[p.id] = clone(base.events[p.id] || []);
+        } else if (!eventsInTrend(saved.events[p.id])) {
+          saved.events[p.id] = saved.events[p.id].concat(clone(base.events[p.id] || []));
+        }
         if (saved.external[p.id] == null) saved.external[p.id] = false;
         if (!saved.approve) saved.approve = {};
         if (!Array.isArray(saved.approve[p.id]) || saved.approve[p.id].length !== 4) {
@@ -1786,7 +1876,7 @@
       + '<button type="button" class="theme-opt' + (theme === "paper" ? " is-on" : "") + '" data-act="theme" data-theme="paper" aria-pressed="' + (theme === "paper" ? "true" : "false") + '">' + t("简约", "Paper") + "</button>"
       + '<button type="button" class="theme-opt' + (theme === "cobalt" ? " is-on" : "") + '" data-act="theme" data-theme="cobalt" aria-pressed="' + (theme === "cobalt" ? "true" : "false") + '">' + t("科技蓝", "Cobalt") + "</button>"
       + "</div>";
-    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "");
+    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "") + (S.view === "archive" ? " page-arch" : "");
     return ''
       + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
       + crumbs()
@@ -2327,6 +2417,27 @@
       + whoChips([person])
       + '<span class="todo-meta">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + tag + "</span></button>";
   }
+  function listQueryRaw() {
+    return String((S.ui && S.ui.listQuery) || "");
+  }
+  function projectMatchesQuery(p) {
+    var q = listQueryRaw().trim().toLowerCase();
+    if (!q) return true;
+    if (!p) return false;
+    return String(p.short || "").toLowerCase().indexOf(q) >= 0 || String(p.name || "").toLowerCase().indexOf(q) >= 0;
+  }
+  function listSearchCtl() {
+    if (!S.ui) S.ui = {};
+    var q = listQueryRaw();
+    var open = !!S.ui.listSearchOpen;
+    var on = q.trim() !== "";
+    return '<div class="search-ctl' + (open ? " is-open" : "") + '">'
+      + '<button type="button" class="btn btn-sm search-btn' + (on ? " is-on" : "") + '" data-act="list-search" aria-haspopup="dialog" aria-expanded="' + (open ? "true" : "false") + '">' + t("搜索", "Search") + "</button>"
+      + '<div class="search-pop" role="dialog" aria-label="' + esc(t("搜索项目名", "Search project name")) + '">'
+      + '<input type="text" data-list-query="1" data-focus="list-query" value="' + esc(q) + '" placeholder="' + esc(t("搜索项目名", "Search project name")) + '" autocomplete="off" />'
+      + '<button type="button" class="btn btn-sm" data-act="list-search-clear">' + t("清空", "Clear") + "</button>"
+      + "</div></div>";
+  }
   function viewTodo() {
     var open = todoItems();
     var seeds = seedTodoBuckets();
@@ -2346,16 +2457,19 @@
         return '<button type="button" class="todo-chip' + (filter === bk.id ? " is-on" : "") + '" data-act="todo-filter" data-bucket="' + bk.id + '">'
           + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>";
       }).join("") + "</div>";
+    var qOn = listQueryRaw().trim() !== "";
     var sections = [];
     buckets.forEach(function (bk) {
       if (filter && filter !== bk.id) return;
       var shut = !!S.ui.todoShut[bk.id];
       if (filter === bk.id) shut = false;
-      var list = bk.items.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
+      var matched = bk.items.filter(function (it) { return projectMatchesQuery(it.p); });
+      var list = matched.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
+      var emptyText = qOn ? t("没有匹配的项目", "No matching projects") : t("暂无", "None");
       sections.push('<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
         + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
         + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>"
-        + '<div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>");
+        + '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div></section>");
     });
     var sep = '<div class="todo-mid-sep" aria-hidden="true"></div>';
     var insertPos = Math.floor(sections.length / 2);
@@ -2363,7 +2477,7 @@
       // 在待办列表中间插入淡淡分割线；不影响筛选区与统计（统计在 chips 内）。
       return (sections.length >= 2 && i === insertPos ? sep : "") + s;
     }).join("");
-    return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
+    return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
       + chips + '<div class="todo-buckets">' + html + "</div>";
   }
   function boardStats() {
@@ -2452,13 +2566,20 @@
       + esc("DSO " + (d.dsoText || "—"));
   }
   function loadTip(params) {
-    var p = Array.isArray(params) ? params[0] : params;
+    var list = Array.isArray(params) ? params : [params];
+    var p = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].data && list[i].data.n != null) { p = list[i]; break; }
+    }
+    if (!p) p = list[0];
     if (!p) return "";
     var d = p.data || {};
     var name = p.axisValueLabel || p.name || d.name || "";
-    var gaps = d.gaps != null ? d.gaps : 0;
+    var total = d.total != null ? d.total : 0;
+    var done = d.done != null ? d.done : 0;
+    var incomplete = d.incomplete != null ? d.incomplete : 0;
     return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>"
-      + esc(t("未完成缺项 ", "Open gaps ") + thou(gaps));
+      + esc(t("共 " + thou(total) + " 项 · 已完成 " + thou(done) + " · 未完成 " + thou(incomplete), thou(total) + " total · " + thou(done) + " done · " + thou(incomplete) + " incomplete"));
   }
   // 表单里有客户量纲和基价时，按年给出 volumeCalc。没有量价返回 null，不当成 0。
   function homeVolume(p) {
@@ -2517,11 +2638,11 @@
     if (!pr || pr.ebit == null || pr.ebit === "" || pr.ebit === "—") return null;
     return pr;
   }
-  // 在办项目上的指派。条长是项目数，缺项是这个人在当前阶段还没填完的块。
+  // 在办项目上的指派。条长是项目数。填写块计 total、已完成（无缺项）、未完成。
   function homeLoadRows() {
     var map = {};
     Q.people.forEach(function (person) {
-      map[person.id] = { name: person.name, n: 0, gaps: 0 };
+      map[person.id] = { id: person.id, name: person.name, n: 0, gaps: 0, total: 0, done: 0, incomplete: 0, pid: "" };
     });
     Q.projects.forEach(function (p) {
       if (isArchivedProject(p)) return;
@@ -2537,12 +2658,16 @@
         if (!map[id]) {
           var nm = personName(id);
           if (!nm) return;
-          map[id] = { name: nm, n: 0, gaps: 0 };
+          map[id] = { id: id, name: nm, n: 0, gaps: 0, total: 0, done: 0, incomplete: 0, pid: "" };
         }
         map[id].n += 1;
+        if (!map[id].pid) map[id].pid = p.id;
         blocks.forEach(function (block) {
           if (assignIds(b.assign[block.role]).indexOf(id) < 0) return;
           map[id].gaps += block.gaps.length;
+          map[id].total += 1;
+          if (block.gaps.length) map[id].incomplete += 1;
+          else map[id].done += 1;
         });
       });
     });
@@ -2764,27 +2889,81 @@
       var loadAxis = valueAxis(t("在办项目", "Open projects"));
       loadAxis.min = 0;
       loadAxis.minInterval = 1;
+      var loadGreen = chartGreen();
+      var loadAmber = "#8A5A2B";
+      var loadMute = chartMute();
+      function loadParts(r) {
+        if (!r.total) return { doneV: 0, openV: 0, plainV: r.n };
+        var doneV = r.n * r.done / r.total;
+        return { doneV: doneV, openV: r.n - doneV, plainV: 0 };
+      }
+      function loadPoint(r, value, tail) {
+        return pt(value, thou(r.n), {
+          name: r.name,
+          n: r.n,
+          gaps: r.gaps,
+          total: r.total,
+          done: r.done,
+          incomplete: r.incomplete,
+          tail: !!tail
+        });
+      }
+      function loadLabel() {
+        return {
+          show: true,
+          position: "right",
+          fontFamily: monoFont(),
+          fontSize: 11,
+          color: chartInk(),
+          formatter: function (p) {
+            var d = p.data || {};
+            return d.tail ? (d.tip || "") : "";
+          }
+        };
+      }
       var loadOpt = {
         tooltip: Object.assign({ trigger: "axis", confine: true, formatter: loadTip }, chartTip()),
         grid: { left: 4, right: 36, top: 8, bottom: 8, containLabel: true },
         xAxis: loadAxis,
         yAxis: catAxis(loadRows.map(function (r) { return r.name; }), { inverse: true, axisLabel: { width: 72, overflow: "truncate" } }),
-        series: [{
-          type: "bar",
-          barMaxWidth: 14,
-          itemStyle: { color: chartMute() },
-          data: loadRows.map(function (r) {
-            return pt(r.n, thou(r.n), { name: r.name, gaps: r.gaps });
-          }),
-          label: {
-            show: true,
-            position: "right",
-            fontFamily: monoFont(),
-            fontSize: 11,
-            color: chartInk(),
-            formatter: function (p) { return p.value == null ? "" : thou(p.value); }
+        series: [
+          {
+            name: t("已完成", "Done"),
+            type: "bar",
+            stack: "load",
+            barMaxWidth: 14,
+            itemStyle: { color: loadGreen },
+            data: loadRows.map(function (r) {
+              var parts = loadParts(r);
+              return loadPoint(r, parts.doneV, parts.doneV > 0 && !(parts.openV > 0));
+            }),
+            label: loadLabel()
+          },
+          {
+            name: t("未完成", "Incomplete"),
+            type: "bar",
+            stack: "load",
+            barMaxWidth: 14,
+            itemStyle: { color: loadAmber },
+            data: loadRows.map(function (r) {
+              var parts = loadParts(r);
+              return loadPoint(r, parts.openV, parts.openV > 0);
+            }),
+            label: loadLabel()
+          },
+          {
+            name: t("在办", "Open"),
+            type: "bar",
+            stack: "load",
+            barMaxWidth: 14,
+            itemStyle: { color: loadMute },
+            data: loadRows.map(function (r) {
+              var parts = loadParts(r);
+              return loadPoint(r, parts.plainV, parts.plainV > 0);
+            }),
+            label: loadLabel()
           }
-        }]
+        ]
       };
       loadPaper = chartPaper(loadTitle, "home-load", loadOpt, 280);
     }
@@ -2859,7 +3038,7 @@
     });
     if (!S.ui) S.ui = {};
     var filter = S.ui.archiveFilter || "";
-    function groupByCustomer(list) {
+    function groupByCustomer(list, bucket) {
       var groups = {};
       var order = [];
       list.forEach(function (p) {
@@ -2867,6 +3046,8 @@
         if (!groups[cust]) { groups[cust] = []; order.push(cust); }
         groups[cust].push(p);
       });
+      var statusCls = bucket === "archived" ? "is-archived" : "is-active";
+      var statusText = bucket === "archived" ? t("已归档", "Archived") : t("在办", "Active");
       return order.map(function (cust) {
         var rows = groups[cust].map(function (p) {
           var quoted = hasQuotes(p);
@@ -2891,7 +3072,8 @@
               + '<div class="arch-acts">' + acts + "</div>"
             + "</div></div>";
         }).join("");
-        return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
+        if (!rows) return "";
+        return '<div class="arch-cust"><h3><span class="arch-cust-name">' + esc(cust) + '</span><span class="arch-status ' + statusCls + '">' + statusText + "</span></h3>" + rows + "</div>";
       }).join("");
     }
     var chips = '<div class="arch-toolbar">'
@@ -2903,20 +3085,28 @@
       + '<button type="button" class="todo-chip' + (filter === "archived" ? " is-on" : "") + '" data-act="arch-filter" data-bucket="archived">' + t("已归档", "Archived")
       + ' <span class="mono">' + archived.length + "</span></button>"
       + "</div>"
-      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
+      + '<div class="page-head-acts">' + listSearchCtl()
+      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button></div>"
       + "</div>";
     var showActive = !filter || filter === "active";
     var showArchived = !filter || filter === "archived";
+    var qOn = listQueryRaw().trim() !== "";
+    function archSection(bucket, list, emptyText) {
+      var shown = list.filter(projectMatchesQuery);
+      if (shown.length) return '<section data-arch-bucket="' + bucket + '">' + groupByCustomer(shown, bucket) + "</section>";
+      if (qOn) return "";
+      return '<section data-arch-bucket="' + bucket + '"><p class="empty">' + emptyText + "</p></section>";
+    }
+    var stack = [];
+    if (showActive) stack.push(archSection("active", active, t("没有在办项目", "No active projects")));
+    if (showArchived) stack.push(archSection("archived", archived, t("还没有归档报价", "No archived quotes yet")));
+    stack = stack.filter(Boolean).join("");
+    if (qOn && !stack) stack = '<p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>";
     return '<div class="arch-sticky">'
       + '<header class="page-head page-head-arch"><div><h1>' + t("项目档案", "Project Archive") + "</h1></div></header>"
       + chips
       + "</div>"
-      + '<div class="arch-stack">'
-      + (showActive ? ('<section data-arch-bucket="active"><div class="arch-sec-head"><h2>' + t("在办", "Active") + '</h2><span class="mono mist">' + active.length + "</span></div>"
-        + (active.length ? groupByCustomer(active) : '<p class="empty">' + t("没有在办项目", "No active projects") + "</p>") + "</section>") : "")
-      + (showArchived ? ('<section data-arch-bucket="archived"><div class="arch-sec-head"><h2>' + t("已归档", "Archived") + '</h2><span class="mono mist">' + archived.length + "</span></div>"
-        + (archived.length ? groupByCustomer(archived) : '<p class="empty">' + t("还没有归档报价", "No archived quotes yet") + "</p>") + "</section>") : "")
-      + "</div>";
+      + '<div class="arch-stack">' + stack + "</div>";
   }
 
   function ringSvg(pct, opts) {
@@ -2982,6 +3172,195 @@
       ["审批与报价", "盈利出来之后、对外报价之前，销售侧留下审批记录。确认是否对外报价。确认之后，动作旁边盖一枚黑印。"]
     ];
   }
+  function isoShift(iso, delta) {
+    var t = Date.parse(String(iso) + "T00:00:00Z");
+    if (isNaN(t)) return String(iso);
+    return new Date(t + delta * 86400000).toISOString().slice(0, 10);
+  }
+  function eventDay(ev) {
+    if (!ev || ev.at == null || ev.at === "") return "";
+    var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(ev.at));
+    return m ? m[1] : "";
+  }
+  function fillTrendBuckets(span) {
+    var n = span === "month" ? 30 : 7;
+    var days = [];
+    var index = {};
+    var i;
+    for (i = 0; i < n; i++) {
+      var day = isoShift(TODAY, i - (n - 1));
+      days.push({ day: day, n: 0 });
+      index[day] = i;
+    }
+    var events = S.events || {};
+    Object.keys(events).forEach(function (pid) {
+      (events[pid] || []).forEach(function (ev) {
+        var day = eventDay(ev);
+        if (day && index[day] != null) days[index[day]].n += 1;
+      });
+    });
+    return days;
+  }
+  function trendNum(n) {
+    return String(Math.round(n * 100) / 100);
+  }
+  function trendDayLabel(iso) {
+    var p = String(iso).split("-");
+    if (p.length < 3) return String(iso);
+    return String(Number(p[1])) + "/" + String(Number(p[2]));
+  }
+  function monotonePath(pts) {
+    var n = pts.length;
+    if (!n) return "";
+    if (n === 1) return "M" + trendNum(pts[0].x) + "," + trendNum(pts[0].y);
+    var dx = [];
+    var slope = [];
+    var tan = [];
+    var i;
+    for (i = 0; i < n - 1; i++) {
+      dx[i] = pts[i + 1].x - pts[i].x || 1;
+      slope[i] = (pts[i + 1].y - pts[i].y) / dx[i];
+    }
+    tan[0] = slope[0];
+    tan[n - 1] = slope[n - 2];
+    for (i = 1; i < n - 1; i++) {
+      tan[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
+    }
+    for (i = 0; i < n - 1; i++) {
+      if (Math.abs(slope[i]) < 1e-8) {
+        tan[i] = 0;
+        tan[i + 1] = 0;
+        continue;
+      }
+      var a = tan[i] / slope[i];
+      var b = tan[i + 1] / slope[i];
+      var hyp = a * a + b * b;
+      if (hyp > 9) {
+        var scale = 3 / Math.sqrt(hyp);
+        tan[i] = scale * a * slope[i];
+        tan[i + 1] = scale * b * slope[i];
+      }
+    }
+    var d = "M" + trendNum(pts[0].x) + "," + trendNum(pts[0].y);
+    for (i = 0; i < n - 1; i++) {
+      var h = dx[i] / 3;
+      d += "C" + trendNum(pts[i].x + h) + "," + trendNum(pts[i].y + tan[i] * h)
+        + " " + trendNum(pts[i + 1].x - h) + "," + trendNum(pts[i + 1].y - tan[i + 1] * h)
+        + " " + trendNum(pts[i + 1].x) + "," + trendNum(pts[i + 1].y);
+    }
+    return d;
+  }
+  function fillTrendSvg(buckets, span) {
+    var w = 360;
+    var h = 118;
+    var left = 32;
+    var right = 12;
+    var top = 14;
+    var bottom = 28;
+    var plotW = w - left - right;
+    var plotH = h - top - bottom;
+    var baseY = top + plotH;
+    var max = 0;
+    var total = 0;
+    buckets.forEach(function (b) {
+      if (b.n > max) max = b.n;
+      total += b.n;
+    });
+    var yMax = max > 0 ? max : 1;
+    var count = buckets.length;
+    var pts = buckets.map(function (b, i) {
+      var x = count === 1 ? left + plotW / 2 : left + (plotW * i) / (count - 1);
+      var y = baseY - (b.n / yMax) * plotH;
+      return { x: x, y: y, n: b.n, day: b.day };
+    });
+    var line = monotonePath(pts);
+    var area = line
+      + " L" + trendNum(pts[pts.length - 1].x) + "," + trendNum(baseY)
+      + " L" + trendNum(pts[0].x) + "," + trendNum(baseY) + " Z";
+    var ticks = [0];
+    if (max > 0) ticks.push(max);
+    if (max >= 4) ticks.splice(1, 0, Math.round(max / 2));
+    var seenTick = {};
+    var grid = "";
+    ticks.forEach(function (v) {
+      if (seenTick[v]) return;
+      seenTick[v] = true;
+      var y = baseY - (max > 0 ? (v / yMax) * plotH : 0);
+      grid += '<line class="board-trend-grid" x1="' + trendNum(left) + '" y1="' + trendNum(y) + '" x2="' + trendNum(w - right) + '" y2="' + trendNum(y) + '"></line>';
+      grid += '<text class="board-trend-ylab" x="' + trendNum(left - 6) + '" y="' + trendNum(y + 3) + '" text-anchor="end">' + v + "</text>";
+    });
+    var labels = "";
+    pts.forEach(function (p, i) {
+      var show = count <= 7 || i === count - 1 || i % 6 === 0;
+      if (!show) return;
+      var anchor = i === 0 ? "start" : (i === count - 1 ? "end" : "middle");
+      labels += '<text class="board-trend-xlab" x="' + trendNum(p.x) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '">' + trendDayLabel(p.day) + "</text>";
+    });
+    var dots = pts.map(function (p) {
+      return '<circle class="board-trend-dot" cx="' + trendNum(p.x) + '" cy="' + trendNum(p.y) + '" r="2.4"><title>'
+        + trendDayLabel(p.day) + " · " + p.n + "</title></circle>";
+    }).join("");
+    var motion = reducedMotion() ? "" : " is-motion";
+    var aria = span === "month"
+      ? t("近 30 日填写 " + total + " 次", total + " fills over 30 days")
+      : t("近 7 日填写 " + total + " 次", total + " fills over 7 days");
+    return '<svg class="board-trend-svg' + motion + '" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(aria) + '">'
+      + grid
+      + '<path class="board-trend-area" d="' + area + '"></path>'
+      + '<path class="board-trend-line" pathLength="100" d="' + line + '"></path>'
+      + '<path class="board-trend-sweep is-soft" pathLength="100" d="' + line + '"></path>'
+      + '<path class="board-trend-sweep" pathLength="100" d="' + line + '"></path>'
+      + dots + labels + "</svg>";
+  }
+  function fillTrendPanel() {
+    var span = S.ui && S.ui.boardSpan === "month" ? "month" : "week";
+    var buckets = fillTrendBuckets(span);
+    function spanBtn(id, label) {
+      var on = span === id;
+      return '<button type="button" data-act="board-span" data-span="' + id + '" aria-pressed="' + (on ? "true" : "false") + '"'
+        + (on ? ' class="is-on"' : "") + ">" + label + "</button>";
+    }
+    return '<section class="board-panel board-trend">'
+      + '<div class="board-trend-head"><h3>' + t("填写趋势", "Fill Trend") + "</h3>"
+      + '<div class="board-trend-switch" role="group" aria-label="' + esc(t("填写趋势范围", "Fill trend range")) + '">'
+      + spanBtn("week", t("周", "Week"))
+      + spanBtn("month", t("月", "Month"))
+      + "</div></div>"
+      + fillTrendSvg(buckets, span)
+      + "</section>";
+  }
+  function boardLower(_stats) {
+    var dueRows = [];
+    Q.projects.forEach(function (p) {
+      if (!hasQuotes(p) || quoteSettled(p)) return;
+      var kind = dueKind(p.due);
+      if (kind !== "near" && kind !== "over") return;
+      dueRows.push({ p: p, kind: kind, stage: liveStage(p) });
+    });
+    dueRows.sort(function (a, b) {
+      if (a.kind !== b.kind) return a.kind === "over" ? -1 : 1;
+      if ((a.p.due || "") < (b.p.due || "")) return -1;
+      if ((a.p.due || "") > (b.p.due || "")) return 1;
+      if (a.p.short < b.p.short) return -1;
+      if (a.p.short > b.p.short) return 1;
+      return 0;
+    });
+    var dueBody = dueRows.length
+      ? '<ul class="board-due-list">' + dueRows.map(function (row) {
+        var stage = row.stage;
+        return '<li><button type="button" class="board-due-row is-' + row.kind + '" data-act="go" data-latest="1" data-hash="#/p/' + row.p.id + '">'
+          + '<span class="board-due-name">' + esc(row.p.short) + "</span>"
+          + '<span class="board-due-stage">' + esc(stageShort(Q.stages[stage])) + "</span>"
+          + '<span class="board-due-date mono">' + esc(row.p.due || "—") + "</span>"
+          + "</button></li>";
+      }).join("") + "</ul>"
+      : '<p class="empty">' + esc(t("暂无临期或逾期", "No due-soon or overdue")) + "</p>";
+    var duePanel = '<section class="board-panel">'
+      + "<h3>" + t("临期与逾期", "Due Soon & Overdue") + "</h3>"
+      + dueBody + "</section>";
+
+    return '<div class="board-lower">' + duePanel + fillTrendPanel() + "</div>";
+  }
   function viewBoard() {
     var pcts = [];
     Q.projects.forEach(function (p) {
@@ -3029,13 +3408,15 @@
         var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
         boardPreviews[p.id] = previewOf(p, stage);
         return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + ";--stage:" + stageColor(stage) + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-          + '<span class="cascade-name">' + esc(p.short) + "</span>"
+          + '<span class="cascade-head"><span class="cascade-name">' + esc(p.short) + '</span><span class="cascade-code mono">' + esc(p.code || "") + "</span></span>"
+          + '<span class="cascade-row">' + whoChips(ownerNames(p, stage)) + '<span class="cascade-pct mono">' + pct + "%</span></span>"
+          + '<span class="cascade-tags">' + (ver ? '<span class="ver-pill">' + esc(ver.label) + "</span>" : "") + '<span class="cascade-pct mono">' + pct + "%</span></span>"
           + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
-          + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
+          + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span>"
+          + '<span class="cascade-sum">' + esc(summaryShort(p, stage)) + "</span></button>";
       }).join("");
-      var colH = here.length ? (8 + (here.length - 1) * 56 + 84) : 0;
       var col = here.length
-        ? '<div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(stageLabel(s)) + '">' + cards + "</div>"
+        ? '<div class="cascade-col" style="--n:' + here.length + '" role="group" aria-label="' + esc(stageLabel(s)) + '">' + cards + "</div>"
         : '<p class="cascade-empty">' + t("暂无", "None") + "</p>";
       var pm = (s.id === "pm1" || s.id === "pm2") ? " is-pm" : "";
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
@@ -3043,7 +3424,7 @@
     }).join("");
     return '<header class="page-head"><div><h1>' + t("工作台", "Board") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
       + counts
-      + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div></div>';
+      + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
   }
   function stepper(p) {
     var cur = stageOf(p);
@@ -3128,6 +3509,7 @@
       : (cur ? "进行中，缺 " + cur + " 项。" : "进行中，这一步已齐。");
     items.push({ stage: curStage, now: true, title: stageLabel(Q.stages[curStage]), text: curText, mist: extra });
     (S.events[p.id] || []).forEach(function (ev) {
+      if (ev && typeof ev.stage === "number") return;
       items.push({ stage: null, now: false, title: ev.title, text: ev.text, mist: "" });
     });
     if (focus != null) {
@@ -3572,7 +3954,7 @@
       var key = "pmx:" + p.id + ":" + which + ":" + it.id;
       var open = !!(S.ui && S.ui[key] === true);
       var detail = open ? '<div class="pm-detail">' + pmDetail(p, which, it) + "</div>" : "";
-      return '<div class="pm-item' + (open ? " is-open" : "") + '"><label><input type="checkbox" data-gate="' + which + '" data-item="' + it.id + '"' + (on ? " checked" : "") + " /><span class=\"mini-node" + (on ? " is-on" : "") + "\">" + (on ? checkSvg() : "") + "</span><span>" + esc(itemLabel(it)) + (on ? "" : ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>') + '</span></label><button type="button" class="btn btn-sm" data-act="toggle" data-key="' + key + '">' + (open ? t("收起", "Collapse") : t("展开", "Expand")) + "</button>" + detail + "</div>";
+      return '<div class="pm-item' + (open ? " is-open" : "") + '"><div class="pm-row" data-act="toggle" data-key="' + key + '"><label><input type="checkbox" data-gate="' + which + '" data-item="' + it.id + '"' + (on ? " checked" : "") + " /><span class=\"mini-node" + (on ? " is-on" : "") + "\">" + (on ? checkSvg() : "") + "</span></label><span class=\"pm-name\">" + esc(itemLabel(it)) + (on ? "" : ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>') + '</span><i class="pm-chev" aria-hidden="true"></i></div>' + detail + "</div>";
     }).join("");
     var confirm = "";
     if (which === "pm1" && stageOf(p) === 3 && n === items.length) {
@@ -6753,7 +7135,7 @@
   }
   function pushEvent(pid, title, text) {
     if (!S.events[pid]) S.events[pid] = [];
-    S.events[pid].push({ title: title, text: text });
+    S.events[pid].push({ title: title, text: text, at: TODAY });
   }
   function scheduleSave() {
     if (saveTimer) clearTimeout(saveTimer);
@@ -6832,6 +7214,19 @@
   }
   function onInput(e) {
     var el = e.target;
+    if (el && el.hasAttribute && el.hasAttribute("data-list-query")) {
+      if (e.isComposing) return;
+      if (!S.ui) S.ui = {};
+      S.ui.listQuery = el.value || "";
+      S.ui.listSearchOpen = true;
+      S.focus = "list-query";
+      try {
+        if (el.selectionStart != null) S._caret = { start: el.selectionStart, end: el.selectionEnd };
+        else S._caret = null;
+      } catch (err) { S._caret = null; }
+      render();
+      return;
+    }
     if (!el.dataset || !el.dataset.bind || el.tagName === "SELECT") return;
     applyBindTyping(el);
   }
@@ -7046,6 +7441,12 @@
     }
     var el = e.target.closest("[data-act]");
     if (S._roleOpen && !e.target.closest(".role-ctl")) closeRoleMenu(!el);
+    if (S.ui && S.ui.listSearchOpen && !(e.target.closest && e.target.closest(".search-ctl"))) closeListSearch(false);
+    var gateLabel = e.target.closest && e.target.closest("label");
+    if (gateLabel && gateLabel.querySelector("input[data-gate]")) {
+      e.stopPropagation();
+      return;
+    }
     if (!el) {
       if (S.verOpen && !e.target.closest(".ver-menu")) { S.verOpen = ""; render(); return; }
       if (railClosed) render();
@@ -7181,6 +7582,25 @@
       flashBoardLane(bi);
       return;
     }
+    if (act === "board-span") {
+      var spanPick = el.dataset.span === "month" ? "month" : "week";
+      if (!S.ui) S.ui = {};
+      if ((S.ui.boardSpan || "week") === spanPick) return;
+      S.ui.boardSpan = spanPick;
+      var trendHost = document.querySelector(".board-trend");
+      if (trendHost && S.view === "board") {
+        var trendBox = document.createElement("div");
+        trendBox.innerHTML = fillTrendPanel();
+        if (trendBox.firstElementChild) trendHost.replaceWith(trendBox.firstElementChild);
+        var trendBtn = document.querySelector('.board-trend-switch [data-span="' + spanPick + '"]');
+        if (trendBtn) {
+          try { trendBtn.focus({ preventScroll: true }); } catch (errTrend) { trendBtn.focus(); }
+        }
+        return;
+      }
+      render();
+      return;
+    }
     if (act === "look") {
       var i = Number(el.dataset.i);
       var p = project(pid);
@@ -7287,6 +7707,29 @@
     }
     if (act === "create-project") {
       createDemoProject();
+      return;
+    }
+    if (act === "list-search") {
+      if (!S.ui) S.ui = {};
+      var searchCtl = el.closest(".search-ctl");
+      var opening = !(searchCtl && searchCtl.classList.contains("is-open"));
+      S.ui.listSearchOpen = opening;
+      if (searchCtl) searchCtl.classList.toggle("is-open", opening);
+      el.setAttribute("aria-expanded", opening ? "true" : "false");
+      if (opening && searchCtl) {
+        var searchInp = searchCtl.querySelector("[data-list-query]");
+        if (searchInp) {
+          try { searchInp.focus({ preventScroll: true }); } catch (errSearch) { searchInp.focus(); }
+        }
+      }
+      return;
+    }
+    if (act === "list-search-clear") {
+      if (!S.ui) S.ui = {};
+      S.ui.listQuery = "";
+      S.ui.listSearchOpen = true;
+      S.focus = "list-query";
+      render();
       return;
     }
     if (act === "arch-filter") {
@@ -7800,6 +8243,7 @@
     }
     if (e.key !== "Escape") return;
     if (S._roleOpen) { closeRoleMenu(true); return; }
+    if (S.ui && S.ui.listSearchOpen) { closeListSearch(true); return; }
     if (flyKey) { closeFly(); return; }
     if (S.verOpen) { S.verOpen = ""; render(); return; }
     if (S._overlay || S._lookMod || typeof S._rail === "number") {
