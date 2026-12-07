@@ -646,7 +646,12 @@
   function tipFmt(params) {
     var list = Array.isArray(params) ? params : [params];
     var title = list[0] ? (list[0].axisValueLabel || list[0].name || "") : "";
-    var lines = list.filter(function (p) { return p.seriesName && p.seriesName !== "__pad"; }).map(function (p) {
+    var lines = list.filter(function (p) {
+      if (!p.seriesName || p.seriesName === "__pad") return false;
+      if (p.componentType && p.componentType !== "series") return false;
+      if (p.seriesType === "custom" || p.seriesType === "scatter") return false;
+      return true;
+    }).map(function (p) {
       var text = "—";
       if (p.data && p.data.tip != null) text = p.data.tip;
       else if (p.value != null && p.value !== "-") text = thou(p.value);
@@ -659,12 +664,126 @@
     if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
     return o;
   }
+  var DELTA_UP = "#2F7A55";
+  var DELTA_DN = "#C2473A";
+  /** 右侧相对左侧的涨跌百分比；持平或不可算时返回 null。 */
+  function cmpSideDelta(av, bv) {
+    if (av == null || bv == null || isNaN(av) || isNaN(bv) || av === 0) return null;
+    var pct = (bv - av) / Math.abs(av) * 100;
+    if (!isFinite(pct) || Math.abs(pct) < 0.05) return null;
+    var up = pct > 0;
+    var rounded = Math.round(pct * 10) / 10;
+    return {
+      up: up,
+      pct: rounded,
+      color: up ? DELTA_UP : DELTA_DN,
+      arrow: up ? "→" : "←",
+      text: (up ? "→ +" : "← ") + rounded.toFixed(1) + "%",
+      bg: up ? "rgba(47,122,85,0.14)" : "rgba(194,71,58,0.14)"
+    };
+  }
+  /** 横向分组条：在条端右侧标涨跌徽章，并用虚线连左右两端值。 */
+  function horizCmpDeltaExtras(cats, leftVals, rightVals) {
+    var markData = [];
+    var lineData = [];
+    var i;
+    for (i = 0; i < cats.length; i++) {
+      var av = leftVals[i];
+      var bv = rightVals[i];
+      var d = cmpSideDelta(av, bv);
+      if (!d) continue;
+      var cat = cats[i];
+      markData.push({
+        name: d.text,
+        // 锚在左右端值中点：落在分组条缝隙与虚线中段，避开条端金额字
+        coord: [(av + bv) / 2, cat],
+        symbol: "circle",
+        symbolSize: 1,
+        itemStyle: { color: "transparent", borderWidth: 0 },
+        label: {
+          show: true,
+          position: "inside",
+          distance: 0,
+          formatter: d.text,
+          color: d.color,
+          backgroundColor: d.bg,
+          padding: [3, 7],
+          borderRadius: 4,
+          fontSize: 11,
+          fontWeight: 600,
+          fontFamily: monoFont()
+        }
+      });
+      lineData.push([
+        { coord: [av, cat], symbol: "none" },
+        {
+          coord: [bv, cat],
+          symbol: "none",
+          lineStyle: { type: "dashed", color: d.color, width: 1.2, opacity: 0.85 }
+        }
+      ]);
+    }
+    var upName = t("涨", "Up");
+    var dnName = t("跌", "Down");
+    return {
+      legendNames: [upName, dnName],
+      series: [
+        {
+          name: upName,
+          type: "scatter",
+          data: [],
+          symbol: "arrow",
+          symbolRotate: -90,
+          symbolSize: 10,
+          itemStyle: { color: DELTA_UP },
+          tooltip: { show: false },
+          silent: true,
+          legendHoverLink: false
+        },
+        {
+          name: dnName,
+          type: "scatter",
+          data: [],
+          symbol: "arrow",
+          symbolRotate: 90,
+          symbolSize: 10,
+          itemStyle: { color: DELTA_DN },
+          tooltip: { show: false },
+          silent: true,
+          legendHoverLink: false
+        },
+        {
+          name: "__delta",
+          type: "scatter",
+          data: [],
+          tooltip: { show: false },
+          silent: true,
+          legendHoverLink: false,
+          markPoint: markData.length ? { symbol: "circle", symbolSize: 1, data: markData, silent: true } : undefined,
+          markLine: lineData.length ? {
+            symbol: "none",
+            silent: true,
+            animation: false,
+            label: { show: false },
+            lineStyle: { type: "dashed", width: 1.2 },
+            data: lineData
+          } : undefined
+        }
+      ]
+    };
+  }
+  function chartLegendWithDelta(names, deltaNames) {
+    var data = (names || []).concat(deltaNames || []);
+    return Object.assign(chartLegend(data), { selectedMode: false });
+  }
   function putChart(key, opt, h) {
     chartOpts[key] = opt;
     return '<div class="chart-host" data-chart-key="' + esc(key) + '" style="height:' + (h || 300) + 'px"></div>';
   }
-  function chartPaper(title, key, opt, h) {
-    return '<section class="chart-paper">' + (title ? "<h3>" + title + "</h3>" : "") + putChart(key, opt, h) + "</section>";
+  function chartPaper(title, key, opt, h, note) {
+    return '<section class="chart-paper">' + (title ? "<h3>" + title + "</h3>" : "")
+      + (note ? '<p class="chart-note">' + note + "</p>" : "")
+      + putChart(key, opt, h) + "</section>";
   }
   function lineOpt(series, yName, meanY) {
     var years = [];
@@ -2235,8 +2354,10 @@
     if (!hash) return '<article class="' + cls + '">' + inner + "</article>";
     return '<button type="button" class="' + cls + '" data-act="go" data-hash="' + hash + '">' + inner + "</button>";
   }
-  function homeBlank(title) {
-    return '<section class="chart-paper is-empty"><h3>' + esc(title) + '</h3><p class="empty">' + esc(t("暂无数据", "No data")) + "</p></section>";
+  function homeBlank(title, note) {
+    return '<section class="chart-paper is-empty"><h3>' + esc(title) + "</h3>"
+      + (note ? '<p class="chart-note">' + note + "</p>" : "")
+      + '<p class="empty">' + esc(t("暂无数据", "No data")) + "</p></section>";
   }
   function countTip(params) {
     var p = Array.isArray(params) ? params[0] : params;
@@ -2434,15 +2555,12 @@
     var pipeNote = pipeN + t(" 个项目已有量价", " projects priced");
     var kpis = '<div class="kpi-row home-kpis" role="group" aria-label="' + esc(t("摘要", "Summary")) + '">'
       + statKpi(t("在办项目", "Active Projects"), activeN, "stone", "")
-      + statKpi(t("当年预计收入", "Revenue This Year"), yearHit ? thou(Math.round(yearNowSum)) : "—", "green", "")
+      + statKpi(t("当年预计收入", "Forecast This Year"), yearHit ? thou(Math.round(yearNowSum)) : "—", "green", "")
       + statKpi(t("全周期管线", "Full Pipeline"), pipeN ? thou(Math.round(pipeSum)) : "—", "rust", "", "", pipeNote)
       + statKpi(t("交期风险", "Due Risk"), nearN + overN, "amber", "", nearN + overN ? "is-near" : "")
       + statKpi(t("低于盈利底线", "Below Floor"), belowN, "risk", "", belowN ? "num-risk" : "")
       + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
       + "</div>";
-    var stageStrip = '<section class="chart-paper home-stage-strip"><h3>' + t("阶段分布", "Stage Mix") + "</h3>"
-      + chevronStrip({ counts: stagePeopleCounts(), act: "home-stage", countWord: t(" 人", " people") })
-      + "</section>";
     var dueTitle = t("交期风险", "Due Risk");
     var risk = [];
     var seenRisk = {};
@@ -2507,9 +2625,10 @@
     var duePaper = dueBody
       ? '<section class="chart-paper"><h3>' + dueTitle + "</h3>" + dueBody + "</section>"
       : homeBlank(dueTitle);
-    var yearTitle = t("年度销售收入", "Annual Revenue");
+    var yearTitle = t("年度预计收入", "Forecast Annual Revenue");
+    var yearNote = t("按项目量价×年份汇总的预测，非账面实收", "Volume × price by year — forecast, not booked sales");
     var yearKeys = Object.keys(yearMap).map(Number).filter(function (y) { return !isNaN(y); }).sort(function (a, b) { return a - b; });
-    var yearPaper = homeBlank(yearTitle);
+    var yearPaper = homeBlank(yearTitle, yearNote);
     if (yearKeys.length) {
       var yearOpt = {
         tooltip: Object.assign({ trigger: "axis", confine: true, formatter: moneyTip }, chartTip()),
@@ -2531,11 +2650,12 @@
           }
         }]
       };
-      yearPaper = chartPaper(yearTitle, "home-year", yearOpt, 280);
+      yearPaper = chartPaper(yearTitle, "home-year", yearOpt, 280, yearNote);
     }
     var custTitle = t("客户贡献", "Customer Contribution");
+    var custNote = t("按管线收入排序；含项目数、内部量纲与账期（DSO）", "Ranked by pipeline revenue; projects, internal volume, and DSO");
     var custNames = Object.keys(byCust).sort(function (a, b) { return byCust[b].amt - byCust[a].amt; }).slice(0, 8);
-    var custPaper = homeBlank(custTitle);
+    var custPaper = homeBlank(custTitle, custNote);
     if (custNames.length) {
       var custOpt = {
         tooltip: Object.assign({ trigger: "axis", confine: true, formatter: custTip }, chartTip()),
@@ -2565,67 +2685,7 @@
           }
         }]
       };
-      custPaper = chartPaper(custTitle, "home-cust", custOpt, 280);
-    }
-    var costTitle = t("单件成本结构", "Unit Cost Structure");
-    var costSums = Q.costModules.map(function (m) { return { m: m, n: 0, hit: false }; });
-    Q.projects.forEach(function (p) {
-      if (liveStage(p) < 4) return;
-      var ver = latestVer(p);
-      var vid = ver && ver.id;
-      Q.costModules.forEach(function (m, i) {
-        var n = moduleMoney(p, m, vid);
-        if (n == null) return;
-        costSums[i].hit = true;
-        costSums[i].n += n;
-      });
-    });
-    var costRows = costSums.filter(function (r) { return r.hit && r.n > 0; });
-    var costTotal = 0;
-    costRows.forEach(function (r) { costTotal += r.n; });
-    var costPaper = homeBlank(costTitle);
-    if (costRows.length && costTotal > 0) {
-      function costPct(n) { return (Math.round(n / costTotal * 1000) / 10).toFixed(1) + "%"; }
-      var costOpt = {
-        tooltip: Object.assign({
-          trigger: "item",
-          confine: true,
-          formatter: function (item) {
-            var d = (item && item.data) || {};
-            return costTip(item.name || "", d.tip || "—", d.pct || "—");
-          }
-        }, chartTip()),
-        series: [{
-          type: "pie",
-          radius: ["30%", "50%"],
-          center: ["50%", "50%"],
-          avoidLabelOverlap: true,
-          minShowLabelAngle: 0,
-          labelLayout: { hideOverlap: false, moveOverlap: "shiftY" },
-          label: {
-            show: true,
-            position: "outside",
-            fontSize: 11,
-            color: "#1C2421",
-            formatter: function (item) {
-              var d = (item && item.data) || {};
-              return (item.name || "") + " " + (d.pct || "—");
-            }
-          },
-          labelLine: { show: true, length: 10, length2: 12, smooth: false },
-          data: costRows.map(function (r) {
-            var i = Q.costModules.indexOf(r.m);
-            return {
-              name: modName(r.m),
-              value: r.n,
-              tip: yuanAmt(r.n),
-              pct: costPct(r.n),
-              itemStyle: { color: COST_PALETTE[i % COST_PALETTE.length] }
-            };
-          })
-        }]
-      };
-      costPaper = chartPaper(costTitle, "home-cost", costOpt, 280);
+      custPaper = chartPaper(custTitle, "home-cust", custOpt, 300, custNote);
     }
     var loadTitle = t("人员负荷", "Workload");
     var loadRows = homeLoadRows();
@@ -2715,9 +2775,8 @@
     var bar = '<div class="home-stat">' + kpis + "</div>";
     return '<div class="home-root">' + bar
       + '<div class="home-dash">'
-      + stageStrip
       + '<div class="home-dash-row is-pipe">' + yearPaper + duePaper + "</div>"
-      + '<div class="home-dash-row is-split">' + custPaper + costPaper + "</div>"
+      + '<div class="home-dash-row is-full">' + custPaper + "</div>"
       + '<div class="home-dash-row is-split">' + ebitPaper + loadPaper + "</div>"
       + "</div>" + foot + "</div>";
   }
@@ -6196,17 +6255,30 @@
     if (both.length) {
       var lName = sideLabel(left);
       var rName = sideLabel(right);
+      var popLeft = both.map(function (name) { return lineVal(a, name); });
+      var popRight = both.map(function (name) { return lineVal(b, name); });
+      var popDeltas = horizCmpDeltaExtras(both, popLeft, popRight);
+      var popTip = function (params) {
+        var base = tipFmt(params);
+        var list = Array.isArray(params) ? params : [params];
+        var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
+        var d = idx >= 0 ? cmpSideDelta(popLeft[idx], popRight[idx]) : null;
+        if (!d) return base;
+        var tone = d.up ? DELTA_UP : DELTA_DN;
+        return base + "<div style=\"margin-top:6px;color:" + tone + ";font-family:" + monoFont() + ";font-weight:600\">"
+          + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
+      };
       var popOpt = {
         color: [CHART_RUST, CHART_GREEN],
-        tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
-        legend: chartLegend([lName, rName]),
-        grid: { left: 8, right: 72, top: 8, bottom: 32, containLabel: true },
+        tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: popTip }, chartTip()),
+        legend: chartLegendWithDelta([lName, rName], popDeltas.legendNames),
+        grid: { left: 8, right: 120, top: 8, bottom: 36, containLabel: true },
         xAxis: valueAxis(t("元", "CNY")),
         yAxis: catAxis(both, { inverse: true }),
         series: [
-          { name: lName, type: "bar", data: both.map(function (name) { var n = lineVal(a, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14 },
-          { name: rName, type: "bar", data: both.map(function (name) { var n = lineVal(b, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14 }
-        ]
+          { name: lName, type: "bar", data: both.map(function (name) { var n = lineVal(a, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } },
+          { name: rName, type: "bar", data: both.map(function (name) { var n = lineVal(b, name); return pt(n, yuanAmt(n)); }), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } }
+        ].concat(popDeltas.series)
       };
       popChart = chartPaper("", "cmp-pop", popOpt, Math.max(180, Math.min(320, 48 + both.length * 36)));
     }
@@ -6270,7 +6342,8 @@
       var av = a === "—" ? NaN : Number(a);
       var bv = b === "—" ? NaN : Number(b);
       var pct = (!isNaN(av) && !isNaN(bv) && av !== 0) ? ((bv - av) / Math.abs(av) * 100) : NaN;
-      var pctText = isNaN(pct) ? "—" : ((pct > 0 ? "+" : "") + (Math.round(pct * 10) / 10).toFixed(1) + "%");
+      var delta = cmpSideDelta(av, bv);
+      var pctText = isNaN(pct) ? "—" : (delta ? delta.text : ((Math.round(pct * 10) / 10).toFixed(1) + "%"));
       var leftText = fmtMetric(d[0], a);
       var rightText = fmtMetric(d[0], b);
       return { name: d[1], pct: pct, pctText: pctText, leftText: leftText, rightText: rightText };
@@ -6317,17 +6390,32 @@
         return pt(isNaN(n) ? 0 : n, text, { mod: r.id });
       });
     }
+    var costCats = modRows.map(function (r) { return r.name; });
+    var costLeftVals = modRows.map(function (r) { return r.av; });
+    var costRightVals = modRows.map(function (r) { return r.bv; });
+    var costDeltas = horizCmpDeltaExtras(costCats, costLeftVals, costRightVals);
+    var costTip = function (params) {
+      var base = tipFmt(params);
+      var list = Array.isArray(params) ? params : [params];
+      var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
+      var row = idx >= 0 ? modRows[idx] : null;
+      var d = row ? cmpSideDelta(row.av, row.bv) : null;
+      if (!d) return base;
+      var tone = d.up ? DELTA_UP : DELTA_DN;
+      return base + "<div style=\"margin-top:6px;color:" + tone + ";font-family:" + monoFont() + ";font-weight:600\">"
+        + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
+    };
     var costOpt = {
       color: [CHART_RUST, CHART_GREEN],
-      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: tipFmt }, chartTip()),
-      legend: chartLegend([leftName, rightName]),
-      grid: { left: 8, right: 96, top: 12, bottom: 36, containLabel: true },
+      tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: costTip }, chartTip()),
+      legend: chartLegendWithDelta([leftName, rightName], costDeltas.legendNames),
+      grid: { left: 8, right: 128, top: 12, bottom: 40, containLabel: true },
       xAxis: valueAxis(t("元", "CNY")),
-      yAxis: catAxis(modRows.map(function (r) { return r.name; }), { inverse: true }),
+      yAxis: catAxis(costCats, { inverse: true }),
       series: [
         { name: leftName, type: "bar", cursor: "pointer", data: costSeries("left"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } },
         { name: rightName, type: "bar", cursor: "pointer", data: costSeries("right"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: "#1C2421", formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } }
-      ]
+      ].concat(costDeltas.series)
     };
     var curves = [];
     var leftProfit = curveOf(left);
