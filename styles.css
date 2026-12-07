@@ -2348,15 +2348,36 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.align-table {
+  width: 100%;
+  table-layout: fixed;
+}
 .align-table th { font-weight: 400; }
 .align-table th,
 .align-table td { padding: 9px 12px; vertical-align: middle; }
+/* Override sheet-table sticky min-width:220 — compare pop labels are short. */
+.align-table .sticky {
+  width: 26%;
+  min-width: 0;
+  max-width: none;
+  white-space: normal;
+  word-break: break-word;
+}
+.align-table th.align-left,
+.align-table td.align-left,
+.align-table th.align-right,
+.align-table td.align-right {
+  width: 22%;
+}
+.align-table th:last-child,
+.align-table td:last-child {
+  width: 30%;
+  text-align: center;
+}
 .align-table .align-fade { font-weight: 400; color: var(--mist); }
 .align-table .align-now { font-weight: 600; color: var(--ink); }
 .align-table .align-left { text-align: right; padding-right: 6px; }
 .align-table .align-right { text-align: right; padding-left: 14px; }
-.align-table td:last-child,
-.align-table th:last-child { text-align: center; }
 .diff-pill {
   display: inline-flex;
   align-items: center;
