@@ -94,8 +94,8 @@
   --chev-future: #FFFFFF;
   --chev-future-ink: #1C2421;
   --chev-outline: rgba(28, 36, 33, 0.28);
-  --cascade-step: 44px;
-  --cascade-h: 72px;
+  --cascade-step: 50px;
+  --cascade-h: 62px;
   --ease-card: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -2763,11 +2763,11 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   top: calc(8px + var(--i) * var(--cascade-step));
   z-index: calc(var(--i) + 1);
   width: 100%;
-  height: 72px;
+  height: var(--cascade-h);
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: 10px 10px 8px;
+  padding: 8px 10px 6px;
   border: 1px solid rgba(28, 36, 33, 0.12);
   border-left: 3px solid var(--stage, #5C6B66);
   border-radius: 12px;
@@ -2782,11 +2782,11 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 }
 .cascade-name {
   display: block;
-  height: 18px;
-  margin: 0 0 4px;
-  font-size: 14px;
+  height: 16px;
+  margin: 0 0 3px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 16px;
   color: var(--ink);
   white-space: nowrap;
   overflow: visible;
@@ -2804,10 +2804,10 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .cascade-bar i { display: block; height: 3px; background: var(--stage, #C45C26); }
 .cascade-due {
   display: block;
-  height: 14px;
+  height: 13px;
   margin-top: auto;
   font-size: 11px;
-  line-height: 14px;
+  line-height: 13px;
   color: var(--mist);
 }
 .cascade-card.is-over .cascade-due { color: #C2473A; font-weight: 600; }
@@ -2981,7 +2981,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-list { display: flex; flex-direction: column; gap: 1px; }
 .todo {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1.4fr) auto minmax(72px, 0.6fr) auto;
+  grid-template-columns: 88px minmax(0, 1fr) 72px 56px minmax(120px, auto);
   align-items: center;
   gap: 10px 14px;
   width: 100%;
@@ -2999,7 +2999,8 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo .todo-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .todo .todo-title b { font-weight: 600; margin-right: 6px; }
 .todo .todo-title .mist { display: inline; }
-.todo .who-row { margin: 0; }
+.todo .stage-badge { justify-self: center; }
+.todo .who-row { margin: 0; justify-self: center; }
 .todo-meta { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; align-items: center; justify-content: flex-end; }
 .bucket-tag {
   display: inline-flex;
@@ -3209,12 +3210,19 @@ button.home-kpi { width: 100%; }
   top: 0;
   z-index: var(--z-sub);
   margin: calc(-1 * var(--s4)) calc(-1 * var(--page-x)) 16px;
-  padding: var(--s4) var(--page-x) 12px;
+  padding: 8px var(--page-x) 12px;
   background: var(--ground);
 }
 .page-head-arch {
   align-items: center;
   margin-bottom: 12px;
+}
+.arch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .arch-sticky .arch-filters { margin-bottom: 0; }
 .arch-stack { display: flex; flex-direction: column; gap: 22px; }

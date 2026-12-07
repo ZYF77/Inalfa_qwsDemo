@@ -2295,21 +2295,21 @@
         return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
       }).join("");
     }
-    var chips = '<div class="todo-filters arch-filters" role="tablist" aria-label="' + esc(t("档案筛选", "Archive filter")) + '">'
+    var chips = '<div class="arch-toolbar">'
+      + '<div class="todo-filters arch-filters" role="tablist" aria-label="' + esc(t("档案筛选", "Archive filter")) + '">'
       + '<button type="button" class="todo-chip' + (!filter ? " is-on" : "") + '" data-act="arch-filter" data-bucket="">' + t("全部", "All")
       + ' <span class="mono">' + (active.length + archived.length) + "</span></button>"
       + '<button type="button" class="todo-chip' + (filter === "active" ? " is-on" : "") + '" data-act="arch-filter" data-bucket="active">' + t("在办", "Active")
       + ' <span class="mono">' + active.length + "</span></button>"
       + '<button type="button" class="todo-chip' + (filter === "archived" ? " is-on" : "") + '" data-act="arch-filter" data-bucket="archived">' + t("已归档", "Archived")
       + ' <span class="mono">' + archived.length + "</span></button>"
+      + "</div>"
+      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
       + "</div>";
     var showActive = !filter || filter === "active";
     var showArchived = !filter || filter === "archived";
     return '<div class="arch-sticky">'
-      + '<header class="page-head page-head-arch"><div><h1>' + t("项目档案", "Project Archive") + "</h1></div>"
-      + '<div class="page-head-acts">'
-      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>"
-      + "</div></header>"
+      + '<header class="page-head page-head-arch"><div><h1>' + t("项目档案", "Project Archive") + "</h1></div></header>"
       + chips
       + "</div>"
       + '<div class="arch-stack">'
@@ -2434,7 +2434,7 @@
           + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
           + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
       }).join("");
-      var colH = here.length ? (8 + (here.length - 1) * 44 + 72) : 0;
+      var colH = here.length ? (8 + (here.length - 1) * 50 + 62) : 0;
       var col = here.length
         ? '<div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(stageLabel(s)) + '">' + cards + "</div>"
         : '<p class="cascade-empty">' + t("暂无", "None") + "</p>";
