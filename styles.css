@@ -94,7 +94,7 @@
   --chev-future: #FFFFFF;
   --chev-future-ink: #1C2421;
   --chev-outline: rgba(28, 36, 33, 0.28);
-  --cascade-step: 64px;
+  --cascade-step: 56px;
   --cascade-h: 84px;
   --ease-card: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

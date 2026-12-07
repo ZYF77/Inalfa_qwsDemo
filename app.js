@@ -2434,7 +2434,7 @@
           + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
           + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
       }).join("");
-      var colH = here.length ? (8 + (here.length - 1) * 64 + 84) : 0;
+      var colH = here.length ? (8 + (here.length - 1) * 56 + 84) : 0;
       var col = here.length
         ? '<div class="cascade-col" style="height:' + colH + 'px" role="group" aria-label="' + esc(stageLabel(s)) + '">' + cards + "</div>"
         : '<p class="cascade-empty">' + t("暂无", "None") + "</p>";
