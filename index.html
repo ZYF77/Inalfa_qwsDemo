@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>QWS 报价</title>
+  <script>
+    (function () {
+      var t = "cobalt";
+      try {
+        var s = localStorage.getItem("qws-web-theme");
+        if (s === "paper" || s === "cobalt") t = s;
+      } catch (e) { /* default cobalt */ }
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css?v=20261207a" />
 </head>
 <body>
