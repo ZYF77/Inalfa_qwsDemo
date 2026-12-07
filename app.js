@@ -700,45 +700,66 @@
   }
   function deltaUp() { return chartGreen(); }
   function deltaDn() { return chartRisk(); }
-  /** 右侧相对左侧的涨跌百分比；持平或不可算时返回 null。 */
+  /** 右侧相对左侧的百分比差；默认按「越高越好」着色（盈利类指标）。持平或不可算返回 null。 */
   function cmpSideDelta(av, bv) {
     if (av == null || bv == null || isNaN(av) || isNaN(bv) || av === 0) return null;
     var pct = (bv - av) / Math.abs(av) * 100;
     if (!isFinite(pct) || Math.abs(pct) < 0.05) return null;
-    var up = pct > 0;
+    var higher = pct > 0;
     var rounded = Math.round(pct * 10) / 10;
+    var sign = rounded > 0 ? "+" : "";
     return {
-      up: up,
+      higher: higher,
+      good: higher,
       pct: rounded,
-      color: up ? deltaUp() : deltaDn(),
-      arrow: up ? "→" : "←",
-      text: (up ? "→ +" : "← ") + rounded.toFixed(1) + "%",
-      bg: up ? "rgba(47,122,85,0.14)" : "rgba(194,71,58,0.14)"
+      color: higher ? deltaUp() : deltaDn(),
+      text: sign + rounded.toFixed(1) + "%",
+      bg: higher ? "rgba(47,122,85,0.14)" : "rgba(194,71,58,0.14)"
     };
   }
-  /** 横向分组条：在条端右侧标涨跌徽章，并用虚线连左右两端值。 */
-  function horizCmpDeltaExtras(cats, leftVals, rightVals) {
+  /** 成本对比：越低越好。右侧更低=正面绿，右侧更高=警示红。 */
+  function cmpCostDelta(av, bv) {
+    if (av == null || bv == null || isNaN(av) || isNaN(bv) || av === 0) return null;
+    var pct = (bv - av) / Math.abs(av) * 100;
+    if (!isFinite(pct) || Math.abs(pct) < 0.05) return null;
+    var higher = pct > 0;
+    var rounded = Math.round(pct * 10) / 10;
+    var good = !higher;
+    var sign = rounded > 0 ? "+" : "";
+    return {
+      higher: higher,
+      good: good,
+      pct: rounded,
+      color: good ? deltaUp() : deltaDn(),
+      text: sign + rounded.toFixed(1) + "%",
+      bg: good ? "rgba(47,122,85,0.14)" : "rgba(194,71,58,0.14)"
+    };
+  }
+  /** 横向成本条：条端外侧标差值徽章（越低越好），虚线连左右端值。
+   *  opts.distance：徽章相对更长条右端的像素偏移（默认 72；弹层更窄时可加大）。 */
+  function horizCmpDeltaExtras(cats, leftVals, rightVals, opts) {
+    opts = opts || {};
+    var badgeDist = opts.distance != null ? opts.distance : 72;
     var markData = [];
     var lineData = [];
     var i;
     for (i = 0; i < cats.length; i++) {
       var av = leftVals[i];
       var bv = rightVals[i];
-      var d = cmpSideDelta(av, bv);
+      var d = cmpCostDelta(av, bv);
       if (!d) continue;
       var cat = cats[i];
       markData.push({
         name: d.text,
-        // 锚在横条右侧端点：不随涨跌方向切换锚点，避免遮挡左侧值/标签
-        // 右侧端点在数值坐标上等价于“更靠右”的那个值
+        // 锚在更长条右端；徽章用像素 distance 推到「xx.xx 元」外侧
         coord: [Math.max(av, bv), cat],
         symbol: "circle",
         symbolSize: 1,
         itemStyle: { color: "transparent", borderWidth: 0 },
         label: {
           show: true,
-          position: "inside",
-          distance: 0,
+          position: "right",
+          distance: badgeDist,
           formatter: d.text,
           color: d.color,
           backgroundColor: d.bg,
@@ -758,30 +779,28 @@
         }
       ]);
     }
-    var upName = t("涨", "Up");
-    var dnName = t("跌", "Down");
+    var hiName = t("更高", "Higher");
+    var loName = t("更低", "Lower");
     return {
-      legendNames: [upName, dnName],
+      legendNames: [loName, hiName],
       series: [
         {
-          name: upName,
+          name: loName,
           type: "scatter",
           data: [],
-          symbol: "arrow",
-          symbolRotate: -90,
-          symbolSize: 10,
+          symbol: "roundRect",
+          symbolSize: [10, 6],
           itemStyle: { color: deltaUp() },
           tooltip: { show: false },
           silent: true,
           legendHoverLink: false
         },
         {
-          name: dnName,
+          name: hiName,
           type: "scatter",
           data: [],
-          symbol: "arrow",
-          symbolRotate: 90,
-          symbolSize: 10,
+          symbol: "roundRect",
+          symbolSize: [10, 6],
           itemStyle: { color: deltaDn() },
           tooltip: { show: false },
           silent: true,
@@ -6331,22 +6350,22 @@
       var rName = sideLabel(right);
       var popLeft = both.map(function (name) { return lineVal(a, name); });
       var popRight = both.map(function (name) { return lineVal(b, name); });
-      var popDeltas = horizCmpDeltaExtras(both, popLeft, popRight);
+      // 弹层比主图矮、plot 更窄，「xx.xx 元」与徽章更易重叠 → 单独加大 distance / grid.right
+      var popDeltas = horizCmpDeltaExtras(both, popLeft, popRight, { distance: 108 });
       var popTip = function (params) {
         var base = tipFmt(params);
         var list = Array.isArray(params) ? params : [params];
         var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
-        var d = idx >= 0 ? cmpSideDelta(popLeft[idx], popRight[idx]) : null;
+        var d = idx >= 0 ? cmpCostDelta(popLeft[idx], popRight[idx]) : null;
         if (!d) return base;
-        var tone = d.up ? deltaUp() : deltaDn();
-        return base + "<div style=\"margin-top:6px;color:" + tone + ";font-family:" + monoFont() + ";font-weight:600\">"
+        return base + "<div style=\"margin-top:6px;color:" + d.color + ";font-family:" + monoFont() + ";font-weight:600\">"
           + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
       };
       var popOpt = {
         color: [chartBrand(), chartGreen()],
         tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: popTip }, chartTip()),
         legend: chartLegendWithDelta([lName, rName], popDeltas.legendNames),
-        grid: { left: 8, right: 120, top: 8, bottom: 36, containLabel: true },
+        grid: { left: 8, right: 228, top: 8, bottom: 36, containLabel: true },
         xAxis: valueAxis(t("元", "CNY")),
         yAxis: catAxis(both, { inverse: true }),
         series: [
@@ -6473,17 +6492,16 @@
       var list = Array.isArray(params) ? params : [params];
       var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
       var row = idx >= 0 ? modRows[idx] : null;
-      var d = row ? cmpSideDelta(row.av, row.bv) : null;
+      var d = row ? cmpCostDelta(row.av, row.bv) : null;
       if (!d) return base;
-      var tone = d.up ? deltaUp() : deltaDn();
-      return base + "<div style=\"margin-top:6px;color:" + tone + ";font-family:" + monoFont() + ";font-weight:600\">"
+      return base + "<div style=\"margin-top:6px;color:" + d.color + ";font-family:" + monoFont() + ";font-weight:600\">"
         + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
     };
     var costOpt = {
       color: [chartBrand(), chartGreen()],
       tooltip: Object.assign({ trigger: "axis", axisPointer: { type: "shadow" }, formatter: costTip }, chartTip()),
       legend: chartLegendWithDelta([leftName, rightName], costDeltas.legendNames),
-      grid: { left: 8, right: 128, top: 12, bottom: 40, containLabel: true },
+      grid: { left: 8, right: 176, top: 12, bottom: 40, containLabel: true },
       xAxis: valueAxis(t("元", "CNY")),
       yAxis: catAxis(costCats, { inverse: true }),
       series: [
