@@ -729,8 +729,9 @@
       var cat = cats[i];
       markData.push({
         name: d.text,
-        // 锚在左右端值中点：落在分组条缝隙与虚线中段，避开条端金额字
-        coord: [(av + bv) / 2, cat],
+        // 锚在横条右侧端点：不随涨跌方向切换锚点，避免遮挡左侧值/标签
+        // 右侧端点在数值坐标上等价于“更靠右”的那个值
+        coord: [Math.max(av, bv), cat],
         symbol: "circle",
         symbolSize: 1,
         itemStyle: { color: "transparent", borderWidth: 0 },
@@ -2326,15 +2327,22 @@
         return '<button type="button" class="todo-chip' + (filter === bk.id ? " is-on" : "") + '" data-act="todo-filter" data-bucket="' + bk.id + '">'
           + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>";
       }).join("") + "</div>";
-    var html = buckets.map(function (bk) {
-      if (filter && filter !== bk.id) return "";
+    var sections = [];
+    buckets.forEach(function (bk) {
+      if (filter && filter !== bk.id) return;
       var shut = !!S.ui.todoShut[bk.id];
       if (filter === bk.id) shut = false;
       var list = bk.items.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
-      return '<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
+      sections.push('<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
         + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
         + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>"
-        + '<div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>";
+        + '<div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>");
+    });
+    var sep = '<div class="todo-mid-sep" aria-hidden="true"></div>';
+    var insertPos = Math.floor(sections.length / 2);
+    var html = sections.map(function (s, i) {
+      // 在待办列表中间插入淡淡分割线；不影响筛选区与统计（统计在 chips 内）。
+      return (sections.length >= 2 && i === insertPos ? sep : "") + s;
     }).join("");
     return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
       + chips + '<div class="todo-buckets">' + html + "</div>";
@@ -2851,13 +2859,18 @@
               + '<span class="mono">' + esc(stageShort(Q.stages[st])) + (ext ? " · " + t("已对外", "External") : "") + "</span></a>";
           }).join("") : '<span class="arch-empty">' + t("尚未建报价", "No quotation yet") + "</span>";
           var acts = quoted
-            ? ('<button type="button" class="btn btn-sm" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>"
-              + '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>")
-            : ('<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("发起报价", "Start Quote") + "</button>");
-          return '<div class="arch-proj"><div class="arch-proj-id"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + "</span>"
-            + '<div class="mist" style="margin-top:4px;font-size:12px">' + esc(p.name) + "</div>"
-            + '<div class="arch-vers">' + vers + "</div></div>"
-            + '<div class="arch-acts">' + acts + "</div></div>";
+            ? '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>"
+            : '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("发起报价", "Start Quote") + "</button>";
+          var openAttrs = quoted
+            ? ' data-act="go" data-latest="1" data-hash="#/p/' + p.id + '"'
+            : "";
+          return '<div class="arch-proj"' + openAttrs + ">"
+            + '<div class="arch-proj-id"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + "</span></div>"
+            + '<div class="arch-proj-right">'
+              + '<div class="arch-proj-desc mist">' + esc(p.name) + "</div>"
+              + '<div class="arch-vers">' + vers + "</div>"
+              + '<div class="arch-acts">' + acts + "</div>"
+            + "</div></div>";
         }).join("");
         return '<div class="arch-cust"><h3>' + esc(cust) + "</h3>" + rows + "</div>";
       }).join("");
@@ -4995,15 +5008,15 @@
     if (!tabs || !tabs.length) return "";
     var map = (S.ui && S.ui.sectionTab) || {};
     var cur = map[storeKey] || "";
-    if (!tabs.some(function (t) { return t.id === cur; })) cur = tabs[0].id;
-    var btns = tabs.map(function (t) {
-      var on = t.id === cur;
-      var gap = !!t.gap || (!!t.html && t.html.indexOf('class="mark"') >= 0);
+    if (!tabs.some(function (tab) { return tab.id === cur; })) cur = tabs[0].id;
+    var btns = tabs.map(function (tab) {
+      var on = tab.id === cur;
+      var gap = !!tab.gap || (!!tab.html && tab.html.indexOf('class="mark"') >= 0);
       return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + (gap ? " is-gap" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '"'
         + (gap ? ' title="' + esc(t("本页签有缺项", "Missing items in this tab")) + '"' : "")
-        + ' data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(t.id) + '">'
+        + ' data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(tab.id) + '">'
         + (gap ? '<i class="tab-gap-dot" aria-hidden="true"></i>' : "")
-        + esc(t.label) + "</button>";
+        + esc(tab.label) + "</button>";
     }).join("");
     var panel = "";
     for (var i = 0; i < tabs.length; i++) {
@@ -7569,7 +7582,7 @@
     var pageEl = document.querySelector(".page");
     var inws = document.querySelector(".inws-scroll");
     if (pageEl) pageEl.scrollTop = pos.page || 0;
-    /* Input view: .page-input is overflow:hidden; .inws-scroll owns the form scroll. */
+    /* Input view: the form grows with its content; .page owns the scroll. */
     if (inws && pos.inws != null) inws.scrollTop = pos.inws;
   }
   function viewMissing() {
@@ -7584,7 +7597,7 @@
     cascadeToken += 1;
     clearTimeout(popHideTimer);
     popHideTimer = 0;
-    /* Scroll owners: .page (most views) and .inws-scroll (input form). Keep both across
+    /* Scroll owner is .page, including the input form. Keep it across
        same-identity re-renders (overlay / drawer / picker / gap panel / ver menu). */
     var pos = { page: 0, inws: null };
     var key = viewKey();

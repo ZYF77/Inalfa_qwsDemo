@@ -1549,7 +1549,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
   background: var(--pending-ink);
   vertical-align: middle;
 }
-/* Nested panels must not create a second scrollbar; page / inws-scroll owns scroll */
+/* Nested panels must not create a second scrollbar; .page owns scroll */
 .tab-panel { min-width: 0; flex: 1; overflow: visible; }
 .section-panel { margin: 0 0 16px; }
 .pending-tag {
@@ -1922,14 +1922,15 @@ input:not([type="checkbox"]):not([type="radio"]) {
 }
 .side .mist, .side .side-none, .side .side-leaf.is-past:not([data-cur]) { color: var(--mist); }
 .side .side-link { color: var(--ink); }
-.side .side-link:hover { background: var(--hover); }
+.side .side-link:hover { background: color-mix(in srgb, var(--primary) 6%, var(--side)); }
 .side .side-link[data-trail], .side .side-link[data-cur] {
-  color: var(--ink);
-  background: var(--card-alt);
+  color: var(--primary);
+  background: transparent;
   font-weight: 600;
 }
 .side .side-link .ico { color: var(--mist); }
-.side .side-link[data-trail] .ico { color: var(--accent); }
+.side .side-link[data-trail] .ico,
+.side .side-link[data-cur] .ico { color: var(--primary); }
 .side .side-toggle { color: var(--mist); }
 .side .side-leaves { border-left-color: var(--line); }
 .side .side-quote-k, .side .side-quote-stage { color: var(--mist); }
@@ -1957,7 +1958,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
   transition: background-color 140ms ease, color 140ms ease;
 }
 .side-toggle:hover { background: var(--hover); color: var(--ink); }
-.side-nav { position: relative; flex: 1; min-height: 0; padding: 0 var(--s2) var(--s4); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.side-nav { position: relative; flex: 1; min-height: 0; padding: 8px var(--s2) var(--s4); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .side-body { position: relative; z-index: 1; }
 .side-list, .side-projs, .side-leaves { list-style: none; margin: 0; padding: 0; }
 .side-list > li + li { margin-top: var(--s1); }
@@ -1988,7 +1989,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
   right: var(--s2);
   height: 0;
   border-radius: 8px;
-  background: var(--card-alt);
+  background: color-mix(in srgb, var(--primary) 12%, var(--side));
   opacity: 0;
   transform: translateY(0);
   pointer-events: none;
@@ -2002,7 +2003,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
   align-items: center;
   gap: var(--s3);
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--s3) 0 15px;
   border: 0;
   border-radius: 8px;
@@ -2014,10 +2015,12 @@ input:not([type="checkbox"]):not([type="radio"]) {
   overflow: hidden;
   transition: background-color 140ms ease, color 140ms ease;
 }
-.side-link:hover { background: var(--hover); }
+.side-link:hover { background: color-mix(in srgb, var(--primary) 6%, var(--side)); }
+.side-link > .ico { width: 18px; height: 18px; }
 .side-link .ico { flex: none; color: var(--mist); transition: color 160ms ease; }
-.side-link[data-trail], .side-link[data-cur] { color: var(--ink); font-weight: 600; }
-.side-link[data-trail] .ico { color: var(--accent); }
+.side-link[data-trail], .side-link[data-cur] { color: var(--primary); font-weight: 600; }
+.side-link[data-trail] .ico,
+.side-link[data-cur] .ico { color: var(--primary); }
 .side-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity 160ms ease; }
 .side-badge {
   flex: none;
@@ -2183,16 +2186,15 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   padding-bottom: 8px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Same element as .page — keep the page as the scrollport. */
+  overflow: auto;
 }
 .inws {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding-bottom: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 .inws-head {
   margin: 0;
@@ -2247,23 +2249,18 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .inws-cols {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
   margin-top: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--card);
   box-shadow: var(--shadow);
-  overflow: hidden;
+  overflow: visible;
 }
 .inws-main {
   min-width: 0;
   max-width: 100%;
   padding: var(--s4);
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  scrollbar-width: thin;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   background: transparent;
@@ -2299,11 +2296,8 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .inws .stage-tab.is-on { border-color: var(--line); }
 .inws .section-tabs .stage-tab.is-gap.is-on { border-color: rgba(138, 90, 43, 0.28); }
 .inws-scroll {
-  flex: 1;
   min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 .inws-main .leaf-title { margin: 0 0 6px; }
 .inws-main h2, .inws-main h3 { scroll-margin-top: calc(var(--topbar-h) + var(--head-h) + var(--s4)); }
@@ -3108,6 +3102,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-chip[data-bucket="done"] .mono { background: color-mix(in srgb, #6A7840 16%, #fff); color: #6A7840; }
 .todo-chip[data-bucket="archived"] .mono { background: color-mix(in srgb, var(--mist) 16%, var(--paper)); color: var(--mist); }
 .todo-buckets { display: flex; flex-direction: column; gap: 10px; }
+.todo-mid-sep { height: 1px; margin: 0 16px; background: var(--line); opacity: 0.7; }
 .todo-bucket {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -3487,7 +3482,13 @@ button.home-kpi { width: 100%; }
   gap: 8px;
 }
 .arch-sticky .arch-filters { margin-bottom: 0; }
-.arch-stack { display: flex; flex-direction: column; gap: 22px; }
+.arch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  /* 让档案页卡片列表左边缘与 `.page` 主容器左边界对齐 */
+  margin: 0 calc(-1 * var(--page-x));
+}
 .arch-sec-head {
   display: flex;
   align-items: baseline;
@@ -3497,14 +3498,14 @@ button.home-kpi { width: 100%; }
 }
 .arch-sec-head h2 { margin: 0; font-size: 16px; }
 .arch-cust {
-  margin: 0 0 14px;
-  padding: 12px 14px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
   border-radius: 12px;
   background: var(--paper);
   border: 1px solid var(--line);
 }
 .arch-cust > h3 {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-size: 13px;
   color: var(--mist);
   font-weight: 600;
@@ -3512,17 +3513,26 @@ button.home-kpi { width: 100%; }
 }
 .arch-proj {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 14px;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
   align-items: start;
-  padding: 10px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 .arch-proj:first-of-type { border-top: 0; padding-top: 0; }
+.arch-proj[data-act="go"] { cursor: pointer; }
 .arch-proj-id { min-width: 0; }
 .arch-proj-id .code { color: var(--mist); font-size: 12px; margin-left: 8px; }
 .arch-proj-id b { font-size: 15px; font-weight: 600; }
-.arch-vers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.arch-proj-right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.arch-proj-desc { margin: 0; line-height: 1.25; }
+.arch-vers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; justify-content: flex-end; }
 .arch-ver {
   display: inline-flex;
   align-items: center;
@@ -3551,7 +3561,7 @@ button.home-kpi { width: 100%; }
 .look-matrix { margin-top: 12px; }
 .look-meta { margin: 4px 0 8px; font-size: 12px; line-height: 1.55; color: var(--mist); }
 .look-matrix .kpi-row { margin-bottom: 12px; }
-/* Single scroll owner: .page (or .inws-scroll on input). Year tables keep .year-scroll. */
+/* Single scroll owner: .page, including the input form. Year tables keep .year-scroll. */
 .work .main { min-width: 0; overflow: visible; max-height: none; }
 .work { align-items: stretch; }
 .panel-scroll, .tab-panel { min-height: 0; }
@@ -3581,6 +3591,7 @@ button.home-kpi { width: 100%; }
   .todo { grid-template-columns: 72px minmax(0, 1fr) auto; }
   .todo .who-row, .todo .todo-meta { grid-column: 1 / -1; }
   .arch-proj { grid-template-columns: 1fr; }
+  .arch-proj-right { align-items: flex-start; }
   .arch-acts { justify-content: flex-start; }
   .vrail { width: 56px; }
 }
