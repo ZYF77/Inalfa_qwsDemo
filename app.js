@@ -2382,9 +2382,15 @@
     var stats = boardStats();
     var stageCounts = stats.stageCounts;
     var avg = pcts.length ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length) : 0;
+    var nearN = 0;
+    Q.projects.forEach(function (p) {
+      if (!hasQuotes(p) || quoteSettled(p)) return;
+      if (dueKind(p.due) === "near") nearN += 1;
+    });
     var counts = '<ul class="num-strip" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
       + "<li><span class=\"mist\">" + t("在办", "Active") + "</span><b class=\"mono\">" + stats.activeN + "</b></li>"
       + "<li><span class=\"mist\">" + t("均进度", "Avg Progress") + "</span><b class=\"mono\">" + avg + "%</b></li>"
+      + "<li><span class=\"mist\">" + t("临期", "Due Soon") + "</span><b class=\"mono is-near\">" + nearN + "</b></li>"
       + "<li><span class=\"mist\">" + t("已报价", "Quoted") + "</span><b class=\"mono\">" + stats.quotedN + "</b></li>"
       + "<li><span class=\"mist\">" + t("审批中", "In Approval") + "</span><b class=\"mono\">" + stats.approvalN + "</b></li>"
       + "</ul>";
@@ -2561,25 +2567,19 @@
     var meta = Q.costModules.filter(function (m) { return m.id === S._lookMod; })[0];
     if (!meta) return "";
     var f = bag(p.id)[meta.id] || {};
-    var money = moduleMoney(p, meta);
     var gaps = moduleGaps(meta, f);
     var who = assignLabel(bag(p.id).assign[meta.role], roleName(meta.role));
     var gapN = gaps.length;
     var status = gapN ? t("缺 " + gapN + " 项", gapN + " missing") : t("已齐", "Complete");
-    var totalInner = money == null
-      ? ((blank(f.sampleTotal) || f.sampleTotal === "—") ? blankTag() : '<b class="mono">' + esc(f.sampleTotal) + "</b>")
-      : '<b class="mono">' + esc(money2(money)) + "</b>";
     var title = modName(meta);
     var enHint = isEn() ? "" : '<span class="pop-en mist">' + esc(meta.en) + "</span>";
-    /* Flat modal: title + status + close, then total/owner, then plain detail list (no bubble rail / nested card). */
     return '<div class="overlay" data-act="close-overlay"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" data-stop="1">'
       + '<div class="pop-head"><div class="pop-title"><h2>' + esc(title) + '</h2>'
       + '<span class="stage-badge' + (gapN ? " is-gap" : "") + '">' + esc(status) + "</span></div>"
       + '<button type="button" class="btn btn-sm" data-act="close-overlay">' + t("关闭", "Close") + "</button></div>"
-      + '<p class="pop-sum"><span>' + t("合计", "Total") + "</span> " + totalInner + ' · <span class="mist">' + esc(who) + "</span>"
+      + '<p class="pop-sum"><span class="mist">' + esc(who) + "</span>"
       + (enHint ? " · " + enHint : "") + "</p>"
-      + '<div class="pop-section"><p class="pop-section-lab">' + esc(t("模块明细", "Module detail")) + "</p>"
-      + moduleDetail(p, meta, true) + "</div></div></div>";
+      + '<div class="pop-section">' + moduleLook(p, meta) + "</div></div></div>";
   }
   function newProjectOverlay() {
     var draft = (S.ui && S.ui.newProject) || {};
@@ -2743,7 +2743,8 @@
       : '<span class="en">' + esc(f.en) + star + mark + '</span><span class="zh">' + esc(f.zh) + "</span>";
     if (f.kind === "ro") return '<div class="field' + spanCls + '">' + label + '<p class="ro">' + esc(sampleTxt(value || f.sample) || "—") + "</p></div>";
     if (f.kind === "over") {
-      return '<div class="field' + spanCls + '">' + label + '<p class="ro">' + t("默认 ", "Default ") + esc(sampleTxt(f.sample) || "—") + '</p><input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" aria-label="' + esc(f.en) + '" /></div>';
+      var hint = t("默认 ", "Default ") + (sampleTxt(f.sample) || "—");
+      return '<label class="field' + spanCls + '">' + label + '<input data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" value="' + esc(value || "") + '" placeholder="' + esc(hint) + '" aria-label="' + esc(f.en) + '" /></label>';
     }
     if (long) {
       return '<label class="field' + spanCls + '">' + label + '<textarea rows="3" data-bind="prep.' + f.key + '" data-focus="prep.' + f.key + '" aria-label="' + esc(f.en) + '">' + esc(value || "") + "</textarea></label>";
@@ -4460,18 +4461,301 @@
     if (tab === "param") html += '<section class="group"><h3>' + esc(t("注释区", "Notes")) + "</h3></section>";
     return '<article class="sheet look-card">' + lookHead(p, 0, tab, title) + html + "</article>";
   }
-  function yearMatrixTable(years, rows) {
-    var head = '<tr><th class="sticky">' + t("指标", "Metric") + "</th>" + years.map(function (y) {
-      return '<th class="num">' + y + "</th>";
-    }).join("") + "</tr>";
+  function yearGet(map, y) {
+    if (map == null || y == null || typeof map !== "object") return undefined;
+    var keys = [y, String(y)];
+    var n = Number(y);
+    if (String(n) === String(y) && !isNaN(n)) keys.push(n);
+    var i;
+    for (i = 0; i < keys.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(map, keys[i])) continue;
+      var v = map[keys[i]];
+      if (v == null || blank(v) || v === "—") continue;
+      return v;
+    }
+    return undefined;
+  }
+  function show(v) {
+    if (v == null || blank(v) || v === "—") return "—";
+    return String(v);
+  }
+  function quoteCcy(p) {
+    var prep = ((bag(p.id) || {}).prep) || {};
+    return blank(prep.currency) ? "" : String(prep.currency);
+  }
+  function withCcy(p, zh, en) {
+    var name = t(zh, en);
+    var c = quoteCcy(p);
+    return c ? name + " · " + c : name;
+  }
+  function mapHas(years, map) {
+    return (years || []).some(function (y) { return finite(yearGet(map, y)) != null; });
+  }
+  function finite(v) {
+    if (v == null || blank(v) || v === "—") return null;
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+  function addMaps(years, maps) {
+    var out = {};
+    (years || []).forEach(function (y) {
+      var s = 0;
+      var hit = false;
+      (maps || []).forEach(function (map) {
+        var n = finite(yearGet(map, y));
+        if (n == null) return;
+        s += n;
+        hit = true;
+      });
+      if (hit) out[y] = money2(s);
+    });
+    return out;
+  }
+  function foldYears(years, map, mode, asInt) {
+    var s = 0;
+    var hit = false;
+    var mx = null;
+    (years || []).forEach(function (y) {
+      var n = finite(yearGet(map, y));
+      if (n == null) return;
+      hit = true;
+      s += n;
+      if (mx == null || n > mx) mx = n;
+    });
+    if (!hit) return "—";
+    var picked = mode === "max" ? mx : s;
+    return asInt ? intStr(picked) : money2(picked);
+  }
+  function foldWeighted(years, map, weight, asInt) {
+    var acc = 0;
+    var wsum = 0;
+    (years || []).forEach(function (y) {
+      var n = finite(yearGet(map, y));
+      var wn = finite(yearGet(weight, y));
+      if (n == null || wn == null || !wn) return;
+      acc += n * wn;
+      wsum += wn;
+    });
+    if (!wsum) return "—";
+    return asInt ? intStr(acc / wsum) : money2(acc / wsum);
+  }
+  function rowTotalText(years, row) {
+    if (!row || !row.total) return "—";
+    if (row.total === "sum") return foldYears(years, row.map, "sum", row.int);
+    if (row.total === "max") return foldYears(years, row.map, "max", row.int);
+    if (row.total === "weighted") return foldWeighted(years, row.map, row.weight, row.int);
+    return "—";
+  }
+  function yearMatrixTable(years, rows, opts) {
+    opts = opts || {};
+    years = years || [];
+    rows = rows || [];
+    var showTotal = !!rows.some(function (row) { return row && row.total; });
+    var span = 1 + years.length + (showTotal ? 1 : 0);
+    var head = '<tr><th class="sticky">' + esc(opts.head || t("指标", "Metric")) + "</th>" + years.map(function (y) {
+      return '<th class="num">' + esc(y) + "</th>";
+    }).join("") + (showTotal ? '<th class="num total-end">' + esc(opts.totalLabel || t("合计", "Total")) + "</th>" : "") + "</tr>";
     var body = rows.map(function (row) {
-      return '<tr' + (row.calc ? ' class="is-calc"' : "") + '><th class="sticky">' + esc(row.label) + "</th>" + years.map(function (y) {
-        var map = row.map || {};
-        var val = map[y] != null && String(map[y]) !== "" ? map[y] : "—";
-        return '<td class="num mono">' + esc(val) + "</td>";
-      }).join("") + "</tr>";
+      if (!row) return "";
+      if (row.group) {
+        return '<tr class="is-group"><th class="sticky" colspan="' + span + '">' + esc(row.label || "") + "</th></tr>";
+      }
+      var cls = row.result ? "is-result" : (row.calc ? "is-calc" : "");
+      var cells = years.map(function (y) {
+        var val = yearGet(row.map, y);
+        return '<td class="num mono">' + esc(val == null ? "—" : val) + "</td>";
+      }).join("");
+      var totalCell = showTotal ? '<td class="num mono total-end">' + esc(rowTotalText(years, row)) + "</td>" : "";
+      return '<tr' + (cls ? ' class="' + cls + '"' : "") + '><th class="sticky">' + esc(row.label || "") + "</th>" + cells + totalCell + "</tr>";
     }).join("");
     return '<div class="year-scroll look-matrix"><table class="sheet-table">' + head + body + "</table></div>";
+  }
+  function lookBlock(title, body) {
+    return '<section class="zone"><h3>' + esc(title) + "</h3>" + body + "</section>";
+  }
+  function plainTable(headers, rows) {
+    var head = "<tr>" + (headers || []).map(function (h, i) {
+      return '<th class="' + (i ? "num" : "sticky") + '">' + esc(h) + "</th>";
+    }).join("") + "</tr>";
+    var body = (rows || []).map(function (row) {
+      var cls = row.result ? "is-result" : (row.calc ? "is-calc" : "");
+      var cells = (row.cells || []).map(function (c) {
+        return '<td class="num mono">' + esc(show(c)) + "</td>";
+      }).join("");
+      return '<tr' + (cls ? ' class="' + cls + '"' : "") + '><th class="sticky">' + esc(row.label || "") + "</th>" + cells + "</tr>";
+    }).join("");
+    return '<div class="year-scroll look-matrix"><table class="sheet-table">' + head + body + "</table></div>";
+  }
+  function sumShown(list) {
+    var s = 0;
+    var hit = false;
+    (list || []).forEach(function (v) {
+      var n = finite(v);
+      if (n == null) return;
+      s += n;
+      hit = true;
+    });
+    return hit ? money2(s) : "—";
+  }
+  var AMORT_KEYS = ["tooling", "rest", "engineering", "racks", "prelaunch", "specific", "generic"];
+  var AMORT_LABELS = [
+    ["Supplier Tooling", "供应商工装"],
+    ["Rest of Supplier investment", "其余供应商投资"],
+    ["Engineering", "工程"],
+    ["Outbound Racks", "出货料架"],
+    ["Pre/Launch costs", "投产前成本"],
+    ["Specific equipment/investment", "专用设备投资"],
+    ["Generic(incl reuse) equipment/investment", "通用（含利旧）设备投资"]
+  ];
+  var REIMB_CATS = [
+    "Supplier Tooling",
+    "Rest of Supplier investment",
+    "Development (PM,R&D)",
+    "Outbound & In-house Racks",
+    "Pre-Launch Costs",
+    "Specific equipment/investment",
+    "Generic(incl reuse) equipment/investment"
+  ];
+  var DEV_ROLE_NAMES = [
+    "Program Management",
+    "CAD Engineering (internal)",
+    "CAD Outsourcing (external)",
+    "Project Engineering",
+    "Electrical Engineering (internal)",
+    "Electrical Engineering (external)",
+    "Test Engineering",
+    "CAE Engineering",
+    "Resident Engineering",
+    "Proto Engineering",
+    "Sales Design Team"
+  ];
+  var DEV_DIRECT_NAMES = [
+    "Prototype - Internal Tools",
+    "Prototype - Internal Parts",
+    "Sample cost - saleable",
+    "Sample cost - non-saleable",
+    "Testing - Materials",
+    "Testing Machine cost",
+    "FuSa engineering cost",
+    "Electrical Materials",
+    "Electric Development supplier",
+    "Outsourced expenses (testing)",
+    "Travel Costs"
+  ];
+  var SCM_CAPEX_NAMES = [
+    "Outbound Racks",
+    "Reused Racks for outbound",
+    "In-House Racks",
+    "Reused Racks for In-house",
+    "DOLLY",
+    "EPPs",
+    "EPP mold",
+    "Other Capex"
+  ];
+  var INVEST_NAMES = ["Tooling", "Supplier Gage", "Packaging", "Test", "Other Costs"];
+  function amortSlice(obj, key) {
+    return (obj && obj[key]) || {};
+  }
+  function namedYear(obj, name) {
+    if (!obj || name == null) return {};
+    if (obj[name] && typeof obj[name] === "object") return obj[name];
+    return {};
+  }
+  function directCostMap(f, name) {
+    var list = (f && f.direct) || [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i] && list[i].name === name) return list[i].year || {};
+    }
+    return {};
+  }
+  function volPack(p) {
+    var v = ((bag(p.id) || {}).volume) || {};
+    var years = yearsOf(p);
+    return { v: v, years: years, c: volumeCalc(Object.assign({}, v, { years: years })) };
+  }
+  function chainMap(v, map) {
+    return blank(v && v.basePrice) ? {} : (map || {});
+  }
+  function consLineAmt(r) {
+    if (r && !blank(r.lineTotal) && r.lineTotal !== "—") return { text: String(r.lineTotal), n: num(r.lineTotal), ok: true };
+    if (r && !(blank(r.qty) && blank(r.price))) {
+      var n = num(r.qty) * num(r.price);
+      return { text: money2(n), n: n, ok: true };
+    }
+    return { text: "—", n: 0, ok: false };
+  }
+  function consUnitSum(p) {
+    var rows = (((bag(p.id) || {}).cons) || {}).rows || [];
+    var s = 0;
+    var hit = false;
+    rows.forEach(function (r) {
+      var amt = consLineAmt(r);
+      if (!amt.ok) return;
+      s += amt.n;
+      hit = true;
+    });
+    return hit ? s : null;
+  }
+  function consumableYearMap(p, years, internal, stored) {
+    var unit = consUnitSum(p);
+    var out = {};
+    (years || []).forEach(function (y) {
+      var raw = yearGet(stored, y);
+      if (raw != null) { out[y] = raw; return; }
+      var inn = yearGet(internal, y);
+      if (inn == null) return;
+      if (num(inn) === 0) out[y] = "0";
+      else out[y] = money2(unit == null ? 0 : unit);
+    });
+    return out;
+  }
+  function parseSopMonth(s) {
+    var str = String(s || "").trim();
+    var m = str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (m) {
+      var a = Number(m[1]);
+      var b = Number(m[2]);
+      var month = b;
+      if (a > 12) month = b;
+      else if (b > 12) month = a;
+      if (month < 1 || month > 12) return null;
+      return { y: Number(m[3]), m: month };
+    }
+    m = str.match(/^(\d{4})[\/\-.](\d{1,2})/);
+    if (!m) return null;
+    var month2 = Number(m[2]);
+    if (month2 < 1 || month2 > 12) return null;
+    return { y: Number(m[1]), m: month2 };
+  }
+  function shiftMonth(y, m, delta) {
+    var idx = y * 12 + (m - 1) + delta;
+    var yy = Math.floor(idx / 12);
+    var mm = idx % 12;
+    if (mm < 0) { mm += 12; yy -= 1; }
+    var mm1 = mm + 1;
+    return yy + "-" + (mm1 < 10 ? "0" : "") + mm1;
+  }
+  function sopMonthCols(p) {
+    var prep = ((bag(p.id) || {}).prep) || {};
+    var sop = parseSopMonth(prep.sop);
+    if (!sop) return [];
+    var cols = [];
+    var i;
+    for (i = -12; i <= 6; i++) cols.push(shiftMonth(sop.y, sop.m, i));
+    return cols;
+  }
+  function isTotalName(name) {
+    return /total/i.test(String(name || ""));
+  }
+  function yearBits(years, map) {
+    var bits = [];
+    (years || []).forEach(function (y) {
+      var v = yearGet(map, y);
+      if (v == null) return;
+      bits.push(y + " " + v);
+    });
+    return bits.join("、");
   }
   function s1ResultChart(tab, years, v, c) {
     if (!years || !years.length) return "";
@@ -4523,46 +4807,366 @@
       ]
     }, 280);
   }
+  function volumeMeta(p, v, years) {
+    var ccy = quoteCcy(p);
+    var base = blank(v.basePrice) ? "—" : (v.basePrice + (ccy ? " " + ccy : ""));
+    var bits = [
+      t("周产能", "Weekly capacity") + " " + esc(show(v.capWeekDefault)),
+      t("年工作周", "Work weeks") + " " + esc(show(v.weeksDefault)),
+      t("基价", "Base price") + " " + esc(base)
+    ];
+    var capOver = yearBits(years, v.capWeek);
+    var wkOver = yearBits(years, v.weeks);
+    var ltaB = yearBits(years, v.ltaBase);
+    var ltaN = yearBits(years, v.ltaNet);
+    var extra = "";
+    if (capOver) extra += " · " + t("周产能分年", "Capacity by year") + " " + esc(capOver);
+    if (wkOver) extra += " · " + t("工作周分年", "Weeks by year") + " " + esc(wkOver);
+    if (ltaB) extra += " · " + t("基价年降%", "LTA % on base") + " " + esc(ltaB);
+    if (ltaN) extra += " · " + t("净报价年降%", "LTA % on net") + " " + esc(ltaN);
+    return '<p class="look-meta mist">' + bits.join(" · ") + extra + "</p>";
+  }
+  function pctShown(v, years) {
+    var map = {};
+    (years || []).forEach(function (y) {
+      var raw = yearGet(v.internalPct, y);
+      if (raw != null) map[y] = raw;
+      else if (!blank(v.internalPctDefault)) map[y] = v.internalPctDefault;
+    });
+    return map;
+  }
+  function amortRows(years, obj, weight) {
+    return AMORT_KEYS.map(function (key, i) {
+      return {
+        label: t(AMORT_LABELS[i][1], AMORT_LABELS[i][0]),
+        map: amortSlice(obj, key),
+        total: "weighted",
+        weight: weight
+      };
+    });
+  }
   function volumeLookTab(p, tab) {
-    var v = bag(p.id).volume || {};
-    var years = yearsOf(p);
-    var c = volumeCalc(Object.assign({}, v, { years: years }));
+    var pack = volPack(p);
+    var v = pack.v;
+    var years = pack.years;
+    var c = pack.c;
     var title = tab === "price" ? t("单价", "Price") : (tab === "rev" ? t("收入", "Revenue") : t("量纲", "Volume"));
     var body = "";
     if (tab === "price") {
-      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("基价（含年降）", "Base Price (including LTA)") + '</div><div class="mono">' + esc(v.basePrice || "—") + "</div></article>"
-        + '<article class="kpi"><div class="mist">' + t("净报价均价", "Avg Net Quoted Price") + '</div><div class="mono">' + esc((function () {
-          var sum = 0; var n = 0;
-          years.forEach(function (y) { var x = num(c.net && c.net[y]); if (c.net && !blank(c.net[y])) { sum += x; n += 1; } });
-          return n ? money2(sum / n) : "—";
-        })()) + "</div></article></div>"
-        + yearMatrixTable(years, [
-          { label: t("净报价销售价", "Net Quoted Sales Price"), map: c.net, calc: true },
-          { label: t("年降 %", "LTA %"), map: (v.ltaBase || {}), calc: false }
-        ]);
+      var piece = addMaps(years, AMORT_KEYS.map(function (key) { return amortSlice(v.amort, key); }));
+      body = yearMatrixTable(years, [
+        { label: t("年降后基价", "Base Price (including LTA)"), map: chainMap(v, c.baseAfter), calc: true, total: "weighted", weight: c.internal },
+        { label: t("基价年降金额", "LTA on base price"), map: chainMap(v, c.ltaBaseAmt), calc: true, total: "sum" },
+        { label: t("净报价年降金额", "LTA on Quoted Sales Price"), map: chainMap(v, c.ltaNetAmt), calc: true, total: "sum" }
+      ].concat(amortRows(years, v.amort, c.internal)).concat([
+        { label: t("件价摊销", "Piece Price Amortization"), map: piece, calc: true, total: "weighted", weight: c.internal },
+        { label: t("净报价", "Net Quoted Sales Price"), map: chainMap(v, c.net), result: true, total: "weighted", weight: c.internal }
+      ]));
     } else if (tab === "rev") {
-      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("收入合计", "Total Revenue") + '</div><div class="mono">' + esc((function () {
-        var sum = 0; var any = false;
-        years.forEach(function (y) { if (c.revenue && !blank(c.revenue[y])) { sum += num(c.revenue[y]); any = true; } });
-        return any ? money2(sum) : "—";
-      })()) + "</div></article></div>"
-        + yearMatrixTable(years, [
-          { label: t("年度收入", "Total Revenue"), map: c.revenue, calc: true },
-          { label: t("客户量纲", "Customer Volume"), map: v.customer, calc: false },
-          { label: t("净报价", "Net Price"), map: c.net, calc: true }
-        ]);
+      var baseRev = chainMap(v, c.revenue);
+      var revMaps = AMORT_KEYS.map(function (key) { return amortSlice(v.amortRevenue, key); });
+      var totalRev = addMaps(years, [baseRev].concat(revMaps));
+      var hasAmortRev = revMaps.some(function (map) { return mapHas(years, map); });
+      var tto = hasAmortRev ? ttoMap(p, years, totalRev) : {};
+      var intoRows = AMORT_KEYS.map(function (key, i) {
+        return {
+          label: t(AMORT_LABELS[i][1], AMORT_LABELS[i][0]),
+          map: intoPiece(years, amortSlice(v.amortRevenue, key), c.internal),
+          total: "weighted",
+          weight: c.internal
+        };
+      });
+      var intoSum = addMaps(years, intoRows.map(function (row) { return row.map; }));
+      body = yearMatrixTable(years, [
+        { label: t("基价收入", "Base Price Revenue"), map: baseRev, total: "sum" }
+      ].concat(AMORT_KEYS.map(function (key, i) {
+        return { label: t(AMORT_LABELS[i][1], AMORT_LABELS[i][0]), map: amortSlice(v.amortRevenue, key), total: "sum" };
+      })).concat([
+        { label: t("收入合计", "Total Revenue"), map: totalRev, result: true, total: "sum" },
+        { label: "TTO", map: tto, result: true, total: "sum" }
+      ]))
+        + lookBlock(t("摊进件价", "Piece price in unit"), yearMatrixTable(years, intoRows.concat([
+          { label: t("摊进件价合计", "Piece price in unit total"), map: intoSum, calc: true, total: "weighted", weight: c.internal }
+        ])));
     } else {
-      body = '<div class="kpi-row"><article class="kpi"><div class="mist">' + t("客户计划量纲", "Customer Planning Volume") + '</div><div class="mono">' + esc(c.customerTotal) + '</div></article>'
-        + '<article class="kpi"><div class="mist">' + t("内部计划量纲", "Internal Planning Volume") + '</div><div class="mono">' + esc(c.internalTotal) + '</div></article>'
-        + '<article class="kpi"><div class="mist">' + t("最大产能计划量纲", "Max Capacity Planning Volume") + '</div><div class="mono">' + esc(c.maxTotal) + "</div></article></div>"
-        + yearMatrixTable(years, [
-          { label: t("客户计划量纲", "Customer Planning Volume"), map: v.customer, calc: false },
-          { label: t("内部计划量纲", "Internal Planning Volume"), map: c.internal, calc: true },
-          { label: t("最大产能计划量纲", "Max Capacity Planning Volume"), map: c.maxCap, calc: true }
-        ]);
+      body = yearMatrixTable(years, [
+        { label: t("客户计划量纲", "Customer Planning Volume"), map: v.customer, total: "sum", int: true },
+        { label: t("内部量纲比例", "Internal Planning Volume %"), map: pctShown(v, years) },
+        { label: t("内部计划量纲", "Internal Planning Volume"), map: c.internal, calc: true, total: "sum", int: true },
+        { label: t("累计内部计划量纲", "Cumulative Internal Planning Volume"), map: c.cumulative, calc: true, total: "max", int: true },
+        { label: t("最大产能计划量纲", "Max Capacity Planning Volume"), map: c.maxCap, calc: true, total: "sum", int: true }
+      ]);
     }
     var which = tab === "price" || tab === "rev" ? tab : "vol";
-    return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + s1ResultChart(which, years, v, c) + body + "</article>";
+    return '<article class="sheet look-card">' + lookHead(p, 2, tab, title) + volumeMeta(p, v, years) + s1ResultChart(which, years, v, c) + body + "</article>";
+  }
+  function intoPiece(years, revMap, internal) {
+    var out = {};
+    (years || []).forEach(function (y) {
+      var revN = finite(yearGet(revMap, y));
+      var innN = finite(yearGet(internal, y));
+      if (revN == null || innN == null || innN === 0) return;
+      out[y] = money2(revN / innN);
+    });
+    return out;
+  }
+  function ttoMap(p, years, totalRev) {
+    var cash = (((bag(p.id) || {}).reimb) || {}).cash || [];
+    var out = {};
+    (years || []).forEach(function (y) {
+      var revN = finite(yearGet(totalRev, y));
+      var s = revN == null ? 0 : revN;
+      var hit = revN != null;
+      var i;
+      for (i = 0; i < 6; i++) {
+        var cellN = finite(yearGet(cash[i], y));
+        if (cellN == null) continue;
+        s += cellN;
+        hit = true;
+      }
+      if (hit) out[y] = money2(s);
+    });
+    return out;
+  }
+  function lookMaterial(p) {
+    var f = ((bag(p.id) || {}).material) || {};
+    var pack = volPack(p);
+    var years = pack.years;
+    var buy = f.purchaseByYear || {};
+    var consMap = consumableYearMap(p, years, pack.c.internal, buy.consumables);
+    var eng = buy.engineering || {};
+    var total = addMaps(years, [consMap, eng]);
+    var rows = f.rows || [];
+    var note = rows.length
+      ? t("零件行在填写页，共 " + rows.length + " 行，不在这张表展开。", rows.length + " part rows stay on the edit page.")
+      : t("还没有零件行。零件明细在填写页。", "No part rows yet. Parts stay on the edit page.");
+    var invest = INVEST_NAMES.map(function (name, i) {
+      var list = f.investRows || [];
+      var hit = list.filter(function (r) { return r && r.name === name; })[0] || list[i] || {};
+      return { label: name, cells: [hit.cash, hit.amort] };
+    });
+    var lumpCash = sumShown(invest.map(function (r) { return r.cells[0]; }));
+    var lumpAmort = sumShown(invest.map(function (r) { return r.cells[1]; }));
+    invest.push({ label: t("一次性合计", "Lump sum"), cells: [lumpCash, lumpAmort], result: true });
+    return lookBlock(withCcy(p, "按年采购成本", "Total Purchase Cost per year"), yearMatrixTable(years, [
+      { label: t("合计（辅料与工程）", "Total (consumables + engineering)"), map: total, result: true, total: "sum" },
+      { label: t("制造辅料", "Manufacturing consumables"), map: consMap, total: "sum" },
+      { label: t("工程 BOM", "Engineering BOM"), map: eng, total: "sum" },
+      { label: t("外购 BOM", "Purchased BOM"), map: buy.purchased, total: "sum" },
+      { label: t("自制 BOM", "Manufactured BOM"), map: buy.manufactured, total: "sum" }
+    ]) + '<p class="hint">' + esc(note) + "</p>")
+      + lookBlock(withCcy(p, "进项运费", "Total Inbound Freight & Duty per year"), yearMatrixTable(years, [
+        { label: t("进项运费", "Inbound Freight & duty"), map: f.inboundByYear, total: "sum" }
+      ]))
+      + lookBlock(withCcy(p, "投资汇总", "Investment summary"), plainTable(
+        [t("行", "Item"), t("现金", "Cash Investment"), t("摊销", "Amortization")],
+        invest
+      ));
+  }
+  function lookLabor(p) {
+    var f = ((bag(p.id) || {}).labor) || {};
+    var pack = volPack(p);
+    var years = pack.years;
+    var weight = pack.c.internal;
+    var ops = (f.ops || []).filter(function (o) { return o && !blank(o.name); });
+    var brief = ops.map(function (o) {
+      return esc(o.name) + " · " + t("人数", "Operators") + " " + esc(show(o.operators)) + " · " + t("秒", "Seconds") + " " + esc(show(o.seconds));
+    }).join(" · ");
+    var meta = t("OEE", "OEE") + " " + esc(show(f.oee)) + "% · " + t("班次", "Shifts") + " " + esc(show(f.shifts));
+    var onsite = {};
+    years.forEach(function (y) { var v = onsiteFor(f, y, pack.c); if (!blank(v)) onsite[y] = v; });
+    var rows = ops.map(function (o) {
+      return { label: o.name, map: o.year, total: "weighted", weight: weight };
+    }).concat([
+      { label: t("净额合计", "Sum netto BOL cost"), map: f.sumNetto, calc: true, total: "weighted", weight: weight },
+      { label: t("工厂上浮 %", "Plant Uplift %"), map: f.uplift, total: "weighted", weight: weight },
+      { label: t("含上浮的 BOL", "BOL Cost including Uplift"), map: f.bolUplift, calc: true, total: "weighted", weight: weight },
+      { label: t("外协单件", "Outsourced assembly cost per piece"), map: f.outsourcePiece, total: "weighted", weight: weight },
+      { label: t("装配成本合计", "Total Assembly Cost"), map: f.totalAssembly, result: true, total: "weighted", weight: weight },
+      { label: t("节拍（秒）", "Takt time per year (in seconds)"), map: f.takt, total: "weighted", weight: weight }
+    ]);
+    return '<p class="look-meta mist">' + meta + (brief ? "<br>" + brief : "") + "</p>"
+      + lookBlock(withCcy(p, "装配成本", "Assembly cost"), yearMatrixTable(years, rows))
+      + lookBlock(t("现场服务", "On-site service"), '<p class="hint">' + esc(t("现场服务不计入装配成本合计。", "On-site service is not part of Total Assembly Cost.")) + "</p>" + yearMatrixTable(years, [
+        { label: t("系数", "Factor"), map: f.factor },
+        { label: t("每人年成本", "Annual Cost/FTE"), map: f.fte },
+        { label: t("现场服务单件", "On-site Service at Customer per unit"), map: onsite, calc: true },
+        { label: t("现场服务（存值）", "On-site stored"), map: f.onsiteRo }
+      ]));
+  }
+  function capexGroupMap(f, id, years) {
+    var list = (f.groups && f.groups[id]) || [];
+    var maps = list.map(function (r) { return (r && r.years) || {}; });
+    return addMaps(years, maps);
+  }
+  function lookCapex(p) {
+    var f = ((bag(p.id) || {}).capex) || {};
+    var totals = f.totals || {};
+    var years = yearsOf(p);
+    var generic = capexGroupMap(f, "generic", years);
+    var specific = capexGroupMap(f, "specific", years);
+    var idle = capexGroupMap(f, "idle", years);
+    var total = addMaps(years, [generic, specific, idle]);
+    var kpis = [
+      [t("总投资", "Total Capital Equipment/investment"), totals.total],
+      [t("新投", "New Investment"), totals.fresh],
+      [t("利旧", "Re-use (no cash)"), totals.reuse],
+      [t("通用", "Generic Equipment/investment"), totals.generic]
+    ].map(function (pair) {
+      return '<article class="kpi"><div class="mist">' + esc(pair[0]) + '</div><div class="mono">' + esc(show(pair[1])) + "</div></article>";
+    }).join("");
+    return '<div class="kpi-row">' + kpis + "</div>"
+      + lookBlock(withCcy(p, "按年设备", "Capital equipment by year"), yearMatrixTable(years, [
+        { label: t("通用", "Total Program Generic"), map: generic, total: "sum" },
+        { label: t("专用", "Total Program Specific"), map: specific, total: "sum" },
+        { label: t("闲置", "Total Idle Equipment"), map: idle, total: "sum" },
+        { label: t("设备合计", "Total Capital Equipment"), map: total, result: true, total: "sum" }
+      ]));
+  }
+  function devLines(names, pick) {
+    return names.map(function (name) {
+      return { label: name, map: pick(name), total: "sum" };
+    });
+  }
+  function lookDev(p) {
+    var f = ((bag(p.id) || {}).dev) || {};
+    var years = yearsOf(p);
+    var roleHours = devLines(DEV_ROLE_NAMES, function (name) { return namedYear(f.hoursByRole, name); });
+    var directHours = devLines(DEV_DIRECT_NAMES, function (name) { return namedYear(f.directHours, name); });
+    var roleCost = devLines(DEV_ROLE_NAMES, function (name) { return namedYear(f.costByRole, name); });
+    var directCost = devLines(DEV_DIRECT_NAMES, function (name) { return directCostMap(f, name); });
+    var hourTotal = addMaps(years, roleHours.concat(directHours).map(function (row) { return row.map; }));
+    var costTotal = addMaps(years, roleCost.concat(directCost).map(function (row) { return row.map; }));
+    var hourRows = [{ group: true, label: t("角色", "Roles") }].concat(roleHours)
+      .concat([{ group: true, label: t("直接费用", "Direct") }]).concat(directHours)
+      .concat([{ label: t("研发合计", "Total Development"), map: hourTotal, result: true, total: "sum" }]);
+    var costRows = [{ group: true, label: t("角色", "Roles") }].concat(roleCost)
+      .concat([{ group: true, label: t("直接费用", "Direct") }]).concat(directCost)
+      .concat([
+        { label: t("研发合计", "Total Development"), map: costTotal, result: true, total: "sum" },
+        { label: t("SOP 后支持", "RD support after SOP"), map: f.rdSupportCost, total: "sum" }
+      ]);
+    return lookBlock(t("研发小时", "Development hours"), yearMatrixTable(years, hourRows))
+      + lookBlock(withCcy(p, "研发成本", "Development cost"), yearMatrixTable(years, costRows));
+  }
+  function lookReimb(p) {
+    var f = ((bag(p.id) || {}).reimb) || {};
+    var years = yearsOf(p);
+    var cats = f.cats || [];
+    var life = REIMB_CATS.map(function (name, i) {
+      var c = cats[i] || {};
+      return { label: c.name || name, cells: [c.totalCost, c.type, c.pieces, c.pieceRo, c.totalReimb, c.covered] };
+    });
+    var summed = [0, 2, 4, 5].map(function (idx) {
+      return sumShown(life.map(function (row) { return row.cells[idx]; }));
+    });
+    life.push({
+      label: t("合计", "Total"),
+      cells: [summed[0], "—", summed[1], "—", summed[2], summed[3]],
+      result: true
+    });
+    var cashRows = REIMB_CATS.map(function (name, i) {
+      var cat = cats[i] || {};
+      return { label: cat.name || name, map: (f.cash || [])[i], total: "sum" };
+    }).concat([
+      { label: t("客户 Quick Saving", "Customer Quick Saving"), map: f.qsCust, total: "sum" },
+      { label: t("供应商 Quick Saving", "Supplier Quick Saving"), map: f.qsSup, total: "sum" },
+      { label: t("单件 VaVe 目标", "Target for VaVe Net Saving per Unit"), map: f.vave, total: "sum" },
+      { label: t("含沿用影响的 VaVe", "VaVe Net Saving Target (with Carry over impact)"), map: f.vaveCarryRo, total: "sum" },
+      { label: t("汇总", "Total Summary"), map: addMaps(years, [f.qsCust, f.qsSup, f.vaveCarryRo]), result: true, total: "sum" }
+    ]);
+    return lookBlock(t("终身", "Lifetime"), plainTable(
+      [t("类别", "Category"), t("总成本", "Total Cost"), t("类型", "Type"), t("件数", "Pieces"), t("件价摊销", "Piece Price amortization"), t("已补偿", "Reimbursed"), t("成本覆盖", "Cost Covered")],
+      life
+    )) + lookBlock(withCcy(p, "按年现金", "Cash reimbursement by year"), yearMatrixTable(years, cashRows));
+  }
+  function lookPre(p) {
+    var f = ((bag(p.id) || {}).pre) || {};
+    var accounts = f.accounts || [];
+    var hasTotal = accounts.some(function (a) { return a && isTotalName(a.name); });
+    var rows = accounts.map(function (a) {
+      var result = isTotalName(a && a.name);
+      return { label: (a && a.name) || "", cells: [a && a.lump, a && a.capex, a && a.pnl], result: result };
+    });
+    if (!hasTotal) {
+      var pool = accounts.filter(function (a) { return a && !isTotalName(a.name); });
+      rows.push({
+        label: t("合计", "Total Lump Sum"),
+        cells: ["lump", "capex", "pnl"].map(function (key) {
+          return sumShown(pool.map(function (a) { return a[key]; }));
+        }),
+        result: true
+      });
+    }
+    var cols = sopMonthCols(p);
+    var monthHtml = "";
+    if (cols.length) {
+      var capex = {};
+      var pnl = {};
+      cols.forEach(function (key) {
+        var cell = (f.months || {})[key];
+        if (!cell && f.months) cell = f.months[String(key)];
+        if (!cell) return;
+        if (!blank(cell.capex) && cell.capex !== "—") capex[key] = cell.capex;
+        if (!blank(cell.pnl) && cell.pnl !== "—") pnl[key] = cell.pnl;
+      });
+      monthHtml = lookBlock(withCcy(p, "月度预算", "Monthly budget"), yearMatrixTable(cols, [
+        { label: "CAPEX", map: capex, total: "sum" },
+        { label: "P&L", map: pnl, total: "sum" },
+        { label: t("合计", "Total"), map: addMaps(cols, [capex, pnl]), result: true, total: "sum" }
+      ], { head: t("行", "Item") }));
+    }
+    return lookBlock(withCcy(p, "投产前科目", "Pre-launch accounts"), plainTable(
+      [t("科目", "Account"), "Lump Sum", "CAPEX", "P&L"],
+      rows
+    )) + monthHtml;
+  }
+  function lookCons(p) {
+    var f = ((bag(p.id) || {}).cons) || {};
+    var rows = f.rows || [];
+    var total = 0;
+    var hit = false;
+    var body = rows.map(function (r) {
+      var amt = consLineAmt(r);
+      if (amt.ok) { total += amt.n; hit = true; }
+      return "<tr><td>" + esc(show(r && r.code)) + "</td><td>" + esc(show(r && r.name)) + "</td><td class=\"num mono\">" + esc(show(r && r.qty)) + "</td><td>" + esc(show(r && r.uom)) + "</td><td class=\"num mono\">" + esc(show(r && r.price)) + "</td><td>" + esc(show(r && r.supplier)) + "</td><td class=\"num mono\">" + esc(amt.text) + "</td></tr>";
+    }).join("");
+    var head = "<tr><th>" + t("编码", "Code") + "</th><th>" + t("名称", "Name") + "</th><th class=\"num\">" + t("数量", "Qty") + "</th><th>" + t("单位", "UoM") + "</th><th class=\"num\">" + t("单价", "Unit Price") + "</th><th>" + t("供应商", "Supplier") + "</th><th class=\"num\">" + t("行金额", "Line amount") + "</th></tr>";
+    var top = '<tr class="is-result"><th class="sticky" colspan="6">' + esc(t("辅料合计", "Manufacturing consumables Total")) + '</th><td class="num mono">' + esc(hit ? money2(total) : "—") + "</td></tr>";
+    var empty = rows.length ? "" : '<p class="hint">' + esc(t("还没有辅料行。", "No consumable rows yet.")) + "</p>";
+    return lookBlock(withCcy(p, "辅料清单", "Manufacturing consumables"), '<div class="year-scroll look-matrix"><table class="sheet-table">' + head + top + body + "</table></div>" + empty);
+  }
+  function lookShip(p) {
+    var f = ((bag(p.id) || {}).ship) || {};
+    var scm = f.scm || {};
+    var years = yearsOf(p);
+    var outbound = addMaps(years, [scm.outbound, scm.repack, scm.warehouse, scm.rackAmort]);
+    var capexMaps = SCM_CAPEX_NAMES.map(function (name) { return namedYear(scm.capex, name); });
+    var capexTotal = addMaps(years, capexMaps);
+    var capexRows = [{ label: t("项目资本支出", "Project Capex per Year"), map: capexTotal, result: true, total: "sum" }].concat(SCM_CAPEX_NAMES.map(function (name, i) {
+      return { label: name, map: capexMaps[i], total: "sum" };
+    }));
+    return lookBlock(withCcy(p, "物流", "Logistics"), yearMatrixTable(years, [
+      { label: t("进项运费", "Inbound Freight & duty per year"), map: scm.inbound, total: "sum" },
+      { group: true, label: t("出项运费", "Outbound Freight") },
+      { label: t("出项物流单件", "Outbound logistics cost per unit"), map: scm.outbound, total: "sum" },
+      { label: t("翻包单件", "Repackaging cost per unit"), map: scm.repack, total: "sum" },
+      { label: t("仓库服务单件", "Other outbound Warehouse related Services per unit"), map: scm.warehouse, total: "sum" },
+      { label: t("出货料架摊销", "Amortization of Outbound Racks"), map: scm.rackAmort, total: "sum" },
+      { label: t("出项合计", "Total Outbound logistic used in QAF"), map: outbound, result: true, total: "sum" }
+    ])) + lookBlock(withCcy(p, "料架资本支出", "SCM Project Capex"), yearMatrixTable(years, capexRows));
+  }
+  function moduleLook(p, meta) {
+    if (!meta) return "";
+    if (meta.id === "material") return lookMaterial(p);
+    if (meta.id === "labor") return lookLabor(p);
+    if (meta.id === "capex") return lookCapex(p);
+    if (meta.id === "dev") return lookDev(p);
+    if (meta.id === "reimb") return lookReimb(p);
+    if (meta.id === "pre") return lookPre(p);
+    if (meta.id === "cons") return lookCons(p);
+    if (meta.id === "ship") return lookShip(p);
+    return moduleDetail(p, meta, true);
   }
   var COST_PALETTE = ["#C45C26", "#2F7A55", "#5F6963", "#8A5A2B", "#3D6B62", "#A64B1E", "#6B746E", "#C2473A"];
   function costTip(name, amt, pct) {
@@ -4640,10 +5244,23 @@
       }, chartTip()),
       series: [{
         type: "pie",
-        radius: "68%",
-        center: ["50%", "50%"],
-        label: { show: false },
-        labelLine: { show: false },
+        radius: ["46%", "68%"],
+        center: ["50%", "52%"],
+        avoidLabelOverlap: true,
+        minShowLabelAngle: 0,
+        labelLayout: { hideOverlap: false, moveOverlap: "shiftY" },
+        label: {
+          show: true,
+          position: "outside",
+          fontSize: 12,
+          lineHeight: 16,
+          color: "#1C2421",
+          formatter: function (item) {
+            var d = (item && item.data) || {};
+            return (item.name || "") + "\n" + (d.pct || "—");
+          }
+        },
+        labelLine: { show: true, length: 12, length2: 10, smooth: false },
         emphasis: {
           focus: "none",
           scale: true,
@@ -4664,7 +5281,7 @@
     };
     return '<section class="chart-paper cost-overview"><h3>' + t("成本构成", "Cost Breakdown") + "</h3>"
       + '<div class="cost-split"><div class="cost-bars">' + putChart("cost-compose", barOpt, 336) + "</div>"
-      + '<div class="cost-pie">' + putChart("cost-pie", pieOpt, 336) + "</div></div>"
+      + '<div class="cost-pie">' + putChart("cost-pie", pieOpt, 400) + "</div></div>"
       + '<p class="mono cost-unit">' + t("单件成本 ", "Unit Cost ") + esc(any ? yuanAmt(sum) : "—") + "</p></section>";
   }
   function moduleLookCard(p, meta) {
@@ -4815,12 +5432,11 @@
       if (!meta) return '<p class="empty">' + t("没有这一模块。", "Module not found.") + "</p>";
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, f);
-      var money = moduleMoney(p, meta);
       var status = gaps.length ? t("缺 " + gaps.length + " 项", gaps.length + " missing") : t("已齐", "Complete");
       return '<article class="sheet look-card">' + lookHead(p, 4, tab, modName(meta))
         + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>")
-        + '<p class="mono">' + t("合计 ", "Total ") + esc(money == null ? (f.sampleTotal || "—") : money2(money)) + " · " + esc(status) + "</p>"
-        + moduleDetail(p, meta, true) + "</article>";
+        + '<p class="mono">' + esc(status) + "</p>"
+        + moduleLook(p, meta) + "</article>";
     }
     if (stage === 6) return profitView(p, tab);
     return (editing ? "" : lookHead(p, 7, tab, t("报价结论", "Quotation"))) + quoteView(p, editing);
