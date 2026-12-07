@@ -2780,19 +2780,11 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   overflow: hidden;
   transition: transform 160ms var(--ease-card), box-shadow 160ms var(--ease-card), border-color 160ms var(--ease-card);
 }
-.cascade-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 0 6px;
-  min-width: 0;
-}
 .cascade-name {
   display: block;
-  flex: 1 1 auto;
+  flex: none;
   min-width: 0;
-  margin: 0;
+  margin: 0 0 6px;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
@@ -2805,7 +2797,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   display: block;
   flex: none;
   height: 3px;
-  margin: 0;
+  margin: 0 0 6px;
   border-radius: 3px;
   background: #D5DAD4;
   overflow: hidden;
@@ -2813,11 +2805,11 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .cascade-bar i { display: block; height: 3px; background: var(--stage, #C45C26); }
 .cascade-due {
   display: block;
-  flex: 0 0 auto;
+  flex: none;
   margin: 0;
   font-size: 11px;
   line-height: 1.2;
-  text-align: right;
+  text-align: left;
   color: var(--mist);
   white-space: nowrap;
 }

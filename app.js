@@ -2430,8 +2430,9 @@
         var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
         boardPreviews[p.id] = previewOf(p, stage);
         return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + ";--stage:" + stageColor(stage) + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-          + '<span class="cascade-top"><span class="cascade-name">' + esc(p.short) + '</span><span class="cascade-due mono">' + esc(p.due || "—") + "</span></span>"
-          + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span></button>';
+          + '<span class="cascade-name">' + esc(p.short) + "</span>"
+          + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
+          + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span></button>";
       }).join("");
       var colH = here.length ? (8 + (here.length - 1) * 64 + 84) : 0;
       var col = here.length
