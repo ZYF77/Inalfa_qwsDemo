@@ -1182,6 +1182,16 @@
     Q.capexGroups.forEach(function (g) { rows = rows.concat((f.groups && f.groups[g.id]) || []); });
     return rows;
   }
+  function gapHit(gaps, names) {
+    if (!gaps || !gaps.length || !names || !names.length) return false;
+    var i;
+    for (i = 0; i < gaps.length; i++) {
+      var text = typeof gaps[i] === "string" ? gaps[i] : ((gaps[i] && gaps[i].label) || "");
+      if (!text) continue;
+      if (names.indexOf(text) >= 0) return true;
+    }
+    return false;
+  }
   function moduleGaps(meta, f) {
     if (!f) return ["还没有这块"];
     if (meta.id === "material") {
@@ -2155,7 +2165,7 @@
       var list = bk.items.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
       return '<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
         + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
-        + esc(bk.title) + ' <span class="mono">' + bk.items.length + '</span><i class="chevlet" aria-hidden="true"></i></button>'
+        + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>"
         + '<div class="todo-list">' + (list || '<p class="empty">' + t("暂无", "None") + "</p>") + "</div></section>";
     }).join("");
     return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
@@ -2188,6 +2198,12 @@
     var ver = latestVer(p);
     return !!(ver && externalOn(p.id, ver.id));
   }
+  function statKpi(label, value, tone, hash, numCls) {
+    var inner = '<div class="mist">' + esc(label) + '</div><div class="mono' + (numCls ? " " + numCls : "") + '">' + esc(String(value)) + "</div>";
+    var cls = "kpi kpi-" + tone;
+    if (!hash) return '<article class="' + cls + '">' + inner + "</article>";
+    return '<button type="button" class="' + cls + '" data-act="go" data-hash="' + hash + '">' + inner + "</button>";
+  }
   function viewHome() {
     var stats = boardStats();
     var pending = todoItems();
@@ -2198,21 +2214,16 @@
     Q.stages.forEach(function (_s, i) {
       if ((stats.stageCounts[i] || 0) > maxStage) maxStage = stats.stageCounts[i];
     });
-    function numHit(label, value, rust, hash) {
-      var num = '<span class="mist">' + esc(label) + '</span><b class="mono' + (rust ? " is-rust" : "") + '">' + esc(value) + "</b>";
-      if (!hash) return "<li>" + num + "</li>";
-      return '<li><button type="button" class="num-hit" data-act="go" data-hash="' + hash + '">' + num + "</button></li>";
-    }
-    var kpis = '<ul class="num-strip" aria-label="' + esc(t("摘要", "Summary")) + '">'
-      + numHit(t("在办项目", "Active Projects"), activeN, false, "")
-      + numHit(t("待我处理", "My Pending"), pending.length, true, "#/todo")
-      + numHit(t("已报价", "Quoted"), stats.quotedN, false, "")
-      + numHit(t("已归档", "Archived"), archivedN, false, "#/archive")
-      + "</ul>";
+    var kpis = '<div class="kpi-row home-kpis" role="group" aria-label="' + esc(t("摘要", "Summary")) + '">'
+      + statKpi(t("在办项目", "Active Projects"), activeN, "stone", "")
+      + statKpi(t("待我处理", "My Pending"), pending.length, "amber", "#/todo")
+      + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
+      + statKpi(t("已归档", "Archived"), archivedN, "olive", "#/archive")
+      + "</div>";
     var stages = '<div class="home-stages">' + Q.stages.map(function (s, i) {
       var n = stats.stageCounts[i] || 0;
       var pct = maxStage ? Math.round(n / maxStage * 100) : 0;
-      return '<button type="button" class="home-stage" data-act="home-stage" data-i="' + i + '">'
+      return '<button type="button" class="home-stage" data-act="home-stage" data-i="' + i + '" style="--stage:' + stageColor(i) + '">'
         + '<span class="home-stage-lab">' + esc(stageShort(s)) + "</span>"
         + '<span class="home-stage-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'
         + '<span class="home-stage-n mono">' + n + "</span></button>";
@@ -2230,11 +2241,11 @@
         + '<span class="stage-badge">' + esc(stageShort(Q.stages[liveStage(p)])) + "</span>"
         + '<span class="fresh">' + t("未点开", "Unread") + "</span></button>";
     }).join("");
-    var bar = '<section class="home-bar">' + kpis
+    var bar = '<div class="home-stat">' + kpis
       + '<div class="home-bar-acts">'
       + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
       + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button>"
-      + "</div></section>";
+      + "</div></div>";
     return '<div class="home-root">' + bar + '<div class="home-papers">'
       + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2></div>"
       + stages + "</section>"
@@ -2387,13 +2398,13 @@
       if (!hasQuotes(p) || quoteSettled(p)) return;
       if (dueKind(p.due) === "near") nearN += 1;
     });
-    var counts = '<ul class="num-strip" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
-      + "<li><span class=\"mist\">" + t("在办", "Active") + "</span><b class=\"mono\">" + stats.activeN + "</b></li>"
-      + "<li><span class=\"mist\">" + t("均进度", "Avg Progress") + "</span><b class=\"mono\">" + avg + "%</b></li>"
-      + "<li><span class=\"mist\">" + t("临期", "Due Soon") + "</span><b class=\"mono is-near\">" + nearN + "</b></li>"
-      + "<li><span class=\"mist\">" + t("已报价", "Quoted") + "</span><b class=\"mono\">" + stats.quotedN + "</b></li>"
-      + "<li><span class=\"mist\">" + t("审批中", "In Approval") + "</span><b class=\"mono\">" + stats.approvalN + "</b></li>"
-      + "</ul>";
+    var counts = '<div class="kpi-row board-kpis" role="group" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
+      + statKpi(t("在办", "Active"), stats.activeN, "stone", "")
+      + statKpi(t("均进度", "Avg Progress"), avg + "%", "green", "")
+      + statKpi(t("临期", "Due Soon"), nearN, "amber", "", "is-near")
+      + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
+      + statKpi(t("审批中", "In Approval"), stats.approvalN, "olive", "")
+      + "</div>";
     boardPreviews = {};
     function previewOf(p, stage) {
       var ver = latestVer(p);
@@ -2431,7 +2442,8 @@
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
       return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
-    return '<div class="board-sheet"><header class="page-head"><div><h1>' + t("工作台", "Board") + "</h1>" + counts + '</div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header></div>"
+    return '<header class="page-head"><div><h1>' + t("工作台", "Board") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
+      + counts
       + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div></div>';
   }
   function stepper(p) {
@@ -3480,10 +3492,11 @@
       + "<tr>" + sticky("Total O support cost", "AK138，待确认", false) + '<td class="num ro" colspan="' + years.length + '">' + t("待确认", "TBD") + '</td></tr>'
       + "<tr>" + sticky("Total machine cost", "AK156，待确认", false) + '<td class="num ro" colspan="' + years.length + '">' + t("待确认", "TBD") + '</td></tr>'
       + "</table></div>";
+    var devGaps = moduleGaps({ id: "dev" }, f);
     return volStrip(p) + sectionTabs("dev", [
       { id: "roles", label: t("角色汇总", "Role Summary"), html: '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("工程角色", "Engineering Role") + "</th><th>TOTAL Hours</th><th>TOTAL Cost</th></tr>" + summary + "</table></div>" },
       { id: "direct", label: t("直接费用", "Direct Costs"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + head + direct + "</table></div></section>" },
-      { id: "locs", label: t("各地点", "Locations"), html: locsCross + locs },
+      { id: "locs", label: t("各地点", "Locations"), gap: gapHit(devGaps, ["Hours per Location"]), html: locsCross + locs },
       { id: "machines", label: t("试验设备小时", "Testing Machine Hours"), html: '<section class="zone">' + machines + "</section>" }
     ]);
   }
@@ -3538,9 +3551,10 @@
       summaryYear[y] = hit ? money2(s) : "";
     });
     cash += '<tr class="is-calc">' + stickyCalc("Total Summary", "各类现金相加。是否含 Quick Saving 待确认") + yCells(years, summaryYear, "", true, "Total Summary") + "</tr>";
+    var reimbGaps = moduleGaps({ id: "reimb" }, f);
     return volStrip(p) + '<p class="hint">* must be filled in column L, even same as lifetime volume. Piece price impact (% of Base Price). It starts 1 year after SOP.</p>'
       + sectionTabs("reimb", [
-        { id: "life", label: t("终身", "Lifetime"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">Cost Category</th><th>Total Cost</th><th>Type of Reimbursement</th><th>Cash Reimbursement</th><th>Piece Price amortization</th><th>Reimbursed Pieces</th><th>Not reimbursed pieces</th><th>Total Reimbursement</th><th>Cost Covered</th></tr>' + life + "</table></div></section>" },
+        { id: "life", label: t("终身", "Lifetime"), gap: gapHit(reimbGaps, ["Type of Reimbursement", "Reimbursed Pieces"]), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">Cost Category</th><th>Total Cost</th><th>Type of Reimbursement</th><th>Cash Reimbursement</th><th>Piece Price amortization</th><th>Reimbursed Pieces</th><th>Not reimbursed pieces</th><th>Total Reimbursement</th><th>Cost Covered</th></tr>' + life + "</table></div></section>" },
         { id: "yearly", label: t("按年", "Yearly"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + cashHead + cash + "</table></div></section>" }
       ])
       + yesNo("reimb.q1", f.q1, "Will Inalfa provide quick savings on current programs to win the quoted program?", "为拿下本报价，是否对在产项目提供 quick saving")
@@ -4417,7 +4431,12 @@
     if (!tabs.some(function (t) { return t.id === cur; })) cur = tabs[0].id;
     var btns = tabs.map(function (t) {
       var on = t.id === cur;
-      return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + "</button>";
+      var gap = !!t.gap || (!!t.html && t.html.indexOf('class="mark"') >= 0);
+      return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + (gap ? " is-gap" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '"'
+        + (gap ? ' title="' + esc(t("本页签有缺项", "Missing items in this tab")) + '"' : "")
+        + ' data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(t.id) + '">'
+        + (gap ? '<i class="tab-gap-dot" aria-hidden="true"></i>' : "")
+        + esc(t.label) + "</button>";
     }).join("");
     var panel = "";
     for (var i = 0; i < tabs.length; i++) {
