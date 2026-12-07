@@ -2885,8 +2885,8 @@
             : "";
           return '<div class="arch-proj"' + openAttrs + ">"
             + '<div class="arch-proj-id"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + "</span></div>"
+            + '<div class="arch-proj-desc mist">' + esc(p.name) + "</div>"
             + '<div class="arch-proj-right">'
-              + '<div class="arch-proj-desc mist">' + esc(p.name) + "</div>"
               + '<div class="arch-vers">' + vers + "</div>"
               + '<div class="arch-acts">' + acts + "</div>"
             + "</div></div>";

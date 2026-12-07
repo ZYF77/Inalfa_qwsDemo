@@ -3147,7 +3147,8 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-list { display: flex; flex-direction: column; gap: 1px; }
 .todo {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) 72px 56px minmax(120px, auto);
+  /* 除标题外全部定宽：避免末列 auto 随内容变宽，把阶段/指派人列起点挤歪 */
+  grid-template-columns: 88px minmax(0, 1fr) 72px 64px 148px;
   align-items: center;
   gap: 10px 14px;
   width: 100%;
@@ -3165,9 +3166,19 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo .todo-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .todo .todo-title b { font-weight: 600; margin-right: 6px; }
 .todo .todo-title .mist { display: inline; }
-.todo .stage-badge { justify-self: center; }
-.todo .who-row { margin: 0; justify-self: center; }
-.todo-meta { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; align-items: center; justify-content: flex-end; }
+.todo .stage-badge { justify-self: start; max-width: 100%; }
+.todo .who-row { margin: 0; justify-self: start; max-width: 100%; }
+.todo .todo-meta {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  align-items: center;
+  justify-self: stretch;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+}
 .bucket-tag {
   display: inline-flex;
   align-items: center;
@@ -3491,12 +3502,22 @@ button.home-kpi { width: 100%; }
 }
 .arch-sec-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
 }
-.arch-sec-head h2 { margin: 0; font-size: 16px; }
+.arch-sec-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.arch-sec-head .mono { font-size: 12px; font-weight: 500; }
 .arch-cust {
   margin: 0 0 12px;
   padding: 10px 14px;
@@ -3513,25 +3534,40 @@ button.home-kpi { width: 100%; }
 }
 .arch-proj {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 .arch-proj:first-of-type { border-top: 0; padding-top: 0; }
 .arch-proj[data-act="go"] { cursor: pointer; }
-.arch-proj-id { min-width: 0; }
-.arch-proj-id .code { color: var(--mist); font-size: 12px; margin-left: 8px; }
-.arch-proj-id b { font-size: 15px; font-weight: 600; }
-.arch-proj-right {
+.arch-proj-id {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
 }
-.arch-proj-desc { margin: 0; line-height: 1.25; }
+.arch-proj-id .code { color: var(--mist); font-size: 12px; margin-left: 0; }
+.arch-proj-id b { font-size: 15px; font-weight: 600; }
+.arch-proj-desc {
+  margin: 0;
+  min-width: 0;
+  line-height: 1.3;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arch-proj-right {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .arch-vers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0; justify-content: flex-end; }
 .arch-ver {
   display: inline-flex;
@@ -3591,7 +3627,8 @@ button.home-kpi { width: 100%; }
   .todo { grid-template-columns: 72px minmax(0, 1fr) auto; }
   .todo .who-row, .todo .todo-meta { grid-column: 1 / -1; }
   .arch-proj { grid-template-columns: 1fr; }
-  .arch-proj-right { align-items: flex-start; }
+  .arch-proj-right { justify-content: flex-start; }
+  .arch-vers { justify-content: flex-start; }
   .arch-acts { justify-content: flex-start; }
   .vrail { width: 56px; }
 }
