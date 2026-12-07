@@ -274,7 +274,9 @@
       }
       if (typeof look === "number" && look === i && look !== cur) cls += " is-looking";
       var n = counts[i] != null ? counts[i] : "";
-      return '<li><button type="button" class="' + cls + '" style="--stage:' + stageColor(i) + '" data-act="' + act + '" data-i="' + i + '" title="' + esc(stageLabel(s)) + '" aria-pressed="' + (cls.indexOf("is-on") >= 0 ? "true" : "false") + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span>' + (n === "" ? "" : '<span class="chev-n">' + n + "</span>") + "</button></li>";
+      var tip = stageLabel(s);
+      if (n !== "" && opts.countWord) tip += " · " + n + opts.countWord;
+      return '<li><button type="button" class="' + cls + '" style="--stage:' + stageColor(i) + '" data-act="' + act + '" data-i="' + i + '" title="' + esc(tip) + '" aria-pressed="' + (cls.indexOf("is-on") >= 0 ? "true" : "false") + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span>' + (n === "" ? "" : '<span class="chev-n">' + n + "</span>") + "</button></li>";
     }).join("") + "</ol>";
   }
   function roleName(id) {
@@ -730,6 +732,14 @@
           if (!mod) return;
           S.compare.open = mod;
           go("#/compare/" + S.compare.left + "/" + S.compare.right + "/" + mod);
+        });
+      }
+      if (key === "home-stage") {
+        inst.on("click", function (params) {
+          var i = params && params.data && typeof params.data.stage === "number" ? params.data.stage : NaN;
+          if (isNaN(i) || i < 0 || i > 7) return;
+          S._boardJump = i;
+          go("#/board");
         });
       }
       chartInst.push(inst);
@@ -2187,6 +2197,26 @@
     });
     return { quotedN: quotedN, approvalN: approvalN, stageCounts: stageCounts, activeN: activeN };
   }
+  // 工作台同一批在办报价。人数是这些项目 assign 里已点名的人，同一个人只计一次。
+  function stagePeopleCounts() {
+    var counts = {};
+    Q.stages.forEach(function (_s, i) {
+      var seen = {};
+      Q.projects.forEach(function (p) {
+        if (!hasQuotes(p) || liveStage(p) !== i) return;
+        var ver = latestVer(p);
+        var b = bag(p.id, ver && ver.id) || {};
+        var assign = b.assign || {};
+        Q.roles.forEach(function (r) {
+          assignIds(assign[r.id]).forEach(function (id) {
+            if (personName(id)) seen[id] = true;
+          });
+        });
+      });
+      counts[i] = Object.keys(seen).length;
+    });
+    return counts;
+  }
   function unreadProjects() {
     return Q.projects.filter(function (p) {
       if (!hasQuotes(p)) return false;
@@ -2198,63 +2228,498 @@
     var ver = latestVer(p);
     return !!(ver && externalOn(p.id, ver.id));
   }
-  function statKpi(label, value, tone, hash, numCls) {
+  function statKpi(label, value, tone, hash, numCls, note) {
     var inner = '<div class="mist">' + esc(label) + '</div><div class="mono' + (numCls ? " " + numCls : "") + '">' + esc(String(value)) + "</div>";
+    if (note) inner += '<div class="zh">' + esc(note) + "</div>";
     var cls = "kpi kpi-" + tone;
     if (!hash) return '<article class="' + cls + '">' + inner + "</article>";
     return '<button type="button" class="' + cls + '" data-act="go" data-hash="' + hash + '">' + inner + "</button>";
+  }
+  function homeBlank(title) {
+    return '<section class="chart-paper is-empty"><h3>' + esc(title) + '</h3><p class="empty">' + esc(t("暂无数据", "No data")) + "</p></section>";
+  }
+  function countTip(params) {
+    var p = Array.isArray(params) ? params[0] : params;
+    if (!p) return "";
+    var n = p.data && p.data.value != null ? p.data.value : p.value;
+    var name = p.axisValueLabel || p.name || "";
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>" + esc(thou(n) + t(" 个项目", " projects"));
+  }
+  function moneyTip(params) {
+    var p = Array.isArray(params) ? params[0] : params;
+    if (!p) return "";
+    var text = p.data && p.data.tip != null ? p.data.tip : "—";
+    var name = p.axisValueLabel || p.name || "";
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>" + esc(text);
+  }
+  function custTip(params) {
+    var p = Array.isArray(params) ? params[0] : params;
+    if (!p) return "";
+    var d = p.data || {};
+    var name = p.axisValueLabel || p.name || d.name || "";
+    var projects = d.projects != null ? thou(d.projects) : "—";
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>"
+      + esc(d.tip || "—") + "<br/>"
+      + esc(projects + t(" 个项目", " projects")) + "<br/>"
+      + esc(t("内部量纲 ", "Internal volume ") + (d.internalText || "—")) + "<br/>"
+      + esc("DSO " + (d.dsoText || "—"));
+  }
+  function loadTip(params) {
+    var p = Array.isArray(params) ? params[0] : params;
+    if (!p) return "";
+    var d = p.data || {};
+    var name = p.axisValueLabel || p.name || d.name || "";
+    var gaps = d.gaps != null ? d.gaps : 0;
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(name) + "</div>"
+      + esc(t("未完成缺项 ", "Open gaps ") + thou(gaps));
+  }
+  // 表单里有客户量纲和基价时，按年给出 volumeCalc。没有量价返回 null，不当成 0。
+  function homeVolume(p) {
+    var ver = latestVer(p);
+    var vid = ver && ver.id;
+    var b = bag(p.id, vid) || {};
+    var v = b.volume || {};
+    var years = yearsOf(p, vid);
+    var hasVol = years.some(function (y) { return num(v.customer && v.customer[y]) > 0; });
+    var hasPrice = num(v.basePrice) > 0;
+    if (!hasVol || !hasPrice) return null;
+    return {
+      years: years,
+      prep: b.prep || {},
+      c: volumeCalc(Object.assign({}, v, { years: years }))
+    };
+  }
+  // 有量价：各年收入千元相加（净报价 × 内部量纲）。表单没有量价时才用版本 metrics 的量 × 净报价。
+  function homePipe(p) {
+    var vol = homeVolume(p);
+    if (vol) {
+      var sum = 0;
+      vol.years.forEach(function (y) { sum += num(vol.c.revenue && vol.c.revenue[y]); });
+      return sum;
+    }
+    var ver = latestVer(p);
+    var m = ver && ver.metrics;
+    if (m && m.vol != null && String(m.vol) !== "" && m.price != null && String(m.price) !== "") {
+      var volN = Number(m.vol);
+      var priceN = Number(m.price);
+      if (!isNaN(volN) && !isNaN(priceN) && volN > 0 && priceN > 0) return volN * priceN;
+    }
+    return null;
+  }
+  function homeDsoText(list) {
+    var bits = [];
+    var seen = {};
+    (list || []).forEach(function (v) {
+      var bit = blank(v) ? "—" : String(v).trim();
+      if (!bit) bit = "—";
+      if (seen[bit]) return;
+      seen[bit] = true;
+      bits.push(bit);
+    });
+    return bits.length ? bits.join("、") : "—";
+  }
+  function homePrepDso(p, vol) {
+    if (vol) return vol.prep ? vol.prep.dso : "";
+    var ver = latestVer(p);
+    var b = bag(p.id, ver && ver.id) || {};
+    return b.prep ? b.prep.dso : "";
+  }
+  function homeProfit(p) {
+    var ver = latestVer(p);
+    var pr = ver ? profitForVer(p, ver) : profitOf(p);
+    if (!pr || pr.ebit == null || pr.ebit === "" || pr.ebit === "—") return null;
+    return pr;
+  }
+  // 在办项目上的指派。条长是项目数，缺项是这个人在当前阶段还没填完的块。
+  function homeLoadRows() {
+    var map = {};
+    Q.people.forEach(function (person) {
+      map[person.id] = { name: person.name, n: 0, gaps: 0 };
+    });
+    Q.projects.forEach(function (p) {
+      if (isArchivedProject(p)) return;
+      var ver = latestVer(p);
+      var b = bag(p.id, ver && ver.id);
+      if (!b || !b.assign) return;
+      var on = {};
+      Q.roles.forEach(function (r) {
+        assignIds(b.assign[r.id]).forEach(function (id) { on[id] = true; });
+      });
+      var blocks = blocksFor(p.id, liveStage(p), ver && ver.id);
+      Object.keys(on).forEach(function (id) {
+        if (!map[id]) {
+          var nm = personName(id);
+          if (!nm) return;
+          map[id] = { name: nm, n: 0, gaps: 0 };
+        }
+        map[id].n += 1;
+        blocks.forEach(function (block) {
+          if (assignIds(b.assign[block.role]).indexOf(id) < 0) return;
+          map[id].gaps += block.gaps.length;
+        });
+      });
+    });
+    return Object.keys(map).map(function (id) { return map[id]; }).filter(function (r) { return r.n > 0; }).sort(function (a, b) {
+      if (b.n !== a.n) return b.n - a.n;
+      if (b.gaps !== a.gaps) return b.gaps - a.gaps;
+      if (a.name < b.name) return -1;
+      if (a.name > b.name) return 1;
+      return 0;
+    });
   }
   function viewHome() {
     var stats = boardStats();
     var pending = todoItems();
     var unread = unreadProjects();
     var activeN = Q.projects.filter(function (p) { return !isArchivedProject(p); }).length;
-    var archivedN = Q.projects.filter(isArchivedProject).length;
-    var maxStage = 0;
-    Q.stages.forEach(function (_s, i) {
-      if ((stats.stageCounts[i] || 0) > maxStage) maxStage = stats.stageCounts[i];
+    var open = Q.projects.filter(function (p) { return hasQuotes(p) && !quoteSettled(p); });
+    var farN = 0;
+    var nearN = 0;
+    var overN = 0;
+    open.forEach(function (p) {
+      var kind = dueKind(p.due);
+      if (kind === "over") overN += 1;
+      else if (kind === "near") nearN += 1;
+      else farN += 1;
     });
+    var yearNow = parseInt(String(TODAY).slice(0, 4), 10);
+    var pipeN = 0;
+    var pipeSum = 0;
+    var yearHit = false;
+    var yearNowSum = 0;
+    var yearMap = {};
+    var byCust = {};
+    Q.projects.forEach(function (p) {
+      var vol = homeVolume(p);
+      var amt = homePipe(p);
+      if (vol) {
+        yearHit = true;
+        vol.years.forEach(function (y) {
+          yearMap[y] = (yearMap[y] || 0) + num(vol.c.revenue && vol.c.revenue[y]);
+        });
+        yearNowSum += num(vol.c.revenue && vol.c.revenue[yearNow]);
+      }
+      if (amt == null) return;
+      pipeN += 1;
+      pipeSum += amt;
+      if (!(amt > 0)) return;
+      var name = customerOf(p);
+      if (!byCust[name]) byCust[name] = { amt: 0, n: 0, internal: 0, hasInternal: false, dso: [] };
+      var row = byCust[name];
+      row.amt += amt;
+      row.n += 1;
+      if (vol) {
+        row.internal += num(vol.c.internalTotal);
+        row.hasInternal = true;
+      }
+      row.dso.push(homePrepDso(p, vol));
+    });
+    var belowN = 0;
+    var floor = 11;
+    var ebitRows = [];
+    var profitRisk = [];
+    Q.projects.forEach(function (p) {
+      var pr = homeProfit(p);
+      if (!pr) return;
+      var fl = Number(pr.floor) || 11;
+      floor = fl;
+      var ebit = num(pr.ebit);
+      var warn = ebit < fl;
+      if (warn) {
+        belowN += 1;
+        profitRisk.push({ p: p, ebit: ebit, text: String(pr.ebit) + "%" });
+      }
+      ebitRows.push({ name: p.short || p.id, ebit: ebit, warn: warn, text: String(pr.ebit) + "%" });
+    });
+    var pipeNote = pipeN + t(" 个项目已有量价", " projects priced");
     var kpis = '<div class="kpi-row home-kpis" role="group" aria-label="' + esc(t("摘要", "Summary")) + '">'
       + statKpi(t("在办项目", "Active Projects"), activeN, "stone", "")
-      + statKpi(t("待我处理", "My Pending"), pending.length, "amber", "#/todo")
+      + statKpi(t("当年预计收入", "Revenue This Year"), yearHit ? thou(Math.round(yearNowSum)) : "—", "green", "")
+      + statKpi(t("全周期管线", "Full Pipeline"), pipeN ? thou(Math.round(pipeSum)) : "—", "rust", "", "", pipeNote)
+      + statKpi(t("交期风险", "Due Risk"), nearN + overN, "amber", "", nearN + overN ? "is-near" : "")
+      + statKpi(t("低于盈利底线", "Below Floor"), belowN, "risk", "", belowN ? "num-risk" : "")
       + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
-      + statKpi(t("已归档", "Archived"), archivedN, "olive", "#/archive")
       + "</div>";
-    var stages = '<div class="home-stages">' + Q.stages.map(function (s, i) {
-      var n = stats.stageCounts[i] || 0;
-      var pct = maxStage ? Math.round(n / maxStage * 100) : 0;
-      return '<button type="button" class="home-stage" data-act="home-stage" data-i="' + i + '" style="--stage:' + stageColor(i) + '">'
-        + '<span class="home-stage-lab">' + esc(stageShort(s)) + "</span>"
-        + '<span class="home-stage-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span>'
-        + '<span class="home-stage-n mono">' + n + "</span></button>";
-    }).join("") + "</div>";
-    var pendingRows = pending.slice(0, 5).map(function (it) {
-      var title = it.b ? it.b.name : it.name;
-      return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="' + (it.b ? it.b.href : it.href) + '">'
-        + '<span class="proj">' + esc(it.p.short) + ' <span class="code">' + esc(it.p.code) + "</span></span>"
-        + '<span class="mod">' + esc(title) + "</span>"
-        + '<span class="due">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + "</span></button>";
-    }).join("");
-    var unreadRows = unread.slice(0, 6).map(function (p) {
-      return '<button type="button" class="home-row" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-        + '<span class="proj">' + esc(p.short) + ' <span class="code">' + esc(p.code) + "</span></span>"
-        + '<span class="stage-badge">' + esc(stageShort(Q.stages[liveStage(p)])) + "</span>"
-        + '<span class="fresh">' + t("未点开", "Unread") + "</span></button>";
-    }).join("");
-    var bar = '<div class="home-stat">' + kpis
-      + '<div class="home-bar-acts">'
-      + '<button type="button" class="btn btn-primary" data-act="go" data-hash="#/archive">' + t("项目档案", "Project Archive") + "</button>"
-      + '<button type="button" class="btn" data-act="go" data-hash="#/board">' + t("工作台", "Board") + "</button>"
-      + "</div></div>";
-    return '<div class="home-root">' + bar + '<div class="home-papers">'
-      + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("阶段分布", "Stage Distribution") + "</h2></div>"
-      + stages + "</section>"
-      + '<section class="home-panel"><div class="home-sec-head"><h2>' + t("待我处理", "My Pending") + "</h2>"
-      + '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/todo">' + t("查看全部", "View all") + "</button></div>"
-      + '<div class="home-rows">' + (pendingRows || '<p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p>") + "</div></section>"
-      + '<section class="home-panel home-unread"><div class="home-sec-head"><h2>' + t("未读", "Unread") + "</h2></div>"
-      + '<div class="home-rows">' + (unreadRows || '<p class="empty">' + t("没有未点开的项目", "No unread projects") + "</p>") + "</div></section>"
-      + "</div></div>";
+    var stageStrip = '<section class="chart-paper home-stage-strip"><h3>' + t("阶段分布", "Stage Mix") + "</h3>"
+      + chevronStrip({ counts: stagePeopleCounts(), act: "home-stage", countWord: t(" 人", " people") })
+      + "</section>";
+    var dueTitle = t("交期风险", "Due Risk");
+    var risk = [];
+    var seenRisk = {};
+    function addRisk(p, kind, label, rank, sub) {
+      if (!p || seenRisk[p.id]) return;
+      seenRisk[p.id] = true;
+      risk.push({ p: p, kind: kind, label: label, rank: rank, sub: sub });
+    }
+    function dueSort(due) {
+      var d = Date.parse(String(due || "") + "T00:00:00Z");
+      return isNaN(d) ? 0 : d;
+    }
+    open.forEach(function (p) {
+      var kind = dueKind(p.due);
+      if (kind !== "over" && kind !== "near") return;
+      addRisk(p, kind, p.due || "—", kind === "over" ? 0 : 1, dueSort(p.due));
+    });
+    profitRisk.sort(function (a, b) { return a.ebit - b.ebit; });
+    profitRisk.forEach(function (r) {
+      addRisk(r.p, "ebit", "EBIT " + r.text, 2, r.ebit);
+    });
+    risk.sort(function (a, b) {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return a.sub - b.sub;
+    });
+    var riskShow = risk.slice(0, 5);
+    var dueList = riskShow.length ? '<ol class="home-due-list">' + riskShow.map(function (r) {
+      return '<li class="is-' + r.kind + '"><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(r.p.id) + '">'
+        + '<span class="proj">' + esc(r.p.short) + '</span><span class="mono">' + esc(r.label) + "</span></button></li>";
+    }).join("") + "</ol>" : "";
+    var dueBody = "";
+    if (open.length) {
+      var dueSlices = [
+        { name: t("正常", "On track"), n: farN, color: "#5C6B66" },
+        { name: t("7 天内临期", "Due in 7 days"), n: nearN, color: "#8A5A2B" },
+        { name: t("已过期", "Overdue"), n: overN, color: "#C2473A" }
+      ].filter(function (s) { return s.n > 0; });
+      var dueOpt = {
+        color: dueSlices.map(function (s) { return s.color; }),
+        title: {
+          text: String(open.length),
+          subtext: t("未结案", "Open"),
+          left: "center",
+          top: "34%",
+          textStyle: { color: "#1C2421", fontSize: 26, fontFamily: monoFont(), fontWeight: 600 },
+          subtextStyle: { color: "#6B746E", fontSize: 12, fontFamily: chartFont() },
+          itemGap: 2
+        },
+        tooltip: Object.assign({ trigger: "item", confine: true, formatter: countTip }, chartTip()),
+        legend: Object.assign({ selectedMode: false }, chartLegend(dueSlices.map(function (s) { return s.name; }))),
+        series: [{
+          type: "pie",
+          radius: ["52%", "74%"],
+          center: ["50%", "42%"],
+          label: { show: false },
+          data: dueSlices.map(function (s) { return { name: s.name, value: s.n, itemStyle: { color: s.color } }; })
+        }]
+      };
+      dueBody += putChart("home-due", dueOpt, 210);
+    }
+    dueBody += dueList;
+    var duePaper = dueBody
+      ? '<section class="chart-paper"><h3>' + dueTitle + "</h3>" + dueBody + "</section>"
+      : homeBlank(dueTitle);
+    var yearTitle = t("年度销售收入", "Annual Revenue");
+    var yearKeys = Object.keys(yearMap).map(Number).filter(function (y) { return !isNaN(y); }).sort(function (a, b) { return a - b; });
+    var yearPaper = homeBlank(yearTitle);
+    if (yearKeys.length) {
+      var yearOpt = {
+        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: moneyTip }, chartTip()),
+        grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true },
+        xAxis: catAxis(yearKeys.map(String)),
+        yAxis: valueAxis(t("千元", "k CNY")),
+        series: [{
+          type: "bar",
+          barMaxWidth: 32,
+          itemStyle: { color: "#C45C26" },
+          data: yearKeys.map(function (y) { return pt(yearMap[y], kYuan(yearMap[y])); }),
+          label: {
+            show: true,
+            position: "top",
+            fontFamily: monoFont(),
+            fontSize: 12,
+            color: "#1C2421",
+            formatter: function (p) { return p.value == null ? "" : thou(p.value); }
+          }
+        }]
+      };
+      yearPaper = chartPaper(yearTitle, "home-year", yearOpt, 280);
+    }
+    var custTitle = t("客户贡献", "Customer Contribution");
+    var custNames = Object.keys(byCust).sort(function (a, b) { return byCust[b].amt - byCust[a].amt; }).slice(0, 8);
+    var custPaper = homeBlank(custTitle);
+    if (custNames.length) {
+      var custOpt = {
+        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: custTip }, chartTip()),
+        grid: { left: 4, right: 108, top: 8, bottom: 8, containLabel: true },
+        xAxis: valueAxis(t("千元", "k CNY")),
+        yAxis: catAxis(custNames, { inverse: true, axisLabel: { width: 108, overflow: "truncate" } }),
+        series: [{
+          type: "bar",
+          barMaxWidth: 16,
+          itemStyle: { color: "#C45C26" },
+          data: custNames.map(function (name) {
+            var row = byCust[name];
+            return pt(row.amt, kYuan(row.amt), {
+              name: name,
+              projects: row.n,
+              internalText: row.hasInternal ? thou(row.internal) : "—",
+              dsoText: homeDsoText(row.dso)
+            });
+          }),
+          label: {
+            show: true,
+            position: "right",
+            fontFamily: monoFont(),
+            fontSize: 11,
+            color: "#1C2421",
+            formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; }
+          }
+        }]
+      };
+      custPaper = chartPaper(custTitle, "home-cust", custOpt, 280);
+    }
+    var costTitle = t("单件成本结构", "Unit Cost Structure");
+    var costSums = Q.costModules.map(function (m) { return { m: m, n: 0, hit: false }; });
+    Q.projects.forEach(function (p) {
+      if (liveStage(p) < 4) return;
+      var ver = latestVer(p);
+      var vid = ver && ver.id;
+      Q.costModules.forEach(function (m, i) {
+        var n = moduleMoney(p, m, vid);
+        if (n == null) return;
+        costSums[i].hit = true;
+        costSums[i].n += n;
+      });
+    });
+    var costRows = costSums.filter(function (r) { return r.hit && r.n > 0; });
+    var costTotal = 0;
+    costRows.forEach(function (r) { costTotal += r.n; });
+    var costPaper = homeBlank(costTitle);
+    if (costRows.length && costTotal > 0) {
+      function costPct(n) { return (Math.round(n / costTotal * 1000) / 10).toFixed(1) + "%"; }
+      var costOpt = {
+        tooltip: Object.assign({
+          trigger: "item",
+          confine: true,
+          formatter: function (item) {
+            var d = (item && item.data) || {};
+            return costTip(item.name || "", d.tip || "—", d.pct || "—");
+          }
+        }, chartTip()),
+        series: [{
+          type: "pie",
+          radius: ["30%", "50%"],
+          center: ["50%", "50%"],
+          avoidLabelOverlap: true,
+          minShowLabelAngle: 0,
+          labelLayout: { hideOverlap: false, moveOverlap: "shiftY" },
+          label: {
+            show: true,
+            position: "outside",
+            fontSize: 11,
+            color: "#1C2421",
+            formatter: function (item) {
+              var d = (item && item.data) || {};
+              return (item.name || "") + " " + (d.pct || "—");
+            }
+          },
+          labelLine: { show: true, length: 10, length2: 12, smooth: false },
+          data: costRows.map(function (r) {
+            var i = Q.costModules.indexOf(r.m);
+            return {
+              name: modName(r.m),
+              value: r.n,
+              tip: yuanAmt(r.n),
+              pct: costPct(r.n),
+              itemStyle: { color: COST_PALETTE[i % COST_PALETTE.length] }
+            };
+          })
+        }]
+      };
+      costPaper = chartPaper(costTitle, "home-cost", costOpt, 280);
+    }
+    var loadTitle = t("人员负荷", "Workload");
+    var loadRows = homeLoadRows();
+    var loadPaper = homeBlank(loadTitle);
+    if (loadRows.length) {
+      var loadAxis = valueAxis(t("在办项目", "Open projects"));
+      loadAxis.min = 0;
+      loadAxis.minInterval = 1;
+      var loadOpt = {
+        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: loadTip }, chartTip()),
+        grid: { left: 4, right: 36, top: 8, bottom: 8, containLabel: true },
+        xAxis: loadAxis,
+        yAxis: catAxis(loadRows.map(function (r) { return r.name; }), { inverse: true, axisLabel: { width: 72, overflow: "truncate" } }),
+        series: [{
+          type: "bar",
+          barMaxWidth: 14,
+          itemStyle: { color: "#3D6B62" },
+          data: loadRows.map(function (r) {
+            return pt(r.n, thou(r.n), { name: r.name, gaps: r.gaps });
+          }),
+          label: {
+            show: true,
+            position: "right",
+            fontFamily: monoFont(),
+            fontSize: 11,
+            color: "#1C2421",
+            formatter: function (p) { return p.value == null ? "" : thou(p.value); }
+          }
+        }]
+      };
+      loadPaper = chartPaper(loadTitle, "home-load", loadOpt, 280);
+    }
+    var ebitTitle = t("盈利与底线", "EBIT and Floor");
+    var ebitPaper = homeBlank(ebitTitle);
+    if (ebitRows.length) {
+      ebitRows.sort(function (a, b) { return b.ebit - a.ebit; });
+      var ebitMax = floor;
+      ebitRows.forEach(function (r) { if (r.ebit > ebitMax) ebitMax = r.ebit; });
+      var ebitAxis = valueAxis("%");
+      ebitAxis.min = 0;
+      ebitAxis.max = Math.ceil(ebitMax + 1);
+      var ebitOpt = {
+        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: moneyTip }, chartTip()),
+        grid: { left: 4, right: 56, top: 16, bottom: 8, containLabel: true },
+        xAxis: ebitAxis,
+        yAxis: catAxis(ebitRows.map(function (r) { return r.name; }), { inverse: true, axisLabel: { width: 72, overflow: "truncate" } }),
+        series: [{
+          type: "bar",
+          barMaxWidth: 14,
+          data: ebitRows.map(function (r) {
+            return pt(r.ebit, r.text, { name: r.name, itemStyle: { color: r.warn ? "#C2473A" : CHART_GREEN } });
+          }),
+          label: {
+            show: true,
+            position: "right",
+            fontFamily: monoFont(),
+            fontSize: 11,
+            color: "#1C2421",
+            formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; }
+          },
+          markLine: {
+            symbol: "none",
+            silent: true,
+            data: [{
+              xAxis: floor,
+              label: {
+                formatter: t("底线 ", "Floor ") + floor + "%",
+                color: "#6B746E",
+                fontSize: 11,
+                fontFamily: chartFont()
+              },
+              lineStyle: { color: CHART_STONE, type: "dashed", width: 1.4 }
+            }]
+          }
+        }]
+      };
+      ebitPaper = chartPaper(ebitTitle, "home-ebit", ebitOpt, 280);
+    }
+    var footBits = [];
+    if (pending.length) {
+      footBits.push('<button type="button" class="home-foot-link" data-act="go" data-hash="#/todo">' + esc(t("待我处理 " + pending.length + " 项", pending.length + " waiting on me")) + "</button>");
+    }
+    if (unread.length) {
+      footBits.push('<button type="button" class="home-foot-link home-foot-unread" data-act="go" data-latest="1" data-hash="#/p/' + esc(unread[0].id) + '" aria-label="' + esc(t("未读 " + unread.length, unread.length + " unread")) + '"><span class="mono">' + unread.length + "</span></button>");
+    }
+    var foot = footBits.length ? '<div class="home-foot">' + footBits.join("") + "</div>" : "";
+    var bar = '<div class="home-stat">' + kpis + "</div>";
+    return '<div class="home-root">' + bar
+      + '<div class="home-dash">'
+      + stageStrip
+      + '<div class="home-dash-row is-pipe">' + yearPaper + duePaper + "</div>"
+      + '<div class="home-dash-row is-split">' + custPaper + costPaper + "</div>"
+      + '<div class="home-dash-row is-split">' + ebitPaper + loadPaper + "</div>"
+      + "</div>" + foot + "</div>";
   }
   function viewArchive() {
     var active = [];
