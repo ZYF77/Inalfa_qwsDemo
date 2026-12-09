@@ -689,9 +689,11 @@
       var text = "—";
       if (p.data && p.data.tip != null) text = p.data.tip;
       else if (p.value != null && p.value !== "-") text = thou(p.value);
-      return (p.marker || "") + esc(p.seriesName) + "  " + esc(text);
+      return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin:3px 0;min-width:168px">'
+        + "<span>" + (p.marker || "") + esc(p.seriesName) + "</span>"
+        + '<span style="font-family:' + monoFont() + ';font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap">' + esc(text) + "</span></div>";
     });
-    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(title) + "</div>" + lines.join("<br/>");
+    return "<div style=\"font-weight:600;margin-bottom:4px\">" + esc(title) + "</div>" + lines.join("");
   }
   function pt(value, tip, extra) {
     var o = { value: value, tip: tip };
@@ -726,14 +728,24 @@
     var rounded = Math.round(pct * 10) / 10;
     var good = !higher;
     var sign = rounded > 0 ? "+" : "";
+    var abs = Math.round((bv - av) * 100) / 100;
+    var absSign = abs > 0 ? "+" : "";
     return {
       higher: higher,
       good: good,
       pct: rounded,
+      diff: abs,
       color: good ? deltaUp() : deltaDn(),
       text: sign + rounded.toFixed(1) + "%",
+      diffText: absSign + money2(abs) + " " + t("元", "CNY"),
       bg: good ? "rgba(47,122,85,0.14)" : "rgba(194,71,58,0.14)"
     };
+  }
+  function cmpCostDeltaTipHtml(d) {
+    if (!d) return "";
+    return "<div style=\"margin-top:8px;padding-top:6px;border-top:1px solid " + chartLine() + ";color:" + d.color + ";font-family:" + monoFont() + ";font-weight:600\">"
+      + '<div style="display:flex;justify-content:space-between;gap:16px;margin:2px 0"><span>' + esc(t("差值", "Diff")) + "</span><span>" + esc(d.diffText) + "</span></div>"
+      + '<div style="display:flex;justify-content:space-between;gap:16px;margin:2px 0"><span>' + esc(t("相对左侧", "vs left")) + "</span><span>" + esc(d.text) + "</span></div></div>";
   }
   /** 横向成本条：条端外侧标差值徽章（越低越好），虚线连左右端值。
    *  opts.distance：徽章相对更长条右端的像素偏移（默认 72；弹层更窄时可加大）。 */
@@ -6739,9 +6751,7 @@
         var list = Array.isArray(params) ? params : [params];
         var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
         var d = idx >= 0 ? cmpCostDelta(popLeft[idx], popRight[idx]) : null;
-        if (!d) return base;
-        return base + "<div style=\"margin-top:6px;color:" + d.color + ";font-family:" + monoFont() + ";font-weight:600\">"
-          + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
+        return base + cmpCostDeltaTipHtml(d);
       };
       var popOpt = {
         color: [chartBrand(), chartGreen()],
@@ -6875,9 +6885,7 @@
       var idx = list[0] && typeof list[0].dataIndex === "number" ? list[0].dataIndex : -1;
       var row = idx >= 0 ? modRows[idx] : null;
       var d = row ? cmpCostDelta(row.av, row.bv) : null;
-      if (!d) return base;
-      return base + "<div style=\"margin-top:6px;color:" + d.color + ";font-family:" + monoFont() + ";font-weight:600\">"
-        + esc(t("相对左侧", "vs left") + " " + d.text) + "</div>";
+      return base + cmpCostDeltaTipHtml(d);
     };
     var costOpt = {
       color: [chartBrand(), chartGreen()],
