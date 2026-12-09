@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>别人怎么做看板 / 流水线</title>
+  <style>
+    :root {
+      --bg: #F3F5F8;
+      --paper: #fff;
+      --ink: #0F172A;
+      --mist: #64748B;
+      --line: rgba(15, 23, 42, 0.1);
+      --primary: #2563EB;
+      --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--bg);
+    }
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: color-mix(in srgb, var(--paper) 92%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 18px 12px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 650;
+    }
+    .lede {
+      margin: 0 0 12px;
+      color: var(--mist);
+      font-size: 13px;
+      line-height: 1.45;
+      max-width: 920px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tabs button {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--mist);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tabs button.is-on {
+      border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+      background: color-mix(in srgb, var(--primary) 10%, #fff);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .panel {
+      display: none;
+      padding: 16px 18px 40px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    .panel.is-on { display: block; }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: baseline;
+      margin-bottom: 12px;
+    }
+    .meta h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+    }
+    .meta p {
+      margin: 0;
+      color: var(--mist);
+      font-size: 13px;
+      line-height: 1.45;
+      flex: 1 1 280px;
+    }
+    .meta a {
+      color: var(--primary);
+      font-size: 13px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .meta a:hover { text-decoration: underline; }
+    .shot {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
+    }
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      vertical-align: top;
+    }
+    .note {
+      margin: 10px 2px 0;
+      color: var(--mist);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1>别人怎么做看板 / 报价流水线</h1>
+    <p class="lede">正式工作台已还原成原版箭头。下面是真实产品截图（来自 Screenrove 研究账号实拍），点标签切换。看完后说更接近哪一家，再按那一派改，不另起炉灶。</p>
+    <div class="tabs" role="tablist" aria-label="产品参考">
+      <button type="button" class="is-on" data-tab="twenty" role="tab" aria-selected="true">Twenty 销售流水线</button>
+      <button type="button" data-tab="folk" role="tab" aria-selected="false">folk CRM 管道</button>
+      <button type="button" data-tab="monday" role="tab" aria-selected="false">monday 看板</button>
+      <button type="button" data-tab="jira" role="tab" aria-selected="false">Jira Sprint</button>
+      <button type="button" data-tab="plane" role="tab" aria-selected="false">Plane</button>
+      <button type="button" data-tab="superthread" role="tab" aria-selected="false">Superthread</button>
+      <button type="button" data-tab="trello" role="tab" aria-selected="false">Trello</button>
+      <button type="button" data-tab="linear" role="tab" aria-selected="false">Linear</button>
+    </div>
+  </div>
+
+  <section class="panel is-on" id="tab-twenty" role="tabpanel">
+    <div class="meta">
+      <h2>Twenty · Opportunities（按阶段）</h2>
+      <p>开源 CRM。列头是阶段色标 + 名称 + <b>金额合计</b>（不是大箭头）；卡片竖排，字段一行一图标。和「报价阶段」最像。</p>
+      <a href="https://screenrove.com/twenty/product/twenty-product-opportunities" target="_blank" rel="noopener">看原页 →</a>
+    </div>
+    <div class="shot"><img src="images/twenty-product-opportunities.jpg" alt="Twenty Opportunities board by stage" /></div>
+    <p class="note">列：New / Screening / Meeting / Proposal / Customer；适合对照我们的准备→启动→一阶段→…</p>
+  </section>
+
+  <section class="panel" id="tab-folk" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>folk · Group Pipeline</h2>
+      <p>轻量 CRM 管道。列头是彩色小 pill + 数量；方卡片，金额写在卡上。没有流程箭头。</p>
+      <a href="https://screenrove.com/folk/product/folk-product-pipeline" target="_blank" rel="noopener">看原页 →</a>
+    </div>
+    <div class="shot"><img src="images/folk-product-pipeline.jpg" alt="folk group pipeline" /></div>
+  </section>
+
+  <section class="panel" id="tab-monday" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>monday.com · Board</h2>
+      <p>整条列头涂色块（Done / Working / Stuck…），卡片里再用状态色条。用颜色区分阶段，不用箭头形。</p>
+      <a href="https://screenrove.com/patterns/kanban-boards" target="_blank" rel="noopener">看板合集 →</a>
+    </div>
+    <div class="shot"><img src="images/monday-product-board.jpg" alt="monday.com kanban board" /></div>
+  </section>
+
+  <section class="panel" id="tab-jira" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>Jira · Sprint Board</h2>
+      <p>浅灰列底 + 文字列名 + 数量「To Do 3」。灰 / 蓝 / 绿语义条在列顶。工业界最常见的「安静列头」。</p>
+      <a href="https://screenrove.com/jira/product/jira-product-board" target="_blank" rel="noopener">看原页 →</a>
+    </div>
+    <div class="shot"><img src="images/jira-board.jpg" alt="Jira sprint board" /></div>
+  </section>
+
+  <section class="panel" id="tab-plane" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>Plane · Board</h2>
+      <p>开源项目管理。列头名称 + 数量 + 折叠；卡片属性用 chip。偏工程看板，和报价流水线略远。</p>
+      <a href="https://screenrove.com/patterns/kanban-boards" target="_blank" rel="noopener">看板合集 →</a>
+    </div>
+    <div class="shot"><img src="images/plane-product-board.jpg" alt="Plane kanban board" /></div>
+  </section>
+
+  <section class="panel" id="tab-superthread" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>Superthread · Board</h2>
+      <p>列头：名称 + 数量；白卡片 + 彩色标签、指派人、日期。也是「安静列头 + 信息在卡上」。</p>
+      <a href="https://screenrove.com/patterns/kanban-boards" target="_blank" rel="noopener">看板合集 →</a>
+    </div>
+    <div class="shot"><img src="images/superthread-product-board.jpg" alt="Superthread kanban board" /></div>
+  </section>
+
+  <section class="panel" id="tab-trello" role="tabpanel" hidden>
+    <div class="meta">
+      <h2>Trello · Lists</h2>
+      <p>经典三列：列名 + 菜单；列底「Add a card」。最朴素，适合信息很少的板。</p>
+      <a href="https://screenrove.com/trello" target="_blank" rel="noopener">看原页 →</a>
+    </div>
+    <div class="shot"><img src="images/trello.jpg" alt="Trello board overview" /></div>
+  </section>
+
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll(".tabs button");
+      var panels = document.querySelectorAll(".panel");
+      function show(id) {
+        tabs.forEach(function (b) {
+          var on = b.getAttribute("data-tab") === id;
+          b.classList.toggle("is-on", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach(function (p) {
+          var on = p.id === "tab-" + id;
+          p.classList.toggle("is-on", on);
+          if (on) p.removeAttribute("hidden");
+          else p.setAttribute("hidden", "");
+        });
+      }
+      tabs.forEach(function (b) {
+        b.addEventListener("click", function () { show(b.getAttribute("data-tab")); });
+      });
+    })();
+  </script>
+</body>
+</html>

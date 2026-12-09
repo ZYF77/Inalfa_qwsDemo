@@ -14,15 +14,7 @@ var types = {
   ".svg": "image/svg+xml"
 };
 
-var server = http.createServer(function (req, res) {
-  var urlPath = decodeURIComponent(req.url.split("?")[0]);
-  if (urlPath === "/") urlPath = "/index.html";
-  var file = path.normalize(path.join(root, urlPath));
-  if (file !== root && file.indexOf(root + path.sep) !== 0) {
-    res.writeHead(403);
-    res.end("forbidden");
-    return;
-  }
+function sendFile(file, res) {
   fs.readFile(file, function (err, buf) {
     if (err) {
       res.writeHead(404);
@@ -34,6 +26,24 @@ var server = http.createServer(function (req, res) {
       "Cache-Control": "no-cache"
     });
     res.end(buf);
+  });
+}
+
+var server = http.createServer(function (req, res) {
+  var urlPath = decodeURIComponent(req.url.split("?")[0]);
+  if (urlPath === "/") urlPath = "/index.html";
+  var file = path.normalize(path.join(root, urlPath));
+  if (file !== root && file.indexOf(root + path.sep) !== 0) {
+    res.writeHead(403);
+    res.end("forbidden");
+    return;
+  }
+  fs.stat(file, function (err, st) {
+    if (!err && st.isDirectory()) {
+      sendFile(path.join(file, "index.html"), res);
+      return;
+    }
+    sendFile(file, res);
   });
 });
 
