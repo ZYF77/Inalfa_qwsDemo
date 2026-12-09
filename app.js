@@ -4907,17 +4907,32 @@
         }
       ]
     };
-    return '<section class="sens-card"><h3>' + t("敏感性分析 · 龙卷风图（对 EBIT 的百分点）", "Sensitivity · Tornado (EBIT pp)") + "</h3>" + putChart("profit-tor", opt, 320) + "</section>";
+    return '<section class="sens-card"><h3>' + t("敏感性分析 · 龙卷风图（对 EBIT 的百分点）", "Sensitivity · Tornado (EBIT pp)") + "</h3>" + putChart("profit-tor", opt, 300) + "</section>";
   }
   function bepBlock(pr) {
     var bep = Math.max(0, Math.min(100, Number(pr.bep) || 65));
     var totalVol = (pr.years || []).reduce(function (s, r) { return s + num(r.vol); }, 0);
     var bepVol = Math.round(totalVol * bep / 100);
+    var cushion = Math.max(0, totalVol - bepVol);
+    var safety = totalVol > 0 ? Math.round(cushion / totalVol * 100) : 0;
     var risk = bep <= 60 ? { label: t("低风险", "Low Risk"), cls: "is-ok" } : (bep <= 75 ? { label: t("中风险", "Medium Risk"), cls: "is-warn" } : { label: t("高风险", "High Risk"), cls: "is-risk" });
-    return '<section class="sens-card bep-card"><h3>' + t("盈亏平衡分析（BEP）", "Break-even Analysis (BEP)") + '</h3><div class="bep-body">'
-      + ringSvg(bep, { size: 96, stroke: 8, center: bep + "%" })
-      + '<div class="bep-info"><div class="bep-line"><span class="mist">' + t("对应销量", "BEP Volume") + '</span><b class="mono">' + esc(intStr(bepVol)) + ' k</b></div>'
-      + '<div class="bep-line"><span class="mist">' + t("风险等级", "Risk Level") + '</span><span class="scen-badge ' + risk.cls + '">' + esc(risk.label) + '</span></div></div></div></section>';
+    return '<section class="sens-card bep-card">'
+      + '<div class="bep-head"><h3>' + t("盈亏平衡分析（BEP）", "Break-even Analysis (BEP)") + '</h3>'
+      + '<span class="scen-badge ' + risk.cls + '">' + esc(risk.label) + "</span></div>"
+      + '<div class="bep-hero">'
+      + ringSvg(bep, { size: 156, stroke: 12, center: bep + "%" })
+      + '<div class="bep-hero-cap">' + t("相对计划销量的盈亏平衡点", "Break-even vs plan volume") + "</div>"
+      + "</div>"
+      + '<div class="bep-track">'
+      + '<div class="bep-track-lab"><span>' + t("BEP 销量", "BEP Vol") + ' <b class="mono">' + esc(intStr(bepVol)) + " k</b></span>"
+      + '<span>' + t("计划", "Plan") + ' <b class="mono">' + esc(intStr(totalVol)) + " k</b></span></div>"
+      + '<div class="bep-bar" role="img" aria-label="BEP ' + bep + '%"><i style="width:' + bep + '%"></i></div>'
+      + '<div class="bep-track-hint mist">' + t("条带左侧为达到盈亏平衡所需销量", "Left segment = volume needed to break even") + "</div>"
+      + "</div>"
+      + '<div class="bep-stats">'
+      + '<div class="bep-stat"><span class="mist">' + t("安全边际", "Safety Margin") + '</span><b class="mono">' + esc(String(safety)) + "%</b></div>"
+      + '<div class="bep-stat"><span class="mist">' + t("安全余量", "Safety Cushion") + '</span><b class="mono">' + esc(intStr(cushion)) + " k</b></div>"
+      + "</div></section>";
   }
   function scenarioTable(scens, activeId) {
     var rows = scens.map(function (s) {
