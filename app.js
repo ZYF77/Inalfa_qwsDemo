@@ -2901,8 +2901,8 @@
       var loadAxis = valueAxis(t("在办项目", "Open projects"));
       loadAxis.min = 0;
       loadAxis.minInterval = 1;
-      var loadGreen = chartGreen();
-      var loadAmber = "#8A5A2B";
+      var loadDone = themeColor("--chart-load-done", chartBrand());
+      var loadRest = themeColor("--chart-load-rest", "#93C5FD");
       var loadMute = chartMute();
       function loadParts(r) {
         if (!r.total) return { doneV: 0, openV: 0, plainV: r.n };
@@ -2944,7 +2944,7 @@
             type: "bar",
             stack: "load",
             barMaxWidth: 14,
-            itemStyle: { color: loadGreen },
+            itemStyle: { color: loadDone },
             data: loadRows.map(function (r) {
               var parts = loadParts(r);
               return loadPoint(r, parts.doneV, parts.doneV > 0 && !(parts.openV > 0));
@@ -2956,7 +2956,7 @@
             type: "bar",
             stack: "load",
             barMaxWidth: 14,
-            itemStyle: { color: loadAmber },
+            itemStyle: { color: loadRest },
             data: loadRows.map(function (r) {
               var parts = loadParts(r);
               return loadPoint(r, parts.openV, parts.openV > 0);

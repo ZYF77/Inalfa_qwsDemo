@@ -101,6 +101,8 @@
   --cascade-h: 112px;
   --ease-card: cubic-bezier(0.2, 0.8, 0.2, 1);
   --chart-mute: #5F6963;
+  --chart-load-done: #3D7A68;
+  --chart-load-rest: #C9B8A8;
   --stage-0: #5C6B66;
   --stage-1: #4E7364;
   --stage-2: #3E7A62;
@@ -145,6 +147,8 @@ html[data-theme="cobalt"] {
   --chev-future-ink: #0F172A;
   --chev-outline: rgba(15, 23, 42, 0.22);
   --chart-mute: #64748B;
+  --chart-load-done: #2563EB;
+  --chart-load-rest: #93C5FD;
   --stage-0: #94A3B8;
   --stage-1: #8090B0;
   --stage-2: #6B7DA8;
