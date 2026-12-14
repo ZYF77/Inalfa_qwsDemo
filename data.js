@@ -326,30 +326,30 @@
 
   var DEV_ROLES = [
     ["00010", "Program Management"],
-    ["10010", "CAD Engineering (internal)"],
-    ["10020", "CAD Outsourcing (external)"],
-    ["10030", "Project Engineering"],
-    ["10040", "Electrical Engineering (internal)"],
-    ["10050", "Electrical Engineering (external)"],
-    ["10060", "Test engineering"],
+    ["10030", "CAD Engineering (internal)"],
+    ["10090", "CAD Outsourcing (external)"],
+    ["10020", "Project Engineering"],
+    ["10050", "Electrical Engineering (internal)"],
+    ["10090", "Electrical Engineering (external)"],
+    ["10060", "Test Engineering"],
     ["10061", "CAE Engineering"],
     ["10070", "Resident Engineering"],
-    ["10080", "Proto Engineering"],
-    ["10090", "Sales Design Team"]
+    ["10020", "Proto Engineering"],
+    ["10020", "Sales Design Team"]
   ];
   var DEV_LOCS = ["First R&D Location", "Second R&D Location", "Third R&D Location", "Fourth R&D Location", "RD support after SOP"];
   var DEV_DIRECT = [
-    ["40010", "Prototype - Internal Tools", false],
-    ["40020", "Prototype - Internal Parts", false],
-    ["70010", "Sample cost - saleable", false],
-    ["70010", "Sample cost - non-saleable", false],
-    ["50010", "Testing - Materials", false],
-    ["10082", "Testing Machine cost", true],
-    ["50030", "PLSA engineering cost", false],
-    ["50020", "Electrical Materials", false],
-    ["50020", "Electric Development supplier", false],
-    ["60010", "Outsourced expenses (testing)", false],
-    ["70040", "Travel Costs", false]
+    ["Prototype - Internal Tools", false],
+    ["Prototype - Internal Parts", false],
+    ["Sample cost - saleable", false],
+    ["Sample cost - non-saleable", false],
+    ["Testing - Materials", false],
+    ["Testing Machine cost", true],
+    ["FuSa engineering cost", false],
+    ["Electrical Materials", false],
+    ["Electric Development supplier", false],
+    ["Outsourced expenses (testing)", false],
+    ["Travel Costs", false]
   ];
   var DEV_MACHINES = [
     "Big Climate Chamber",
@@ -390,7 +390,7 @@
         return { code: r[0], name: r[1], hours: i === 0 && total !== "—" ? "120" : "—", cost: i === 0 && total !== "—" ? "1.20" : "—" };
       }),
       direct: DEV_DIRECT.map(function (row, i) {
-        return { code: row[0], name: row[1], calc: !!row[2], year: i === 0 ? (directYear || {}) : {} };
+        return { name: row[0], calc: !!row[1], year: i === 0 ? (directYear || {}) : {} };
       }),
       locations: DEV_LOCS.map(function (name, i) {
         return { name: name, hours: i === 0 && firstHours ? firstHours : {} };
@@ -407,7 +407,7 @@
     var bag = devBag("5.70", { 2027: "12", 2028: "6" }, hours);
     bag.direct.forEach(function (row) {
       if (row.name === "Sample cost - saleable") row.year = { 2027: "3" };
-      if (row.name === "PLSA engineering cost") row.year = { 2027: "1.5" };
+      if (row.name === "FuSa engineering cost") row.year = { 2027: "1.5" };
     });
     bag.matInv = { 2027: "2" };
     bag.extTest = { 2027: "1" };
@@ -828,7 +828,7 @@
     "Sample cost - non-saleable": 1.8,
     "Testing - Materials": 2.4,
     "Testing Machine cost": 6,
-    "PLSA engineering cost": 1.5,
+    "FuSa engineering cost": 1.5,
     "Electrical Materials": 1.2,
     "Electric Development supplier": 2.6,
     "Outsourced expenses (testing)": 1.8,
@@ -840,7 +840,7 @@
     "Sample cost - saleable": 36,
     "Sample cost - non-saleable": 24,
     "Testing - Materials": 32,
-    "PLSA engineering cost": 20,
+    "FuSa engineering cost": 20,
     "Electrical Materials": 16,
     "Electric Development supplier": 48,
     "Outsourced expenses (testing)": 28,
@@ -1862,7 +1862,6 @@
       cons: function () { return consItem({}); }
     },
     weightClasses: WEIGHT_CLASSES,
-    devRoles: DEV_ROLES,
     devDirect: DEV_DIRECT,
     devMachines: DEV_MACHINES,
     projects: projects
