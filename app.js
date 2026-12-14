@@ -1272,12 +1272,30 @@
     var dev = forms.dev;
     if (dev && Q.devDirect && Q.devMachines) {
       var byName = {};
-      (dev.direct || []).forEach(function (row) { if (row && row.name) byName[row.name] = row; });
+      (dev.direct || []).forEach(function (row) {
+        if (!row || !row.name) return;
+        byName[row.name] = row;
+        if (row.name === "FuSa engineering cost") byName["PLSA engineering cost"] = row;
+      });
+      if (dev.roles && Q.devRoles) {
+        var roleByName = {};
+        (dev.roles || []).forEach(function (r) { if (r && r.name) roleByName[r.name] = r; });
+        dev.roles = Q.devRoles.map(function (spec) {
+          var code = spec[0];
+          var name = spec[1];
+          var row = roleByName[name] || { code: code, name: name, hours: "—", cost: "—" };
+          row.code = code;
+          row.name = name;
+          return row;
+        });
+      }
       dev.direct = Q.devDirect.map(function (spec) {
-        var name = spec[0];
-        var row = byName[name] || { name: name, year: {} };
+        var code = spec[0];
+        var name = spec[1];
+        var row = byName[name] || { code: code, name: name, year: {} };
+        row.code = code;
         row.name = name;
-        row.calc = !!spec[1];
+        row.calc = !!spec[2];
         if (!row.year) row.year = {};
         return row;
       });
@@ -4363,7 +4381,9 @@
       var n = num(vol.internal && vol.internal[y]);
       if (demand === "—" || n > num(demand)) demand = intStr(n);
     });
-    return volStrip(p) + '<div class="kpi-row"><article class="kpi"><div class="mist">KPI Labor Cost</div><div class="mono">&gt; -5%</div><div class="zh">Target (of Revenue) · Actual <span class="pending-tag">' + t("待确认", "TBD") + '</span></div></article>'
+    return volStrip(p)
+      + laborOverviewHtml(p, { compact: true })
+      + '<div class="kpi-row"><article class="kpi"><div class="mist">KPI Labor Cost</div><div class="mono">&gt; -5%</div><div class="zh">Target (of Revenue) · Actual <span class="pending-tag">' + t("待确认", "TBD") + '</span></div></article>'
       + '<article class="kpi"><div class="mist">BOL minutes</div><div class="mono" data-calc="bol">' + esc(bolAny ? money2(bol) : "—") + '</div></article></div>'
       + '<p class="ro">Manufacturing Location · ' + esc(prep.plant || "—") + " · Production Line · " + esc(f.prodLine || "—") + "</p>"
       + '<div class="year-scroll"><table class="sheet-table">' + head + body + "</table></div>" + addBtn("labor")
@@ -4482,7 +4502,8 @@
     });
     var summary = f.roles.map(function (r, i) {
       var hours = roleHours[i].hit ? money2(roleHours[i].n) : "—";
-      return "<tr class=\"is-calc\"><th class=\"sticky\"><span class=\"en\">" + esc(r.name) + ' <span class="calc-tag">' + t("计算", "Calc") + '</span></span><span class="zh">' + esc(r.code) + '</span></th><td class="num ro" data-calc="dev-hours">' + esc(hours) + '</td><td class="num ro">—</td></tr>';
+      var label = devItemLabel(r) || r.name;
+      return "<tr class=\"is-calc\"><th class=\"sticky\"><span class=\"en\">" + esc(label) + ' <span class="calc-tag">' + t("计算", "Calc") + '</span></span></th><td class="num ro" data-calc="dev-hours">' + esc(hours) + '</td><td class="num ro">—</td></tr>';
     }).join("");
     var directTotal = {};
     years.forEach(function (y) {
@@ -4495,8 +4516,9 @@
       directTotal[y] = hit ? money2(s) : "";
     });
     var direct = f.direct.map(function (row, i) {
-      if (row.calc) return "<tr>" + sticky(row.name, "公式行，只读", false) + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + '</td>'; }).join("") + "</tr>";
-      return "<tr>" + sticky(row.name, "直接费用，按年手填", false) + yCells(years, row.year, "dev.direct." + i + ".year", false, row.name) + "</tr>";
+      var label = devItemLabel(row) || row.name;
+      if (row.calc) return "<tr>" + sticky(label, "公式行，只读", false) + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + '</td>'; }).join("") + "</tr>";
+      return "<tr>" + sticky(label, "直接费用，按年手填", false) + yCells(years, row.year, "dev.direct." + i + ".year", false, row.name) + "</tr>";
     }).join("");
     direct += '<tr class="is-calc" data-calc="dev-total">' + stickyCalc("Total Development", "直接费用按年相加，不含 Testing Machine cost") + yCells(years, directTotal, "", true, "Total Development") + "</tr>";
     direct += "<tr>" + sticky("RD support (O) after SOP in P&L", "待确认", false) + years.map(function () { return '<td class="num ro">' + t("待确认", "TBD") + '</td>'; }).join("") + "</tr>";
@@ -4524,7 +4546,8 @@
     });
     var locsCross = '<section class="zone zone-calc"><p class="en">' + t("跨地点角色按年", "Roles by year across locations") + '</p><div class="year-scroll"><table class="sheet-table">' + head
       + f.roles.map(function (role, ri) {
-        return "<tr>" + sticky(role.name, "各地点小时相加", false) + yCells(years, locsCrossMaps[ri], "", true, role.name) + "</tr>";
+        var roleLabel = devItemLabel(role) || role.name;
+        return "<tr>" + sticky(roleLabel, "各地点小时相加", false) + yCells(years, locsCrossMaps[ri], "", true, role.name) + "</tr>";
       }).join("")
       + '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), "全角色跨地点相加") + yCells(years, locsGrand, "", true, "Total Development Hours") + "</tr></table></div></section>";
     var locs = f.locations.map(function (loc, i) {
@@ -4543,7 +4566,8 @@
         });
         table = '<div class="year-scroll"><table class="sheet-table">' + head + f.roles.map(function (role, ri) {
           var map = (loc.hours && loc.hours[ri]) || {};
-          return "<tr>" + sticky(role.name, "小时", false) + yCells(years, map, "dev.locations." + i + ".hours." + ri, false, role.name) + "</tr>";
+          var roleLabel = devItemLabel(role) || role.name;
+          return "<tr>" + sticky(roleLabel, "小时", false) + yCells(years, map, "dev.locations." + i + ".hours." + ri, false, role.name) + "</tr>";
         }).join("") + '<tr class="is-calc">' + stickyCalc("Total Development Hours", "本地点小时相加") + yCells(years, locTotal, "", true, "Total Development Hours") + "</tr></table></div>";
       }
       return '<section class="zone fold' + (open ? "" : " is-shut") + '">' + foldHead("dev:" + p.id + ":" + i, esc(loc.name)) + table + "</section>";
@@ -4574,7 +4598,9 @@
       + "<tr>" + sticky("Total machine cost", "AK156，待确认", false) + '<td class="num ro" colspan="' + years.length + '">' + t("待确认", "TBD") + '</td></tr>'
       + "</table></div>";
     var devGaps = moduleGaps({ id: "dev" }, f);
-    return volStrip(p) + sectionTabs("dev", [
+    return volStrip(p)
+      + devOverviewHtml(p, { compact: true })
+      + sectionTabs("dev", [
       { id: "roles", label: t("角色汇总", "Role Summary"), html: '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("工程角色", "Engineering Role") + "</th><th>TOTAL Hours</th><th>TOTAL Cost</th></tr>" + summary + "</table></div>" },
       { id: "direct", label: t("直接费用", "Direct Costs"), html: '<section class="zone"><div class="year-scroll"><table class="sheet-table">' + head + direct + "</table></div></section>" },
       { id: "locs", label: t("各地点", "Locations"), gap: gapHit(devGaps, ["Hours per Location"]), html: locsCross + locs },
@@ -5723,9 +5749,7 @@
       }));
     }
     if (meta.id === "labor") {
-      var ops = (f.ops || []).map(function (o) { return [o.name || "未命名工序", "人数 " + bit(o.operators) + " · 节拍 " + bit(o.seconds) + " 秒"]; });
-      ops.push(["OEE %", bit(f.oee)]);
-      return rows(ops);
+      return laborOverviewHtml(p, { compact: true });
     }
     if (meta.id === "capex") {
       var bits = [["Manufacturing Strategy description", bit(f.strategy)]];
@@ -5736,9 +5760,7 @@
       return rows(bits);
     }
     if (meta.id === "dev") {
-      var shown = (f.roles || []).filter(function (r) { return r.hours && r.hours !== "—"; });
-      if (!shown.length) shown = (f.roles || []).slice(0, 4);
-      return rows(shown.map(function (r) { return [r.name, "小时 " + bit(r.hours) + " · 成本 " + bit(r.cost)]; }));
+      return devOverviewHtml(p, { compact: true });
     }
     if (meta.id === "reimb") {
       return rows((f.cats || []).map(function (c) { return [c.name, txt(c.type, "未填类型") + " · 件数 " + bit(c.pieces)]; }));
@@ -6020,7 +6042,7 @@
     "Project Engineering",
     "Electrical Engineering (internal)",
     "Electrical Engineering (external)",
-    "Test Engineering",
+    "Test engineering",
     "CAE Engineering",
     "Resident Engineering",
     "Proto Engineering",
@@ -6033,7 +6055,7 @@
     "Sample cost - non-saleable",
     "Testing - Materials",
     "Testing Machine cost",
-    "FuSa engineering cost",
+    "PLSA engineering cost",
     "Electrical Materials",
     "Electric Development supplier",
     "Outsourced expenses (testing)",
@@ -6365,6 +6387,103 @@
     }
     return lookBlock(withCcy(p, "材料成本概览 · 按年采购成本", "Material overview · Total Purchase Cost per year"), table + note);
   }
+  function laborOverviewHtml(p, opts) {
+    opts = opts || {};
+    var f = ((bag(p.id) || {}).labor) || {};
+    var prep = ((bag(p.id) || {}).prep) || {};
+    var pack = volPack(p);
+    var years = pack.years || [];
+    var weight = pack.c.internal;
+    var ops = (f.ops || []).filter(function (o) { return o && !blank(o.name); });
+    var opRows = ops.map(function (o) {
+      var mins = laborMinutes(o);
+      return { label: o.name, cells: [show(o.operators), show(o.seconds), mins == null ? "—" : money2(mins)] };
+    });
+    var opsTable = plainTable(
+      [t("工序", "Labor Operation"), t("人数", "Operators"), t("节拍（秒）", "Cycle Time (in seconds)"), t("单件分钟", "Minutes per piece (decimal)")],
+      opRows
+    );
+    var totalA = f.totalAssembly || {};
+    if (!mapHas(years, totalA) && ops.length) {
+      totalA = addMaps(years, ops.map(function (o) { return o.year || {}; }));
+    }
+    var yearRows = opts.compact
+      ? [{ label: t("装配成本合计", "Total Assembly Cost"), map: totalA, result: true, total: "weighted", weight: weight }]
+      : [
+        { label: t("净额合计", "Sum netto BOL cost"), map: f.sumNetto, calc: true, total: "weighted", weight: weight },
+        { label: t("工厂上浮 %", "Plant Uplift %"), map: f.uplift, total: "weighted", weight: weight },
+        { label: t("含上浮的 BOL", "BOL Cost including Uplift"), map: f.bolUplift, calc: true, total: "weighted", weight: weight },
+        { label: t("外协单件", "Outsourced assembly cost per piece"), map: f.outsourcePiece, total: "weighted", weight: weight },
+        { label: t("装配成本合计", "Total Assembly Cost"), map: totalA, result: true, total: "weighted", weight: weight },
+        { label: t("节拍（秒）", "Takt time per year (in seconds)"), map: f.takt, total: "weighted", weight: weight }
+      ];
+    var meta = '<p class="look-meta mist">'
+      + esc(t("制造地点", "Manufacturing Location")) + " · " + esc(prep.plant || "—")
+      + " · " + esc(t("产线", "Production Line")) + " · " + esc(f.prodLine || "—")
+      + (blank(f.oee) ? "" : " · OEE " + esc(show(f.oee)) + "%")
+      + (blank(f.shifts) ? "" : " · " + esc(t("班次", "Shifts")) + " " + esc(show(f.shifts)))
+      + "</p>";
+    var note = "";
+    if (!opts.compact) {
+      note = ops.length
+        ? '<p class="hint">' + esc(t("按年显示装配成本合计；现场服务在下方单独展开。", "Totals by year for Total Assembly Cost; on-site service expands below.")) + "</p>"
+        : '<p class="hint">' + esc(t("还没有工序行。工序明细在填写页。", "No labor operations yet. Ops stay on the edit page.")) + "</p>";
+    } else if (!ops.length) {
+      note = '<p class="hint">' + esc(t("还没有工序行。", "No labor operations yet.")) + "</p>";
+    }
+    return lookBlock(
+      withCcy(p, "人工概览 · Direct Labor Estimate", "Labor overview · Direct Labor Estimate"),
+      meta + opsTable + yearMatrixTable(years, yearRows, { head: t("指标", "Metric") }) + note
+    );
+  }
+  function devItemLabel(row) {
+    if (!row) return "";
+    var code = row.code || "";
+    var name = row.name || "";
+    return code ? (code + " " + name) : name;
+  }
+  function devOverviewHtml(p, opts) {
+    opts = opts || {};
+    var f = ((bag(p.id) || {}).dev) || {};
+    var years = yearsOf(p);
+    var roleCost = (f.roles || []).map(function (r) {
+      return { label: devItemLabel(r), map: namedYear(f.costByRole, r.name), total: "sum" };
+    });
+    var directCost = (f.direct || []).map(function (row) {
+      return { label: devItemLabel(row), map: row.year || {}, total: "sum", calc: !!row.calc };
+    });
+    if (!roleCost.length) {
+      roleCost = DEV_ROLE_NAMES.map(function (name, i) {
+        var code = (Q.devRoles && Q.devRoles[i] && Q.devRoles[i][0]) || "";
+        return { label: code ? code + " " + name : name, map: namedYear(f.costByRole, name), total: "sum" };
+      });
+    }
+    if (!directCost.length) {
+      directCost = DEV_DIRECT_NAMES.map(function (name, i) {
+        var row = (Q.devDirect && Q.devDirect[i]) || [];
+        var code = row[0] || "";
+        return { label: code ? code + " " + name : name, map: directCostMap(f, name), total: "sum" };
+      });
+    }
+    var costTotal = addMaps(years, roleCost.concat(directCost).map(function (row) { return row.map; }));
+    var rows = roleCost.concat(directCost).concat([
+      { label: t("研发合计", "Total Development"), map: costTotal, result: true, total: "sum" }
+    ]);
+    var hourMaps = (f.roles || []).map(function (r) { return namedYear(f.hoursByRole, r.name); });
+    Object.keys(f.directHours || {}).forEach(function (name) {
+      hourMaps.push(namedYear(f.directHours, name));
+    });
+    var hourTotal = addMaps(years, hourMaps);
+    var hoursLine = '<p class="look-meta mist">' + esc(t("总小时", "TOTAL HOURS")) + " · " + esc(foldYears(years, hourTotal, "sum")) + "</p>";
+    var note = "";
+    if (!opts.compact) {
+      note = '<p class="hint">' + esc(t("科目含编码；按年显示研发成本，合计行为 Total Development。", "Coded categories; costs by year; Total Development is the result row.")) + "</p>";
+    }
+    return lookBlock(
+      withCcy(p, "研发概览 · Development (PM, R&D)", "Development overview · Development (PM, R&D)"),
+      hoursLine + yearMatrixTable(years, rows, { head: t("科目", "Total Hours & Cost Category") }) + note
+    );
+  }
   function lookMaterial(p) {
     var f = ((bag(p.id) || {}).material) || {};
     var pack = volPack(p);
@@ -6392,24 +6511,15 @@
     var years = pack.years;
     var weight = pack.c.internal;
     var ops = (f.ops || []).filter(function (o) { return o && !blank(o.name); });
-    var brief = ops.map(function (o) {
-      return esc(o.name) + " · " + t("人数", "Operators") + " " + esc(show(o.operators)) + " · " + t("秒", "Seconds") + " " + esc(show(o.seconds));
-    }).join(" · ");
-    var meta = t("OEE", "OEE") + " " + esc(show(f.oee)) + "% · " + t("班次", "Shifts") + " " + esc(show(f.shifts));
     var onsite = {};
     years.forEach(function (y) { var v = onsiteFor(f, y, pack.c); if (!blank(v)) onsite[y] = v; });
-    var rows = ops.map(function (o) {
+    var opYearRows = ops.map(function (o) {
       return { label: o.name, map: o.year, total: "weighted", weight: weight };
-    }).concat([
-      { label: t("净额合计", "Sum netto BOL cost"), map: f.sumNetto, calc: true, total: "weighted", weight: weight },
-      { label: t("工厂上浮 %", "Plant Uplift %"), map: f.uplift, total: "weighted", weight: weight },
-      { label: t("含上浮的 BOL", "BOL Cost including Uplift"), map: f.bolUplift, calc: true, total: "weighted", weight: weight },
-      { label: t("外协单件", "Outsourced assembly cost per piece"), map: f.outsourcePiece, total: "weighted", weight: weight },
-      { label: t("装配成本合计", "Total Assembly Cost"), map: f.totalAssembly, result: true, total: "weighted", weight: weight },
-      { label: t("节拍（秒）", "Takt time per year (in seconds)"), map: f.takt, total: "weighted", weight: weight }
-    ]);
-    return '<p class="look-meta mist">' + meta + (brief ? "<br>" + brief : "") + "</p>"
-      + lookBlock(withCcy(p, "装配成本", "Assembly cost"), yearMatrixTable(years, rows))
+    });
+    return laborOverviewHtml(p)
+      + (opYearRows.length
+        ? lookBlock(withCcy(p, "工序按年成本", "Operation cost by year"), yearMatrixTable(years, opYearRows))
+        : "")
       + lookBlock(t("现场服务", "On-site service"), '<p class="hint">' + esc(t("现场服务不计入装配成本合计。", "On-site service is not part of Total Assembly Cost.")) + "</p>" + yearMatrixTable(years, [
         { label: t("系数", "Factor"), map: f.factor },
         { label: t("每人年成本", "Annual Cost/FTE"), map: f.fte },
@@ -6454,23 +6564,34 @@
   function lookDev(p) {
     var f = ((bag(p.id) || {}).dev) || {};
     var years = yearsOf(p);
-    var roleHours = devLines(DEV_ROLE_NAMES, function (name) { return namedYear(f.hoursByRole, name); });
-    var directHours = devLines(DEV_DIRECT_NAMES, function (name) { return namedYear(f.directHours, name); });
-    var roleCost = devLines(DEV_ROLE_NAMES, function (name) { return namedYear(f.costByRole, name); });
-    var directCost = devLines(DEV_DIRECT_NAMES, function (name) { return directCostMap(f, name); });
+    var roleHours = (f.roles || []).map(function (r) {
+      return { label: devItemLabel(r), map: namedYear(f.hoursByRole, r.name), total: "sum" };
+    });
+    if (!roleHours.length) {
+      roleHours = DEV_ROLE_NAMES.map(function (name, i) {
+        var code = (Q.devRoles && Q.devRoles[i] && Q.devRoles[i][0]) || "";
+        return { label: code ? code + " " + name : name, map: namedYear(f.hoursByRole, name), total: "sum" };
+      });
+    }
+    var directHours = (f.direct || []).map(function (row) {
+      return { label: devItemLabel(row), map: namedYear(f.directHours, row.name), total: "sum", calc: !!row.calc };
+    });
+    if (!directHours.length) {
+      directHours = DEV_DIRECT_NAMES.map(function (name, i) {
+        var row = (Q.devDirect && Q.devDirect[i]) || [];
+        var code = row[0] || "";
+        return { label: code ? code + " " + name : name, map: namedYear(f.directHours, name), total: "sum" };
+      });
+    }
     var hourTotal = addMaps(years, roleHours.concat(directHours).map(function (row) { return row.map; }));
-    var costTotal = addMaps(years, roleCost.concat(directCost).map(function (row) { return row.map; }));
     var hourRows = [{ group: true, label: t("角色", "Roles") }].concat(roleHours)
       .concat([{ group: true, label: t("直接费用", "Direct") }]).concat(directHours)
       .concat([{ label: t("研发合计", "Total Development"), map: hourTotal, result: true, total: "sum" }]);
-    var costRows = [{ group: true, label: t("角色", "Roles") }].concat(roleCost)
-      .concat([{ group: true, label: t("直接费用", "Direct") }]).concat(directCost)
-      .concat([
-        { label: t("研发合计", "Total Development"), map: costTotal, result: true, total: "sum" },
+    return devOverviewHtml(p)
+      + lookBlock(t("研发小时", "Development hours"), yearMatrixTable(years, hourRows))
+      + lookBlock(withCcy(p, "SOP 后支持", "RD support after SOP"), yearMatrixTable(years, [
         { label: t("SOP 后支持", "RD support after SOP"), map: f.rdSupportCost, total: "sum" }
-      ]);
-    return lookBlock(t("研发小时", "Development hours"), yearMatrixTable(years, hourRows))
-      + lookBlock(withCcy(p, "研发成本", "Development cost"), yearMatrixTable(years, costRows));
+      ]));
   }
   function lookReimb(p) {
     var f = ((bag(p.id) || {}).reimb) || {};
