@@ -1927,7 +1927,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
 .pm-item.is-open .pm-chev { transform: rotate(90deg); }
 .pm-detail { flex: 1 0 100%; }
 .cons-rules { margin: 8px 0 12px; padding-left: 18px; }
-.cons-table th.me-col, .cons-table th.mro-col { background: var(--cell-in); }
+.cons-table th.me-col, .cons-table th.mro-col { background: var(--paper); }
 
 /* Program Performance / 盈利分析 */
 .kpi-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
@@ -2573,22 +2573,64 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .rail-legend { padding: var(--s3) var(--s4); }
 .rail-legend ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--mist); }
 .rail-legend li { display: flex; align-items: center; gap: var(--s2); }
-.sw { flex: none; width: 22px; height: 14px; border-radius: 4px; border: 1px solid var(--line); }
-.sw-in { background: var(--cell-in); border-color: var(--cell-in-line); }
-.sw-calc { background: var(--cell-calc); }
+.sw { flex: none; width: 22px; height: 14px; border-radius: 2px; border: 1px solid var(--line); }
+.sw-in { background: #fff; border-color: var(--line); }
+.sw-calc { background: color-mix(in srgb, var(--fill) 70%, var(--paper)); }
 
-/* 黄格要填，绿格是算的。只在填写区生效 */
+/* 填写区按 Excel 表感：可编辑白底、字段名不铺色；计算行仅极淡灰底区分 */
 .inws-main:not(.is-readonly) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not(:disabled) {
-  background: var(--cell-in);
-  border-color: var(--cell-in-line);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 2px;
 }
-.inws-main:not(.is-readonly) :is(td.is-calc, tr.is-calc > td, tr.is-calc > th, td.ro:not([colspan]), .field > p.ro) { background: var(--cell-calc); }
-.inws-main:not(.is-readonly) .field > p.ro { padding: 6px var(--s2); border-radius: 8px; min-height: 34px; }
+.inws-main:not(.is-readonly) .sheet-table :is(input, select):not(:disabled) {
+  border-radius: 0;
+  background: #fff;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  min-height: 28px;
+  padding: 4px 6px;
+}
+.inws-main:not(.is-readonly) .sheet-table td:has(> input:not(:disabled)),
+.inws-main:not(.is-readonly) .sheet-table td:has(> select:not(:disabled)) {
+  background: #fff;
+  padding: 2px;
+}
+.inws-main .sheet-table .sticky,
+.inws-main .sheet-table tr > .sticky,
+.inws-main .fx-table .sticky {
+  background: var(--paper);
+}
+.inws-main:not(.is-readonly) :is(
+  td.is-calc,
+  th.is-calc,
+  tr.is-calc > td,
+  tr.is-calc > th,
+  tr.is-calc .sticky,
+  tr.is-calc .total-end,
+  tr.is-calc .total-col,
+  td.ro:not([colspan]),
+  .sheet-table td.ro,
+  .sheet-table th.ro
+) {
+  background: #fff;
+}
+.inws-main:not(.is-readonly) .field > p.ro {
+  background: transparent;
+  padding: 6px 0;
+  border-radius: 0;
+  min-height: 28px;
+}
 .inws-main :is(input, select, textarea):focus-visible {
-  background: color-mix(in srgb, var(--primary) 10%, var(--paper));
+  background: #fff;
   border-color: var(--primary);
-  outline: 2px solid var(--primary);
+  outline: 1px solid var(--primary);
   outline-offset: 0;
+  box-shadow: none;
+}
+.inws-main:not(.is-readonly) .sheet-table :is(input, select):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--primary);
+  border-color: transparent;
 }
 .inws-main .gap-hit { animation: gapHit 1.6s ease; }
 @keyframes gapHit {
@@ -3864,9 +3906,18 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .stage4-entry .cost-compose { margin-bottom: 14px; }
 
 .sw-calc, .zone-calc input:disabled, td.ro, .is-calc td {
-  background: var(--cell-calc);
+  background: #fff;
 }
-.is-calc th.sticky, .zone-calc .sticky { background: var(--cell-calc); }
+.is-calc th.sticky, .zone-calc .sticky {
+  background: #fff;
+}
+.inws-main:not(.is-readonly) .zone-calc .sticky,
+.inws-main:not(.is-readonly) .zone-calc tr > .sticky {
+  background: #fff;
+}
+.inws-main:not(.is-readonly) .zone-calc input:disabled {
+  background: #fff;
+}
 
 /* —— Home —— */
 .home-stat {
