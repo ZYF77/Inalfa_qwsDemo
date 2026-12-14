@@ -944,8 +944,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
 .cmp-side .code { flex: none; font-size: 12px; color: var(--mist); white-space: nowrap; }
 .cmp-picks .ver-menu { flex: none; }
 .cmp-picks .ver-from { display: none; }
-.cmp-picks .ver-btn,
-.cmp-picks .cmp-swap {
+.cmp-picks .ver-btn {
   height: 32px;
   min-height: 32px;
   padding: 0 10px;
@@ -954,12 +953,47 @@ input:not([type="checkbox"]):not([type="radio"]) {
   background: var(--paper);
   white-space: nowrap;
 }
-.cmp-picks .ver-btn:hover,
-.cmp-picks .cmp-swap:hover {
+.cmp-picks .ver-btn:hover {
   background: rgba(28, 36, 33, 0.04);
   border-color: var(--line);
 }
-.cmp-swap { flex: none; align-self: center; }
+.cmp-vs {
+  flex: none;
+  align-self: center;
+  min-width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--mist);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(28, 36, 33, 0.04);
+}
+.cmp-vs:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  background: color-mix(in srgb, var(--primary) 6%, var(--paper));
+}
+.cmp-vs:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.cmp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cmp-block h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.cmp-block .empty { margin: 0; }
 .cmp-metrics {
   margin: 0 0 16px;
   padding: 0 16px;

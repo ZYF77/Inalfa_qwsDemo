@@ -1881,7 +1881,7 @@
     else if (S.view === "todo") parts = [t("我的任务", "My tasks")];
     else if (S.view === "board") parts = [t("总览", "Overview")];
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
-    else if (S.view === "compare") parts = [t("对比", "Compare")];
+    else if (S.view === "compare") parts = [t("报价对比", "Quote Comparison")];
     else if (S.view === "profit") parts = [t("项目表现", "Program Performance")];
     else if (S.view === "missing") parts = [t("未找到", "Not Found")];
     else if (S.view === "project" && p) parts = [t("总览", "Overview"), p.short, stageLabel(Q.stages[S.look])];
@@ -2103,7 +2103,7 @@
       var pp = (S.profitCmp && S.profitCmp.pid) || (firstProfitProject() && firstProfitProject().id) || "";
       return { label: t("项目表现", "Program Performance"), hash: pp ? "#/profit/" + pp : "#/profit" };
     }
-    return { label: t("对比", "Compare"), hash: "#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : "") };
+    return { label: t("报价对比", "Quote Comparison"), hash: "#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : "") };
   }
   function todoItems() {
     var items = [];
@@ -4913,47 +4913,48 @@
       return '<tr><th>' + esc(lab) + "</th><td class=\"pp-tgt mist\">—</td>"
         + '<td class="pp-act mono' + (note || "") + '">' + esc(actual) + "</td></tr>";
     }
+    var lifeText = prep.life || (years.length ? t(years.length + " 年", years.length + " years") : "—");
     var left = '<div class="pp-panel">'
       + '<div class="pp-panel-title">' + t("项目信息", "Program") + "</div>"
-      + kv("Customer Name (OEM)", prep.customerName || p.short || "—")
-      + kv("IRS Project Code", prep.irs || p.code || "—")
-      + kv("Vehicle and program name", prep.vehicle || p.name || "—")
-      + kv("Roof type / Other business", prep.roof || "—")
-      + kv("Production Location", prep.plant || "—")
-      + kv("Start of Production (SOP)", prep.sop || "—")
-      + kv("End of Production (EOP)", prep.eop || "—")
-      + kv("Total Life of Programme", prep.life || (years.length ? years.length + " years" : "—"))
+      + kv(t("客户名称（OEM）", "Customer Name (OEM)"), prep.customerName || p.short || "—")
+      + kv(t("IRS 项目编码", "IRS Project Code"), prep.irs || p.code || "—")
+      + kv(t("车型 / 项目名称", "Vehicle and program name"), prep.vehicle || p.name || "—")
+      + kv(t("天窗类型 / 其他业务", "Roof type / Other business"), prep.roof || "—")
+      + kv(t("生产地点", "Production Location"), prep.plant || "—")
+      + kv(t("量产开始（SOP）", "Start of Production (SOP)"), prep.sop || "—")
+      + kv(t("量产结束（EOP）", "End of Production (EOP)"), prep.eop || "—")
+      + kv(t("项目生命周期", "Total Life of Programme"), lifeText)
       + "</div>";
     var mid = '<div class="pp-panel pp-panel-kpi">'
       + '<div class="pp-panel-title">' + t("目标 / 实际", "Target / Actual") + "</div>"
-      + '<table class="pp-kpi-table"><thead><tr><th></th><th>Target</th><th>Actual</th></tr></thead><tbody>'
-      + kpiRow("Contribution Margin %", esc(pr.cm) + "%")
-      + kpiRow("EBIT Margin % *", esc(pr.ebit) + "%", ebitCls)
-      + kpiRow("ROCE % *", roce + "%")
-      + kpiRow("NIF %", nif + "%")
-      + kpiRow("IRR %", esc(pr.irr) + "%")
-      + kpiRow("Payback from SOP (yrs)", esc(pr.pb))
-      + kpiRow("Payback from Kick-Off", (Math.round((num(pr.pb) + 1.4) * 10) / 10).toFixed(1))
+      + '<table class="pp-kpi-table"><thead><tr><th></th><th>' + t("目标", "Target") + "</th><th>" + t("实际", "Actual") + "</th></tr></thead><tbody>"
+      + kpiRow(t("边际贡献 CM%", "Contribution Margin %"), esc(pr.cm) + "%")
+      + kpiRow(t("EBIT 利润率 % *", "EBIT Margin % *"), esc(pr.ebit) + "%", ebitCls)
+      + kpiRow(t("ROCE % *", "ROCE % *"), roce + "%")
+      + kpiRow(t("NIF %", "NIF %"), nif + "%")
+      + kpiRow(t("IRR %", "IRR %"), esc(pr.irr) + "%")
+      + kpiRow(t("自 SOP 回收期（年）", "Payback from SOP (yrs)"), esc(pr.pb))
+      + kpiRow(t("自 Kick-Off 回收期", "Payback from Kick-Off"), (Math.round((num(pr.pb) + 1.4) * 10) / 10).toFixed(1))
       + "</tbody></table>"
-      + '<p class="pp-note mist">* mandatory to achieve, if not achieve, escalation to BOM</p>'
+      + '<p class="pp-note mist">' + t("* 必须达成；未达成需升级至 BOM", "* mandatory to achieve, if not achieve, escalation to BOM") + "</p>"
       + "</div>";
     var right = '<div class="pp-panel">'
       + '<div class="pp-panel-title">' + t("量纲 / 投资 / 其他", "Volume / Investment") + "</div>"
-      + kv("Currency of quotation", currency)
-      + kv("Currency displayed in", currency)
-      + kv("Break Even Point (Units)", intStr(bepUnits) + " k")
-      + kv("Break Even Point in % of QWS volume", esc(pr.bep) + "%", { hi: true })
+      + kv(t("报价币种", "Currency of quotation"), currency)
+      + kv(t("显示币种", "Currency displayed in"), currency)
+      + kv(t("盈亏平衡点（件数）", "Break Even Point (Units)"), intStr(bepUnits) + " k")
+      + kv(t("盈亏平衡点占 QWS 量纲 %", "Break Even Point in % of QWS volume"), esc(pr.bep) + "%", { hi: true })
       + kv("WACC", wacc + "%")
-      + kv("Quick Savings (Customer)", quickSave)
+      + kv(t("客户 Quick Savings", "Quick Savings (Customer)"), quickSave)
       + kv("NPV", kYuan(pr.npv), { hi: true, cls: " num-profit" })
-      + kv("Internal Planning Volume", intStr(totalVol) + " k")
-      + kv("Peak Volume (k units/year)", intStr(peakVol))
-      + kv("Sales Price over lifetime", intStr(lifeSales) + " k")
-      + kv("Total Investment in cash", intStr(totalInvest) + " k")
-      + kv("Total Cash Reimbursement", intStr(cashReimb) + " k")
-      + kv("Net Investment w/o amortization", intStr(netInv) + " k")
+      + kv(t("内部规划量纲", "Internal Planning Volume"), intStr(totalVol) + " k")
+      + kv(t("峰值量纲（千件/年）", "Peak Volume (k units/year)"), intStr(peakVol))
+      + kv(t("全生命周期销售额", "Sales Price over lifetime"), intStr(lifeSales) + " k")
+      + kv(t("现金总投资", "Total Investment in cash"), intStr(totalInvest) + " k")
+      + kv(t("客户现金补偿合计", "Total Cash Reimbursement"), intStr(cashReimb) + " k")
+      + kv(t("净投资（不含摊销）", "Net Investment w/o amortization"), intStr(netInv) + " k")
       + "</div>";
-    return '<section class="pp-header" aria-label="Program Performance header">' + left + mid + right + "</section>";
+    return '<section class="pp-header" aria-label="' + esc(t("项目表现", "Program Performance")) + '">' + left + mid + right + "</section>";
   }
 
   function expandPerfYears(pr) {
@@ -5127,117 +5128,117 @@
         + '<td class="pp-sec-pad total-col" aria-hidden="true"></td></tr>';
     }
     var warnBadge = hasBelow ? '<span class="warn-badge">' + t("存在低于底线的年度", "Years below floor") + "</span>" : "";
-    var bar = '<div class="table-bar"><h3>Program Performance</h3><div class="table-bar-right">' + warnBadge
+    var bar = '<div class="table-bar"><h3>' + t("项目表现", "Program Performance") + '</h3><div class="table-bar-right">' + warnBadge
       + '<button type="button" class="btn btn-sm" data-act="export-profit-csv">' + t("导出 CSV", "Export CSV") + "</button></div></div>";
     return bar + '<div class="year-scroll"><table class="sheet-table profit-table pp-table">' + head
-      + sec("Summary")
-      + row("Internal Planning Volume", "vol", { agg: "sum" })
-      + row("Net Quoted Sales Price", "price", { bold: true })
-      + row("% on Sales Price change", "priceChg", { sub: true, suffix: "%" })
-      + row("Base price", "basePrice", { sub: true })
-      + row("Amortized in piece price", "amortPiece", { sub: true })
-      + sec("Per Unit")
-      + row("Standard Cost", "std", { bold: true, result: true })
-      + row("Material without amortization", "mat", { sub: true, drill: "material" })
-      + row("Direct Labor cost", "labor", { sub: true, drill: "labor" })
-      + row("Freight (inbound)", "freightIn", { sub: true, drill: "ship" })
-      + row("Freight (outbound)", "freightOut", { sub: true, drill: "ship" })
-      + row("Variance to Standard cost", "variance", { bold: true })
-      + row("Vave Net Saving", "vave", { sub: true })
-      + row("Scrap", "scrap", { sub: true })
-      + row("Launch Cost (P&L)", "launch", { sub: true, drill: "pre" })
-      + row("Contribution Margin 2", "cm", { bold: true, result: true })
-      + row("Contribution Margin %", "cmPct", { suffix: "%" })
-      + row("Depreciation & Amortization", "da", { bold: true })
-      + row("Amortization of supplier investment", "daSupp", { sub: true })
-      + row("D&A of own investment", "daOwn", { sub: true, drill: "capex" })
-      + row("D&A of allocated existing Capex", "daAlloc", { sub: true })
-      + row("Project Margin", "projMargin", { bold: true, result: true })
-      + row("Project Margin %", "projMarginPct", { suffix: "%" })
-      + row("Warranty", "warr")
-      + row("Indirect Overhead", "oh", { bold: true })
-      + row("Project indicated cost", "ohProj", { sub: true, drill: "dev" })
-      + row("Program variable cost", "ohVar", { sub: true })
-      + row("Material surcharge", "ohMat", { sub: true })
-      + row("Plant Manufacturing cost", "ohPlant", { sub: true })
-      + row("Plant general surcharge", "ohGen", { sub: true })
-      + row("Regional surcharge", "ohReg", { sub: true })
-      + row("Group surcharge", "ohGroup", { sub: true })
-      + row("EBIT Margin Program", "ebit", { bold: true, result: true, negRisk: true })
-      + row("EBIT Margin %", "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
-      + row("Quick Saving Net", "quickNet", { bold: true })
-      + row("Customer Quick saving", "quickCust", { sub: true })
-      + row("Supplier Quick saving", "quickSupp", { sub: true })
-      + row("EBIT Margin IRS (incl. Quick Saving)", "ebitQs", { bold: true, result: true, negRisk: true })
-      + row("EBIT Margin % (incl. Quick Saving)", "ebitQsPct", { suffix: "%" })
-      + sec("Cashflow in k")
-      + row("Cash from Operations", "cfo", { agg: "sum", bold: true })
-      + row("Working Capital Movement", "wcMove", { agg: "sum" })
-      + row("Total working capital", "wcTotal", { sub: true, agg: "avg" })
-      + row("Sales outstanding", "ar", { sub: true, agg: "avg" })
-      + row("Payables outstanding", "ap", { sub: true, agg: "avg" })
-      + row("Inventory turns", "invTurns", { sub: true })
-      + row("Total Investment incl amortization", "investTotal", { bold: true, agg: "sum", negRisk: true })
-      + row("One time cash out", "oneTime", { sub: true, agg: "sum" })
-      + row("Supplier Tooling", "tooling", { sub: true, agg: "sum", drill: "reimb" })
-      + row("Rest of Supplier investment", "restSupp", { sub: true, agg: "sum" })
-      + row("Development (PM,R&D)", "devInv", { sub: true, agg: "sum", drill: "dev" })
-      + row("Outbound & In-house Racks", "racks", { sub: true, agg: "sum" })
-      + row("Pre-Launch Costs", "preInv", { sub: true, agg: "sum", drill: "pre" })
-      + row("Specific equipment/investment", "specEq", { sub: true, agg: "sum", drill: "capex" })
-      + row("Generic(incl reuse) equipment/investment", "genEq", { sub: true, agg: "sum" })
-      + row("Supplier investment amortization", "suppAmort", { agg: "sum" })
-      + row("Customer reimbursement incl amortization", "reimbIncl", { bold: true, agg: "sum" })
-      + row("Cash reimbursement", "reimbCash", { sub: true, agg: "sum" })
-      + row("Reimbursement amortized", "reimbAmort", { sub: true, agg: "sum" })
-      + row("Net Investment w/o amortization", "netInvWo", { bold: true, agg: "sum", negRisk: true })
-      + row("Net investment incl amortization", "netInvIncl", { bold: true, agg: "sum", negRisk: true })
-      + row("Annual cash flow", "annualCf", { bold: true, result: true, agg: "sum", negRisk: true })
-      + row("Cumulative cash flow", "cumCf", { bold: true, result: true, agg: "last", negRisk: true })
-      + row("Cash flow (fixed assets)", "cfFixed", { agg: "sum" })
-      + row("Cash Flow (Discounted)", "discCf", { agg: "sum", negRisk: true })
-      + sec("Income Statement in k")
-      + row("Revenue", "rev", { bold: true, result: true, agg: "sum" })
-      + row("Base price", "revBase", { sub: true, agg: "sum" })
-      + row("there of amortized in piece price", "revAmort", { sub: true, agg: "sum" })
-      + row("Standard cost", "stdT", { bold: true, agg: "sum" })
-      + row("Material without amortization", "matT", { sub: true, agg: "sum" })
-      + row("Direct Labor", "laborT", { sub: true, agg: "sum" })
-      + row("Freight (inbound)", "freightInT", { sub: true, agg: "sum" })
-      + row("Freight (outbound)", "freightOutT", { sub: true, agg: "sum" })
-      + row("Variance to Standard cost", "varianceT", { bold: true, agg: "sum" })
-      + row("VaVe Net Saving Target", "vaveT", { sub: true, agg: "sum" })
-      + row("Scrap", "scrapT", { sub: true, agg: "sum" })
-      + row("Launch Costs (P&L)", "launchT", { sub: true, agg: "sum" })
-      + row("Contribution Margin 2", "cmT", { bold: true, result: true, agg: "sum" })
-      + row("Contribution Margin %", "cmPct", { suffix: "%" })
-      + row("Depreciation & Amortization", "daT", { bold: true, agg: "sum" })
-      + row("Amortization of supplier investment", "daSuppT", { sub: true, agg: "sum" })
-      + row("D&A of own investment", "daOwnT", { sub: true, agg: "sum" })
-      + row("Allocation of existing Capex", "daAllocT", { sub: true, agg: "sum" })
-      + row("Project Margin", "projMarginT", { bold: true, result: true, agg: "sum" })
-      + row("Project Margin %", "projMarginPct", { suffix: "%" })
-      + row("Warranty", "warrT", { agg: "sum" })
-      + row("Indirect Overhead", "ohT", { bold: true, agg: "sum" })
-      + row("Project indicated cost", "ohProjT", { sub: true, agg: "sum" })
-      + row("Program variable cost", "ohVarT", { sub: true, agg: "sum" })
-      + row("Material surcharge", "ohMatT", { sub: true, agg: "sum" })
-      + row("Plant Manufacturing cost", "ohPlantT", { sub: true, agg: "sum" })
-      + row("Plant general surcharge", "ohGenT", { sub: true, agg: "sum" })
-      + row("Regional surcharge", "ohRegT", { sub: true, agg: "sum" })
-      + row("Group surcharge", "ohGroupT", { sub: true, agg: "sum" })
-      + row("EBIT (excl. Quick Saving)", "ebitT", { bold: true, result: true, agg: "sum", negRisk: true })
-      + row("EBIT Margin %", "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
-      + row("Quick Saving Net", "quickNetT", { bold: true, agg: "sum" })
-      + row("Customer Quick Saving", "quickCustT", { sub: true, agg: "sum" })
-      + row("Supplier Quick Saving", "quickSuppT", { sub: true, agg: "sum" })
-      + row("EBIT Margin IRS (incl. Quick Saving)", "ebitQsT", { bold: true, result: true, agg: "sum", negRisk: true })
-      + row("EBIT Margin % (incl. Quick Saving)", "ebitQsPct", { suffix: "%" })
-      + row("Interest", "interest", { agg: "sum", negRisk: true })
-      + row("Profit after Interest", "pai", { agg: "sum", negRisk: true })
-      + row("Tax", "tax", { agg: "sum", negRisk: true })
-      + row("Profit after tax before Interest", "pat", { agg: "sum", negRisk: true })
-      + row("Net profit", "netProfit", { bold: true, result: true, agg: "sum", negRisk: true })
+      + sec(t("汇总", "Summary"))
+      + row(t("内部规划量纲", "Internal Planning Volume"), "vol", { agg: "sum" })
+      + row(t("净报价", "Net Quoted Sales Price"), "price", { bold: true })
+      + row(t("售价变化 %", "% on Sales Price change"), "priceChg", { sub: true, suffix: "%" })
+      + row(t("基础单价", "Base price"), "basePrice", { sub: true })
+      + row(t("件价内摊销", "Amortized in piece price"), "amortPiece", { sub: true })
+      + sec(t("单件", "Per Unit"))
+      + row(t("标准成本", "Standard Cost"), "std", { bold: true, result: true })
+      + row(t("材料（不含摊销）", "Material without amortization"), "mat", { sub: true, drill: "material" })
+      + row(t("直接人工", "Direct Labor cost"), "labor", { sub: true, drill: "labor" })
+      + row(t("进项运费", "Freight (inbound)"), "freightIn", { sub: true, drill: "ship" })
+      + row(t("出项运费", "Freight (outbound)"), "freightOut", { sub: true, drill: "ship" })
+      + row(t("标准成本差异", "Variance to Standard cost"), "variance", { bold: true })
+      + row(t("VaVe 净节约", "Vave Net Saving"), "vave", { sub: true })
+      + row(t("报废", "Scrap"), "scrap", { sub: true })
+      + row(t("爬坡成本（P&L）", "Launch Cost (P&L)"), "launch", { sub: true, drill: "pre" })
+      + row(t("边际贡献 2", "Contribution Margin 2"), "cm", { bold: true, result: true })
+      + row(t("边际贡献率 %", "Contribution Margin %"), "cmPct", { suffix: "%" })
+      + row(t("折旧与摊销", "Depreciation & Amortization"), "da", { bold: true })
+      + row(t("供应商投资摊销", "Amortization of supplier investment"), "daSupp", { sub: true })
+      + row(t("自有投资折旧摊销", "D&A of own investment"), "daOwn", { sub: true, drill: "capex" })
+      + row(t("既有 Capex 分摊", "D&A of allocated existing Capex"), "daAlloc", { sub: true })
+      + row(t("项目毛利", "Project Margin"), "projMargin", { bold: true, result: true })
+      + row(t("项目毛利率 %", "Project Margin %"), "projMarginPct", { suffix: "%" })
+      + row(t("质保", "Warranty"), "warr")
+      + row(t("间接费用", "Indirect Overhead"), "oh", { bold: true })
+      + row(t("项目指示成本", "Project indicated cost"), "ohProj", { sub: true, drill: "dev" })
+      + row(t("项目变动成本", "Program variable cost"), "ohVar", { sub: true })
+      + row(t("材料附加费", "Material surcharge"), "ohMat", { sub: true })
+      + row(t("工厂制造成本", "Plant Manufacturing cost"), "ohPlant", { sub: true })
+      + row(t("工厂一般附加费", "Plant general surcharge"), "ohGen", { sub: true })
+      + row(t("区域附加费", "Regional surcharge"), "ohReg", { sub: true })
+      + row(t("集团附加费", "Group surcharge"), "ohGroup", { sub: true })
+      + row(t("项目 EBIT", "EBIT Margin Program"), "ebit", { bold: true, result: true, negRisk: true })
+      + row(t("EBIT 利润率 %", "EBIT Margin %"), "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
+      + row(t("Quick Saving 净额", "Quick Saving Net"), "quickNet", { bold: true })
+      + row(t("客户 Quick Saving", "Customer Quick saving"), "quickCust", { sub: true })
+      + row(t("供应商 Quick Saving", "Supplier Quick saving"), "quickSupp", { sub: true })
+      + row(t("含 Quick Saving 的 EBIT", "EBIT Margin IRS (incl. Quick Saving)"), "ebitQs", { bold: true, result: true, negRisk: true })
+      + row(t("含 Quick Saving 的 EBIT %", "EBIT Margin % (incl. Quick Saving)"), "ebitQsPct", { suffix: "%" })
+      + sec(t("现金流（千）", "Cashflow in k"))
+      + row(t("经营现金流", "Cash from Operations"), "cfo", { agg: "sum", bold: true })
+      + row(t("营运资金变动", "Working Capital Movement"), "wcMove", { agg: "sum" })
+      + row(t("营运资金合计", "Total working capital"), "wcTotal", { sub: true, agg: "avg" })
+      + row(t("应收", "Sales outstanding"), "ar", { sub: true, agg: "avg" })
+      + row(t("应付", "Payables outstanding"), "ap", { sub: true, agg: "avg" })
+      + row(t("存货周转", "Inventory turns"), "invTurns", { sub: true })
+      + row(t("总投资（含摊销）", "Total Investment incl amortization"), "investTotal", { bold: true, agg: "sum", negRisk: true })
+      + row(t("一次性现金支出", "One time cash out"), "oneTime", { sub: true, agg: "sum" })
+      + row(t("供应商工装", "Supplier Tooling"), "tooling", { sub: true, agg: "sum", drill: "reimb" })
+      + row(t("其他供应商投资", "Rest of Supplier investment"), "restSupp", { sub: true, agg: "sum" })
+      + row(t("开发（PM/R&D）", "Development (PM,R&D)"), "devInv", { sub: true, agg: "sum", drill: "dev" })
+      + row(t("出厂 / 厂内料架", "Outbound & In-house Racks"), "racks", { sub: true, agg: "sum" })
+      + row(t("爬坡成本", "Pre-Launch Costs"), "preInv", { sub: true, agg: "sum", drill: "pre" })
+      + row(t("专用设备 / 投资", "Specific equipment/investment"), "specEq", { sub: true, agg: "sum", drill: "capex" })
+      + row(t("通用（含复用）设备 / 投资", "Generic(incl reuse) equipment/investment"), "genEq", { sub: true, agg: "sum" })
+      + row(t("供应商投资摊销", "Supplier investment amortization"), "suppAmort", { agg: "sum" })
+      + row(t("客户补偿（含摊销）", "Customer reimbursement incl amortization"), "reimbIncl", { bold: true, agg: "sum" })
+      + row(t("现金补偿", "Cash reimbursement"), "reimbCash", { sub: true, agg: "sum" })
+      + row(t("摊销补偿", "Reimbursement amortized"), "reimbAmort", { sub: true, agg: "sum" })
+      + row(t("净投资（不含摊销）", "Net Investment w/o amortization"), "netInvWo", { bold: true, agg: "sum", negRisk: true })
+      + row(t("净投资（含摊销）", "Net investment incl amortization"), "netInvIncl", { bold: true, agg: "sum", negRisk: true })
+      + row(t("年度现金流", "Annual cash flow"), "annualCf", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row(t("累计现金流", "Cumulative cash flow"), "cumCf", { bold: true, result: true, agg: "last", negRisk: true })
+      + row(t("固定资产现金流", "Cash flow (fixed assets)"), "cfFixed", { agg: "sum" })
+      + row(t("折现现金流", "Cash Flow (Discounted)"), "discCf", { agg: "sum", negRisk: true })
+      + sec(t("损益表（千）", "Income Statement in k"))
+      + row(t("收入", "Revenue"), "rev", { bold: true, result: true, agg: "sum" })
+      + row(t("基础单价", "Base price"), "revBase", { sub: true, agg: "sum" })
+      + row(t("其中件价内摊销", "there of amortized in piece price"), "revAmort", { sub: true, agg: "sum" })
+      + row(t("标准成本", "Standard cost"), "stdT", { bold: true, agg: "sum" })
+      + row(t("材料（不含摊销）", "Material without amortization"), "matT", { sub: true, agg: "sum" })
+      + row(t("直接人工", "Direct Labor"), "laborT", { sub: true, agg: "sum" })
+      + row(t("进项运费", "Freight (inbound)"), "freightInT", { sub: true, agg: "sum" })
+      + row(t("出项运费", "Freight (outbound)"), "freightOutT", { sub: true, agg: "sum" })
+      + row(t("标准成本差异", "Variance to Standard cost"), "varianceT", { bold: true, agg: "sum" })
+      + row(t("VaVe 净节约目标", "VaVe Net Saving Target"), "vaveT", { sub: true, agg: "sum" })
+      + row(t("报废", "Scrap"), "scrapT", { sub: true, agg: "sum" })
+      + row(t("爬坡成本（P&L）", "Launch Costs (P&L)"), "launchT", { sub: true, agg: "sum" })
+      + row(t("边际贡献 2", "Contribution Margin 2"), "cmT", { bold: true, result: true, agg: "sum" })
+      + row(t("边际贡献率 %", "Contribution Margin %"), "cmPct", { suffix: "%" })
+      + row(t("折旧与摊销", "Depreciation & Amortization"), "daT", { bold: true, agg: "sum" })
+      + row(t("供应商投资摊销", "Amortization of supplier investment"), "daSuppT", { sub: true, agg: "sum" })
+      + row(t("自有投资折旧摊销", "D&A of own investment"), "daOwnT", { sub: true, agg: "sum" })
+      + row(t("既有 Capex 分摊", "Allocation of existing Capex"), "daAllocT", { sub: true, agg: "sum" })
+      + row(t("项目毛利", "Project Margin"), "projMarginT", { bold: true, result: true, agg: "sum" })
+      + row(t("项目毛利率 %", "Project Margin %"), "projMarginPct", { suffix: "%" })
+      + row(t("质保", "Warranty"), "warrT", { agg: "sum" })
+      + row(t("间接费用", "Indirect Overhead"), "ohT", { bold: true, agg: "sum" })
+      + row(t("项目指示成本", "Project indicated cost"), "ohProjT", { sub: true, agg: "sum" })
+      + row(t("项目变动成本", "Program variable cost"), "ohVarT", { sub: true, agg: "sum" })
+      + row(t("材料附加费", "Material surcharge"), "ohMatT", { sub: true, agg: "sum" })
+      + row(t("工厂制造成本", "Plant Manufacturing cost"), "ohPlantT", { sub: true, agg: "sum" })
+      + row(t("工厂一般附加费", "Plant general surcharge"), "ohGenT", { sub: true, agg: "sum" })
+      + row(t("区域附加费", "Regional surcharge"), "ohRegT", { sub: true, agg: "sum" })
+      + row(t("集团附加费", "Group surcharge"), "ohGroupT", { sub: true, agg: "sum" })
+      + row(t("EBIT（不含 Quick Saving）", "EBIT (excl. Quick Saving)"), "ebitT", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row(t("EBIT 利润率 %", "EBIT Margin %"), "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
+      + row(t("Quick Saving 净额", "Quick Saving Net"), "quickNetT", { bold: true, agg: "sum" })
+      + row(t("客户 Quick Saving", "Customer Quick Saving"), "quickCustT", { sub: true, agg: "sum" })
+      + row(t("供应商 Quick Saving", "Supplier Quick Saving"), "quickSuppT", { sub: true, agg: "sum" })
+      + row(t("含 Quick Saving 的 EBIT", "EBIT Margin IRS (incl. Quick Saving)"), "ebitQsT", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row(t("含 Quick Saving 的 EBIT %", "EBIT Margin % (incl. Quick Saving)"), "ebitQsPct", { suffix: "%" })
+      + row(t("利息", "Interest"), "interest", { agg: "sum", negRisk: true })
+      + row(t("息后利润", "Profit after Interest"), "pai", { agg: "sum", negRisk: true })
+      + row(t("税", "Tax"), "tax", { agg: "sum", negRisk: true })
+      + row(t("税后息前利润", "Profit after tax before Interest"), "pat", { agg: "sum", negRisk: true })
+      + row(t("净利润", "Net profit"), "netProfit", { bold: true, result: true, agg: "sum", negRisk: true })
       + "</table></div>";
   }
   function tornadoChart(pr) {
@@ -5767,7 +5768,7 @@
       }));
     }
     if (stage === 3 || stage === 5) return [{ id: "list", label: t("清单", "Checklist") }];
-    if (stage === 6) return [{ id: "profit", label: "Program Performance" }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
+    if (stage === 6) return [{ id: "profit", label: t("项目表现", "Program Performance") }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
     return [{ id: "quote", label: t("报价结论", "Quotation") }];
   }
   function activeTab(stage) {
@@ -7093,7 +7094,7 @@
       var rv = val(b, name);
       return '<tr><th class="sticky">' + esc(name) + '</th><td class="align-left">' + alignCell(lv, "align-fade") + '</td><td class="align-right">' + alignCell(rv, "align-now") + '</td><td>' + diffPill(lv, rv) + "</td></tr>";
     }).join("");
-    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + '</th><th class="align-left">' + t("左侧", "Left") + '</th><th class="align-right">' + t("右侧", "Right") + '</th><th>' + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
+    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + '</th><th class="align-left">' + t("基准", "Base") + '</th><th class="align-right">' + t("当前", "Current") + '</th><th>' + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
   }
   function comparePop() {
     if (S.view !== "compare" || !S.compare.open) return "";
@@ -7284,23 +7285,20 @@
     var rightProfit = curveOf(right);
     if (leftProfit && leftProfit.years && leftProfit.years.length) curves.push({ label: leftName, color: chartBrand(), focus: true, from: leftProfit.profitFrom, points: pointsOf(leftProfit) });
     if (rightProfit && rightProfit.years && rightProfit.years.length) curves.push({ label: rightName, color: chartGreen(), from: rightProfit.profitFrom, points: pointsOf(rightProfit) });
-    var tab = S.ui && S.ui.compareTab;
-    if (tab !== "metrics" && tab !== "cost") tab = "curve";
-    function tabBtn(mode, label) {
-      return '<button type="button" class="seg-btn' + (tab === mode ? " is-on" : "") + '" data-act="compare-tab" data-mode="' + mode + '">' + label + "</button>";
-    }
-    var toggle = '<div class="cmp-tabs"><div class="seg-toggle" role="group" aria-label="' + esc(t("对比分页", "Compare pages")) + '">'
-      + tabBtn("curve", t("盈利", "Profit"))
-      + tabBtn("metrics", t("指标", "Metrics"))
-      + tabBtn("cost", t("成本", "Cost"))
-      + "</div></div>";
-    var body = "";
-    if (tab === "metrics") body = metricHtml;
-    else if (tab === "cost") body = chartPaper(t("成本模块", "Cost modules"), "cmp-cost", costOpt, 360) + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
-    else body = curves.length ? chartPaper(t("年度盈利", "Annual Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320) : '<p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p>";
-    return '<header class="page-head"><div><h1>' + t("对比", "Compare") + "</h1></div></header>"
-      + '<div class="cmp-picks">' + sideCard("left", t("左侧", "Left")) + '<button type="button" class="btn btn-sm cmp-swap" data-act="swap">' + t("左右对调", "Swap") + "</button>" + sideCard("right", t("右侧", "Right")) + "</div>"
-      + toggle + body + pickerOverlay();
+    var profitBlock = curves.length
+      ? chartPaper(t("盈利", "Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320)
+      : '<section class="cmp-block"><h3>' + t("盈利", "Profit") + '</h3><p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p></section>";
+    var metricsBlock = '<section class="cmp-block"><h3>' + t("指标", "Metrics") + "</h3>" + metricHtml + "</section>";
+    var costBlock = chartPaper(t("成本", "Cost"), "cmp-cost", costOpt, 360)
+      + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
+    return '<header class="page-head"><div><h1>' + t("报价对比", "Quote Comparison") + "</h1></div></header>"
+      + '<div class="cmp-picks">'
+      + sideCard("left", t("基准", "Base"))
+      + '<button type="button" class="cmp-vs" data-act="swap" title="' + esc(t("点击对调基准 / 当前", "Click to swap Base / Current")) + '" aria-label="' + esc(t("对调两侧", "Swap sides")) + '">vs</button>'
+      + sideCard("right", t("当前", "Current"))
+      + "</div>"
+      + '<div class="cmp-stack">' + profitBlock + metricsBlock + costBlock + "</div>"
+      + pickerOverlay();
   }
 
   function profitCmpSvg(series, meanY) {
@@ -7449,7 +7447,7 @@
     var pageTab = S.ui.profitPageTab || "profit";
     if (pageTab === "curve" || (pageTab !== "profit" && pageTab !== "cost")) pageTab = "profit";
     var pageTabs = [
-      ["profit", "Program Performance"],
+      ["profit", t("项目表现", "Program Performance")],
       ["cost", t("成本结构与敏感性", "Cost & Sensitivity")]
     ];
     var tabBtns = pageTabs.map(function (pair) {
