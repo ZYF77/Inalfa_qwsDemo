@@ -4322,7 +4322,12 @@
         + delBtn(base) + "</div>" : "";
       return '<article class="sheet fold' + (open ? "" : " is-shut") + '">' + foldHead("mat:" + p.id + ":" + i, esc(r.pn || t("新零件", "New part")) + " · " + esc(r.desc || t("未命名", "Unnamed")) + " · " + esc(unitText)) + detail + "</article>";
     }).join("");
-    return volStrip(p) + materialSummary(f.rows) + yearTabs + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>" + rows + addBtn("material");
+    return volStrip(p)
+      + materialPurchaseCostHtml(p, { compact: true })
+      + materialSummary(f.rows)
+      + yearTabs
+      + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>"
+      + rows + addBtn("material");
   }
   function textField(path, value, en, zh, opts) {
     opts = opts || {};
@@ -5709,8 +5714,13 @@
       }).join("") + "</div>";
     }
     if (meta.id === "material") {
-      if (!f.rows.length) return "<p>还没有零件行。</p>";
-      return rows(f.rows.map(function (r) { return [r.pn || "新零件", txt(r.desc, "未命名") + " · 数量 " + bit(r.qty) + " · 报价 " + bit(r.quote)]; }));
+      var purchase = materialPurchaseCostHtml(p, { compact: true });
+      if (!f.rows.length) {
+        return purchase + "<p>" + t("还没有零件行。", "No part rows yet.") + "</p>";
+      }
+      return purchase + rows(f.rows.map(function (r) {
+        return [r.pn || t("新零件", "New part"), txt(r.desc, t("未命名", "Unnamed")) + " · " + t("数量", "Qty") + " " + bit(r.qty) + " · " + t("报价", "Quote") + " " + bit(r.quote)];
+      }));
     }
     if (meta.id === "labor") {
       var ops = (f.ops || []).map(function (o) { return [o.name || "未命名工序", "人数 " + bit(o.operators) + " · 节拍 " + bit(o.seconds) + " 秒"]; });
@@ -6315,18 +6325,50 @@
     });
     return out;
   }
+  /** Excel Material「Total Purchase Cost per year」四行 + 总合计，供工作台材料概览 / 填写页共用。 */
+  function materialPurchaseMaps(p) {
+    var f = ((bag(p.id) || {}).material) || {};
+    var pack = volPack(p);
+    var years = pack.years || [];
+    var buy = f.purchaseByYear || {};
+    var consMap = consumableYearMap(p, years, pack.c.internal, buy.consumables);
+    var eng = buy.engineering || {};
+    var purchased = buy.purchased || {};
+    var manufactured = buy.manufactured || {};
+    var grand = addMaps(years, [consMap, eng, purchased, manufactured]);
+    return {
+      f: f,
+      years: years,
+      consMap: consMap,
+      eng: eng,
+      purchased: purchased,
+      manufactured: manufactured,
+      grand: grand,
+      rows: f.rows || []
+    };
+  }
+  function materialPurchaseCostHtml(p, opts) {
+    opts = opts || {};
+    var m = materialPurchaseMaps(p);
+    var table = yearMatrixTable(m.years, [
+      { label: t("制造辅料", "Manufacturing consumables"), map: m.consMap, total: "sum" },
+      { label: t("工程 BOM", "Engineering BOM"), map: m.eng, total: "sum" },
+      { label: t("外购 BOM", "Purchased BOM"), map: m.purchased, total: "sum" },
+      { label: t("自制 BOM", "Manufactured BOM"), map: m.manufactured, total: "sum" },
+      { label: t("合计", "Total"), map: m.grand, result: true, total: "sum" }
+    ]);
+    var note = "";
+    if (!opts.compact) {
+      note = m.rows.length
+        ? '<p class="hint">' + esc(t("零件行在填写页，共 " + m.rows.length + " 行，不在这张表展开。", m.rows.length + " part rows stay on the edit page.")) + "</p>"
+        : '<p class="hint">' + esc(t("还没有零件行。零件明细在填写页。", "No part rows yet. Parts stay on the edit page.")) + "</p>";
+    }
+    return lookBlock(withCcy(p, "材料成本概览 · 按年采购成本", "Material overview · Total Purchase Cost per year"), table + note);
+  }
   function lookMaterial(p) {
     var f = ((bag(p.id) || {}).material) || {};
     var pack = volPack(p);
     var years = pack.years;
-    var buy = f.purchaseByYear || {};
-    var consMap = consumableYearMap(p, years, pack.c.internal, buy.consumables);
-    var eng = buy.engineering || {};
-    var total = addMaps(years, [consMap, eng]);
-    var rows = f.rows || [];
-    var note = rows.length
-      ? t("零件行在填写页，共 " + rows.length + " 行，不在这张表展开。", rows.length + " part rows stay on the edit page.")
-      : t("还没有零件行。零件明细在填写页。", "No part rows yet. Parts stay on the edit page.");
     var invest = INVEST_NAMES.map(function (name, i) {
       var list = f.investRows || [];
       var hit = list.filter(function (r) { return r && r.name === name; })[0] || list[i] || {};
@@ -6335,13 +6377,7 @@
     var lumpCash = sumShown(invest.map(function (r) { return r.cells[0]; }));
     var lumpAmort = sumShown(invest.map(function (r) { return r.cells[1]; }));
     invest.push({ label: t("一次性合计", "Lump sum"), cells: [lumpCash, lumpAmort], result: true });
-    return lookBlock(withCcy(p, "按年采购成本", "Total Purchase Cost per year"), yearMatrixTable(years, [
-      { label: t("合计（辅料与工程）", "Total (consumables + engineering)"), map: total, result: true, total: "sum" },
-      { label: t("制造辅料", "Manufacturing consumables"), map: consMap, total: "sum" },
-      { label: t("工程 BOM", "Engineering BOM"), map: eng, total: "sum" },
-      { label: t("外购 BOM", "Purchased BOM"), map: buy.purchased, total: "sum" },
-      { label: t("自制 BOM", "Manufactured BOM"), map: buy.manufactured, total: "sum" }
-    ]) + '<p class="hint">' + esc(note) + "</p>")
+    return materialPurchaseCostHtml(p)
       + lookBlock(withCcy(p, "进项运费", "Total Inbound Freight & Duty per year"), yearMatrixTable(years, [
         { label: t("进项运费", "Inbound Freight & duty"), map: f.inboundByYear, total: "sum" }
       ]))
