@@ -1908,12 +1908,13 @@
     var langBtn = '<button type="button" class="btn btn-sm lang-toggle" data-act="lang" aria-label="' + t("切换语言", "Switch Language") + '">' + (isEn() ? "<b>EN</b> / 中" : "<b>中</b> / EN") + "</button>";
     var theme = currentTheme();
     var themeUi = '<div class="theme-toggle" role="group" aria-label="' + t("主题", "Theme") + '">'
-      + '<button type="button" class="theme-opt' + (theme === "paper" ? " is-on" : "") + '" data-act="theme" data-theme="paper" aria-pressed="' + (theme === "paper" ? "true" : "false") + '">' + t("台面", "Desk") + "</button>"
-      + '<button type="button" class="theme-opt' + (theme === "cobalt" ? " is-on" : "") + '" data-act="theme" data-theme="cobalt" aria-pressed="' + (theme === "cobalt" ? "true" : "false") + '">' + t("夜阅", "Night") + "</button>"
+      + '<button type="button" class="theme-opt' + (theme === "paper" ? " is-on" : "") + '" data-act="theme" data-theme="paper" aria-pressed="' + (theme === "paper" ? "true" : "false") + '">' + t("简约", "Paper") + "</button>"
+      + '<button type="button" class="theme-opt' + (theme === "cobalt" ? " is-on" : "") + '" data-act="theme" data-theme="cobalt" aria-pressed="' + (theme === "cobalt" ? "true" : "false") + '">' + t("科技蓝", "Cobalt") + "</button>"
       + "</div>";
     var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "") + (S.view === "archive" ? " page-arch" : "");
     return ''
-      + '<header class="topbar">' + crumbs()
+      + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
+      + crumbs()
       + '<div class="top-tools">' + roleUi
       + '<div class="top-switch">' + themeUi + langBtn + "</div>"
       + '<button type="button" class="btn btn-sm" data-act="reset">' + t("重置本次浏览", "Reset") + "</button></div></header>"
@@ -1923,18 +1924,17 @@
   /* ---------- sidebar ---------- */
   function ico(name) {
     var d = {
-      home: '<path d="M4 10.5 12 4l8 6.5V20H4Z"/><path d="M10 20v-6h4v6"/>',
-      todo: '<path d="M4 7.2 5.6 8.8 9 5.2M4 12.2 5.6 13.8 9 10.2M4 17.2 5.6 18.8 9 15.2M12.5 7h7.5M12.5 12h7.5M12.5 17h7.5"/>',
-      board: '<path d="M5 19V8M12 19V11M19 19v-6"/>',
-      archive: '<path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M3 5h18v3H3zM9.5 13.5h5"/>',
-      fill: '<path d="M13.5 6.5 17.5 10.5M4 20l.8-3.2L15.2 6.4a1.5 1.5 0 0 1 2.1 0l.3.3a1.5 1.5 0 0 1 0 2.1L7.2 19.2Z"/>',
-      compare: '<path d="M8 5v14M16 5v14M4.5 9 8 5.5 11.5 9M12.5 15 16 18.5 19.5 15"/>',
-      profit: '<path d="M4 16.5 8.2 12l3.3 3.2L18 8"/><path d="M14.5 8H18v3.5"/>',
-      panel: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M9 5v14"/>',
-      chev: '<path d="M9 6l6 6-6 6"/>',
-      search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.5 14.5 19 19"/>'
+      home: '<path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-5.2v-6.2H10.2V21H5a1 1 0 01-1-1v-9.5z"/>',
+      todo: '<path d="M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7h7.5M12.5 13h7.5M12.5 19h7.5"/>',
+      board: '<rect x="3.5" y="4.5" width="5" height="15" rx="1.4"/><rect x="10.5" y="4.5" width="5" height="9" rx="1.4"/><rect x="17.5" y="4.5" width="3" height="12" rx="1.2"/>',
+      archive: '<path d="M4 7.5h16v11.5a2 2 0 01-2 2H6a2 2 0 01-2-2V7.5z"/><path d="M3.5 4.5h17v3H3.5z"/><path d="M10 12h4"/>',
+      fill: '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3z"/><path d="M13.5 8l3 3"/>',
+      compare: '<path d="M7 5v14M17 5v14"/><path d="M3.5 9L7 5.5 10.5 9M13.5 15l3.5 3.5 3.5-3.5"/>',
+      profit: '<path d="M4 17.5l4.2-4.2 3.2 3.2L20 7"/><path d="M15 7h5v5"/>',
+      panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+      chev: '<path d="M9 6l6 6-6 6"/>'
     }[name] || "";
-    return '<svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+    return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   }
   function clampW(n) {
     n = Math.round(Number(n));
@@ -2238,8 +2238,6 @@
     if (!el) return;
     applySide();
     var nav = el.querySelector(".side-nav");
-    var brandName = el.querySelector(".side-brand .brand-name");
-    if (brandName) brandName.textContent = t("报价", "Quotation");
     el.querySelector(".side-body").innerHTML = sideHtml();
     var quote = el.querySelector(".side-quote");
     if (quote) {
@@ -2344,8 +2342,7 @@
     var el = document.createElement("aside");
     el.id = "side";
     el.className = "side";
-    el.innerHTML = '<button type="button" class="side-brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + '</span></button>'
-      + '<div class="side-head"><button type="button" class="side-toggle" data-act="side-collapse">' + ico("panel") + '</button></div>'
+    el.innerHTML = '<div class="side-head"><button type="button" class="side-toggle" data-act="side-collapse">' + ico("panel") + '</button></div>'
       + '<nav class="side-nav"><i class="side-ind" aria-hidden="true"></i><div class="side-body"></div></nav>'
       + '<div class="side-quote" hidden></div>'
       + '<div class="side-grip" role="separator" aria-orientation="vertical" aria-valuemin="' + SIDE_MIN + '" aria-valuemax="' + SIDE_MAX + '" tabindex="0"></div>';
@@ -2479,7 +2476,7 @@
     var open = !!S.ui.listSearchOpen;
     var on = q.trim() !== "";
     return '<div class="search-ctl' + (open ? " is-open" : "") + '">'
-      + '<button type="button" class="btn btn-sm search-btn' + (on ? " is-on" : "") + '" data-act="list-search" aria-haspopup="dialog" aria-expanded="' + (open ? "true" : "false") + '">' + ico("search") + t("搜索", "Search") + "</button>"
+      + '<button type="button" class="btn btn-sm search-btn' + (on ? " is-on" : "") + '" data-act="list-search" aria-haspopup="dialog" aria-expanded="' + (open ? "true" : "false") + '">' + t("搜索", "Search") + "</button>"
       + '<div class="search-pop" role="dialog" aria-label="' + esc(t("搜索项目名", "Search project name")) + '">'
       + '<input type="text" data-list-query="1" data-focus="list-query" value="' + esc(q) + '" placeholder="' + esc(t("搜索项目名", "Search project name")) + '" autocomplete="off" />'
       + '<button type="button" class="btn btn-sm" data-act="list-search-clear">' + t("清空", "Clear") + "</button>"
