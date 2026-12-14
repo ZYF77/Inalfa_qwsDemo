@@ -87,7 +87,7 @@
     if (!meta) return "";
     return isEn() ? (meta.en || meta.name) : meta.name;
   }
-  /* Responsibilities → Demo 角色；页签/待办按此过滤 */
+  /* Access Standard Guideline → Demo 角色；页签/待办按此过滤 */
   function moduleRoles(meta) {
     if (!meta) return [];
     if (meta.roles && meta.roles.length) return meta.roles;
