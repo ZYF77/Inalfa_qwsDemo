@@ -7202,37 +7202,69 @@
       ["bep", t("盈亏平衡", "BEP")],
       ["irr", "IRR"]
     ];
+    function fmtAbsDelta(key, av, bv) {
+      if (isNaN(av) || isNaN(bv)) return "—";
+      var d = bv - av;
+      if (Math.abs(d) < 1e-9) return "0";
+      var sign = d > 0 ? "+" : "";
+      if (key === "npv") return sign + kYuan(d);
+      if (key === "vol") return sign + thou(Math.round(d * 10) / 10);
+      if (key === "price" || key === "pb") return sign + (Math.round(d * 100) / 100).toFixed(2);
+      return sign + (Math.round(d * 10) / 10).toFixed(1);
+    }
     var rows = defs.map(function (d) {
       var a = lm && lm[d[0]] != null && lm[d[0]] !== "" ? lm[d[0]] : "—";
       var b = rm && rm[d[0]] != null && rm[d[0]] !== "" ? rm[d[0]] : "—";
       var av = a === "—" ? NaN : Number(a);
       var bv = b === "—" ? NaN : Number(b);
-      var pct = (!isNaN(av) && !isNaN(bv) && av !== 0) ? ((bv - av) / Math.abs(av) * 100) : NaN;
-      var delta = cmpSideDelta(av, bv);
-      var pctText = isNaN(pct) ? "—" : (delta ? delta.text : ((Math.round(pct * 10) / 10).toFixed(1) + "%"));
-      var leftText = fmtMetric(d[0], a);
-      var rightText = fmtMetric(d[0], b);
-      return { name: d[1], pct: pct, pctText: pctText, leftText: leftText, rightText: rightText };
+      var changed = !isNaN(av) && !isNaN(bv) && Math.abs(av - bv) >= 1e-9;
+      var sideDelta = cmpSideDelta(av, bv);
+      var absText = fmtAbsDelta(d[0], av, bv);
+      var pctText = sideDelta ? sideDelta.text : ((!isNaN(av) && !isNaN(bv) && av !== 0)
+        ? (((bv - av) / Math.abs(av) * 100)).toFixed(1) + "%"
+        : "—");
+      if (!isNaN(av) && !isNaN(bv) && Math.abs(av - bv) < 1e-9) pctText = "0%";
+      var toneCls = "";
+      if (sideDelta) toneCls = sideDelta.good ? " is-hi" : " is-lo";
+      else if (changed) toneCls = (bv - av) > 0 ? " is-hi" : " is-lo";
+      return {
+        name: d[1],
+        changed: changed,
+        leftText: fmtMetric(d[0], a),
+        rightText: fmtMetric(d[0], b),
+        absText: absText,
+        pctText: pctText,
+        toneCls: toneCls
+      };
     });
-    var maxAbs = 0;
-    rows.forEach(function (r) {
-      if (!isNaN(r.pct)) maxAbs = Math.max(maxAbs, Math.abs(r.pct));
-    });
-    var metricHtml = '<div class="cmp-metrics">' + rows.map(function (r) {
-      var dir = "flat";
-      var w = 0;
-      if (!isNaN(r.pct) && r.pct !== 0 && maxAbs) {
-        dir = r.pct > 0 ? "hi" : "lo";
-        w = Math.abs(r.pct) / maxAbs * 50;
-      }
-      var pctCls = dir === "lo" ? "is-lo" : (dir === "hi" ? "is-hi" : "is-flat");
-      var fill = dir === "flat" ? "" : '<i class="cmp-metric-fill is-' + dir + '"></i>';
-      return '<div class="cmp-metric" style="--w:' + w.toFixed(2) + '%">'
-        + '<span class="cmp-metric-name">' + esc(r.name) + "</span>"
-        + '<span class="cmp-metric-mid"><span class="cmp-metric-plot"><i class="cmp-metric-zero"></i>' + fill
-        + '<span class="cmp-metric-pct mono ' + pctCls + '">' + esc(r.pctText) + "</span></span></span>"
-        + '<span class="cmp-metric-vals mono">' + esc(r.leftText) + '<span class="cmp-metric-div">|</span>' + esc(r.rightText) + "</span></div>";
-    }).join("") + "</div>";
+    if (!S.ui) S.ui = {};
+    var onlyChanged = !!S.ui.compareMetricsChanged;
+    var shown = onlyChanged ? rows.filter(function (r) { return r.changed; }) : rows;
+    var changeN = rows.filter(function (r) { return r.changed; }).length;
+    var metricRowsHtml = shown.map(function (r) {
+      return "<tr>"
+        + '<th class="sticky">' + esc(r.name) + "</th>"
+        + '<td class="num mono">' + esc(r.leftText) + "</td>"
+        + '<td class="num mono">' + esc(r.rightText) + "</td>"
+        + '<td class="num mono' + r.toneCls + '">' + esc(r.absText) + "</td>"
+        + '<td class="num mono' + r.toneCls + '">' + esc(r.pctText) + "</td>"
+        + "</tr>";
+    }).join("");
+    if (!metricRowsHtml) {
+      metricRowsHtml = '<tr><td colspan="5" class="mist">' + t("没有差异项。", "No differences.") + "</td></tr>";
+    }
+    var metricHtml = '<div class="cmp-diff">'
+      + '<div class="table-bar"><h3>' + t("差异明细", "Difference detail")
+      + ' <span class="mist">(' + changeN + " " + t("项变化", "changes") + ")</span></h3>"
+      + '<div class="table-bar-right">'
+      + '<button type="button" class="btn btn-sm' + (onlyChanged ? " is-on" : "") + '" data-act="compare-metrics-filter" aria-pressed="' + (onlyChanged ? "true" : "false") + '">'
+      + t("仅看有变化", "Changed only") + "</button></div></div>"
+      + '<div class="year-scroll"><table class="sheet-table cmp-diff-table">'
+      + "<tr><th class=\"sticky\">" + t("指标", "Account") + "</th>"
+      + '<th class="num">' + t("基准", "Base") + "</th>"
+      + '<th class="num">' + t("当前", "Current") + "</th>"
+      + '<th class="num">Δ</th><th class="num">Δ%</th></tr>'
+      + metricRowsHtml + "</table></div></div>";
     var modIds = ["material", "labor", "ship", "capex", "dev", "reimb", "pre", "cons", "price"];
     var modRows = modIds.map(function (id) {
       var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
@@ -8327,6 +8359,13 @@
     if (act === "compare-tab") {
       if (!S.ui) S.ui = {};
       S.ui.compareTab = el.dataset.mode === "metrics" ? "metrics" : (el.dataset.mode === "cost" ? "cost" : "curve");
+      save();
+      render();
+      return;
+    }
+    if (act === "compare-metrics-filter") {
+      if (!S.ui) S.ui = {};
+      S.ui.compareMetricsChanged = !S.ui.compareMetricsChanged;
       save();
       render();
       return;
