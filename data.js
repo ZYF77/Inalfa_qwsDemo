@@ -1836,15 +1836,16 @@
       { id: "price", name: "定价与年降" },
       { id: "draw", name: "图纸" }
     ],
+    /* roles：Responsibilities 主责映射到 Demo 6 角色；role 仍作主责展示/指派兜底 */
     costModules: [
-      { id: "material", name: "材料", en: "Material", role: "buy", dept: "采购" },
-      { id: "labor", name: "人工", en: "Labor_and_Onsite_Service", role: "ops", dept: "运营" },
-      { id: "capex", name: "CAPEX", en: "CAPEX (Production&QA)", role: "ame", dept: "AME/质量" },
-      { id: "dev", name: "研发", en: "Development (PM,R&D)", role: "rd", dept: "研发" },
-      { id: "reimb", name: "补偿", en: "Cost & Reimbursement", role: "sales", dept: "销售" },
-      { id: "pre", name: "投产前", en: "Pre-Launch Costs", role: "pm", dept: "PM" },
-      { id: "cons", name: "辅料", en: "Manufacturing consumables", role: "ops", dept: "运营" },
-      { id: "ship", name: "物流", en: "Logistics & Packaging", role: "ops", dept: "运营" }
+      { id: "material", name: "材料", en: "Material", role: "buy", roles: ["buy"], dept: "采购" },
+      { id: "labor", name: "人工", en: "Labor_and_Onsite_Service", role: "ops", roles: ["ame", "ops", "pm", "sales"], dept: "运营" },
+      { id: "capex", name: "CAPEX", en: "CAPEX (Production&QA)", role: "ame", roles: ["ame"], dept: "AME/质量" },
+      { id: "dev", name: "研发", en: "Development (PM,R&D)", role: "rd", roles: ["rd"], dept: "研发" },
+      { id: "reimb", name: "补偿", en: "Cost & Reimbursement", role: "sales", roles: ["sales"], dept: "销售" },
+      { id: "pre", name: "投产前", en: "Pre-Launch Costs", role: "ops", roles: ["ops", "ame"], dept: "运营" },
+      { id: "cons", name: "辅料", en: "Manufacturing consumables", role: "ops", roles: ["ops"], dept: "运营" },
+      { id: "ship", name: "物流", en: "Logistics & Packaging", role: "ops", roles: ["ops"], dept: "运营" }
     ],
     prepSchema: prepSchema,
     fx: { caption: "样例常量 · Forward FX rates Mar. 2026。CNY 对 USD 为 7.12。", cols: fxCols, rows: fxRows },

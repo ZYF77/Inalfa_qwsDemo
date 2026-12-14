@@ -87,6 +87,29 @@
     if (!meta) return "";
     return isEn() ? (meta.en || meta.name) : meta.name;
   }
+  /* Responsibilities → Demo 角色；页签/待办按此过滤 */
+  function moduleRoles(meta) {
+    if (!meta) return [];
+    if (meta.roles && meta.roles.length) return meta.roles;
+    return meta.role ? [meta.role] : [];
+  }
+  function canAccessModule(meta, roleId) {
+    var role = roleId || S.role;
+    return moduleRoles(meta).indexOf(role) >= 0;
+  }
+  function modulesForRole(roleId) {
+    return Q.costModules.filter(function (m) { return canAccessModule(m, roleId); });
+  }
+  function clampCostTab() {
+    if (S.look !== 4 && !(S.view === "input" && S.inputKind === "s2")) return false;
+    var tab = S.tab || "";
+    if (!tab || tab === "overview") return false;
+    var meta = Q.costModules.filter(function (m) { return m.id === tab; })[0];
+    if (meta && canAccessModule(meta)) return false;
+    S.tab = "overview";
+    if (S.view === "input") S.inputMod = "";
+    return true;
+  }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -1849,7 +1872,7 @@
     if (cur !== hash) location.hash = hash;
     else render();
   }
-  function onHash() { readHash(); save(); render(); }
+  function onHash() { readHash(); clampCostTab(); save(); render(); }
 
   function crumbs() {
     var parts = [];
@@ -2041,7 +2064,7 @@
     push(2, "s1", "vol", t("一阶段 · 量纲", "Stage 1 · Volume"), volGaps(b, false));
     push(2, "s1", "price", t("一阶段 · 单价", "Stage 1 · Price"), volGaps(b, true));
     push(3, "pm1", "", t("PM 确认 1", "PM Gate 1"), gateGaps(b, "pm1"));
-    Q.costModules.forEach(function (m) {
+    modulesForRole().forEach(function (m) {
       push(4, "s2", m.id, modName(m), moduleGaps(m, b[m.id]).map(function (g) { return { label: g, sel: "" }; }));
     });
     push(5, "pm2", "", t("PM 确认 2", "PM Gate 2"), gateGaps(b, "pm2"));
@@ -2089,7 +2112,11 @@
       var ver = latestVer(p);
       var stage = liveStage(p);
       blocksFor(p.id, stage, ver && ver.id).forEach(function (b) {
-        if (b.role !== S.role || !b.gaps.length) return;
+        if (!b.gaps.length) return;
+        if (stage === 4) {
+          var meta = Q.costModules.filter(function (m) { return m.id === b.id; })[0];
+          if (!meta || !canAccessModule(meta)) return;
+        } else if (b.role !== S.role) return;
         items.push({ p: p, ver: ver, b: b, stage: stage });
       });
     });
@@ -4092,7 +4119,7 @@
     return '<article class="mod-card"><div class="mod-top">' + ringSvg(pct, { size: 36, stroke: 3 }) + '<div><h3>' + esc(modName(meta)) + (pct < 100 ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "") + '</h3>' + (isEn() ? "" : '<p class="en">' + esc(meta.en) + "</p>") + '</div></div><p class="mono">' + t("合计 ", "Total ") + esc(f.sampleTotal || "—") + '</p><p>' + esc(status) + '</p><p class="mist">' + esc(roleName(meta.role)) + " · " + esc(who) + "</p>" + goFill + "</article>";
   }
   function moduleBoard(p) {
-    return volStrip(p) + '<div class="mod-grid">' + Q.costModules.map(function (m) { return modCard(p, m); }).join("") + priceCard(p) + "</div>";
+    return volStrip(p) + '<div class="mod-grid">' + modulesForRole().map(function (m) { return modCard(p, m); }).join("") + priceCard(p) + "</div>";
   }
 
   function addBtn(kind, group) {
@@ -5442,7 +5469,7 @@
     return "<p>" + t("合计 ", "Total ") + (asPop ? bit(f.sampleTotal) : esc(f.sampleTotal || "—")) + "</p>";
   }
   function costLook(p) {
-    var cards = Q.costModules.map(function (meta) {
+    var cards = modulesForRole().map(function (meta) {
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, bag(p.id)[meta.id]);
       var status = !gaps.length ? "已齐" : (moduleStarted(meta, bag(p.id)[meta.id]) ? "进行中" : "未开始");
@@ -5459,7 +5486,7 @@
     if (stage === 1) return [{ id: "assign", label: t("角色指派", "Roles") }];
     if (stage === 2) return [{ id: "vol", label: t("量纲", "Volume") }, { id: "price", label: t("单价", "Price") }, { id: "rev", label: t("收入", "Revenue") }];
     if (stage === 4) {
-      return [{ id: "overview", label: t("总览", "Overview") }].concat(Q.costModules.map(function (m) {
+      return [{ id: "overview", label: t("总览", "Overview") }].concat(modulesForRole().map(function (m) {
         return { id: m.id, label: modName(m) };
       }));
     }
@@ -6260,7 +6287,7 @@
       + esc(amt) + "<br/>" + esc(t("占单件成本 ", "Share of unit cost ")) + esc(pct);
   }
   function costBars(p) {
-    var rows = Q.costModules.map(function (m, i) {
+    var rows = modulesForRole().map(function (m, i) {
       return { name: m.name, en: m.en, n: moduleMoney(p, m), i: i };
     });
     rows.sort(function (a, b) {
@@ -6526,10 +6553,16 @@
     if (stage === 4) {
       if (tab === "overview" || !tab) {
         var head = editing ? '<div class="card-top"><h2>' + t("二阶段模块", "Stage 2 Modules") + "</h2></div>" : lookHead(p, 4, "overview", t("二阶段模块", "Stage 2 Modules"));
-        return '<div class="stage4-entry">' + head + costBars(p) + "</div>";
+        var mine = modulesForRole();
+        var emptyMods = !mine.length ? '<p class="empty">' + t("当前角色没有可编辑的成本模块。", "No cost modules for this role.") + "</p>" : "";
+        return '<div class="stage4-entry">' + head + emptyMods + (mine.length ? costBars(p) : "") + "</div>";
+      }
+      var metaGate = Q.costModules.filter(function (m) { return m.id === tab; })[0];
+      if (!metaGate || !canAccessModule(metaGate)) {
+        return '<p class="empty">' + t("当前角色无权查看该成本模块。", "This role cannot access this cost module.") + "</p>";
       }
       if (editing) return moduleForm(p, tab);
-      var meta = Q.costModules.filter(function (m) { return m.id === tab; })[0];
+      var meta = metaGate;
       if (!meta) return '<p class="empty">' + t("没有这一模块。", "Module not found.") + "</p>";
       var f = bag(p.id)[meta.id] || {};
       var gaps = moduleGaps(meta, f);
@@ -7314,6 +7347,13 @@
     if (!el.dataset) return;
     if (el.dataset.act === "role-select") {
       S.role = el.value;
+      if (clampCostTab()) {
+        var pSel = project(S.projectId);
+        if (pSel) {
+          if (S.view === "input") go("#/p/" + pSel.id + "/in/s2");
+          else if (S.view === "project" && S.look === 4) go("#/p/" + pSel.id + "/s/4/overview");
+        }
+      }
       save();
       render();
       return;
@@ -7642,6 +7682,13 @@
     if (act === "role") {
       S.role = el.dataset.role;
       S._roleOpen = false;
+      if (clampCostTab()) {
+        var pRole = project(S.projectId);
+        if (pRole) {
+          if (S.view === "input") go("#/p/" + pRole.id + "/in/s2");
+          else if (S.view === "project" && S.look === 4) go("#/p/" + pRole.id + "/s/4/overview");
+        }
+      }
       save();
       render();
       var roleBtn = document.querySelector(".role-btn");
@@ -8131,6 +8178,7 @@
       + '<p><button type="button" class="btn btn-primary" data-act="go" data-hash="#/home">' + t("回首页", "Back home") + "</button></p></div></header>";
   }
   function render() {
+    clampCostTab();
     if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
     disposeCharts();
     chartOpts = {};
