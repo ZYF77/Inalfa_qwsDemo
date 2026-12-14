@@ -1855,7 +1855,7 @@
     var parts = [];
     var p = S.projectId ? project(S.projectId) : null;
     if (S.view === "home") parts = [t("首页", "Home")];
-    else if (S.view === "todo") parts = [t("待办", "Todo")];
+    else if (S.view === "todo") parts = [t("我的任务", "My tasks")];
     else if (S.view === "board") parts = [t("总览", "Overview")];
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
     else if (S.view === "compare") parts = [t("对比", "Compare")];
@@ -1863,7 +1863,7 @@
     else if (S.view === "missing") parts = [t("未找到", "Not Found")];
     else if (S.view === "project" && p) parts = [t("总览", "Overview"), p.short, stageLabel(Q.stages[S.look])];
     else if (S.view === "input") {
-      parts = [t("待办", "Todo")];
+      parts = [t("我的任务", "My tasks")];
       if (!S._inEmpty && p) {
         parts.push(p.short);
         var lf = curLeaf(p);
@@ -2073,7 +2073,7 @@
   }
   function topSpec(key) {
     if (key === "home") return { label: t("首页", "Home"), hash: "#/home" };
-    if (key === "todo") return { label: t("待办", "Todo"), hash: "#/todo" };
+    if (key === "todo") return { label: t("我的任务", "My tasks"), hash: "#/todo" };
     if (key === "board") return { label: t("总览", "Overview"), hash: "#/board" };
     if (key === "archive") return { label: t("项目档案", "Project Archive"), hash: "#/archive" };
     if (key === "profit") {
@@ -2417,17 +2417,22 @@
     var person = assignLabel(bag(it.p.id).assign[it.b ? it.b.role : it.role], roleName(it.b ? it.b.role : it.role));
     var title = it.b ? it.b.name : it.name;
     var href = it.b ? it.b.href : it.href;
-    var detail = it.b ? (esc(it.ver.label) + " · " + esc(title) + " · " + esc(gapPhrase(it.b.gaps))) : (esc(it.ver.label) + " · " + esc(title) + (it.note ? " · " + esc(it.note) : ""));
+    var detail = it.b
+      ? (esc(it.ver.label) + " · " + esc(title) + " · " + esc(gapPhrase(it.b.gaps)))
+      : (esc(it.ver.label) + " · " + esc(title) + (it.note ? " · " + esc(it.note) : ""));
+    var done = bucket === "done" || bucket === "downstream";
     var tag = "";
     if (bucket === "returned") tag = '<span class="bucket-tag is-back">' + t("被退回", "Returned") + "</span>";
     else if (bucket === "downstream") tag = '<span class="bucket-tag is-down">' + t("已交下游", "Handed off") + "</span>";
     else if (bucket === "done") tag = '<span class="bucket-tag is-done">' + t("已处理", "Done") + "</span>";
-    return '<button type="button" class="todo" data-act="go" data-latest="1" data-hash="' + href + '">'
-      + '<span class="code">' + esc(it.p.code) + "</span>"
-      + '<span class="todo-title"><b>' + esc(it.p.short) + '</b><span class="mist">' + detail + "</span></span>"
-      + '<span class="stage-badge">' + esc(stageShort(Q.stages[it.stage])) + "</span>"
-      + whoChips([person])
-      + '<span class="todo-meta">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + tag + "</span></button>";
+    return '<button type="button" class="todo-row' + (done ? " is-done" : "") + (bucket === "returned" ? " is-back" : "") + '" data-act="go" data-latest="1" data-hash="' + href + '">'
+      + '<span class="todo-check" aria-hidden="true">' + (done ? checkSvg() : "") + "</span>"
+      + '<span class="todo-main"><span class="todo-name">' + esc(it.p.short) + '</span><span class="todo-desc mist">' + detail + "</span></span>"
+      + '<span class="todo-code mono mist">' + esc(it.p.code) + "</span>"
+      + '<span class="todo-stage">' + esc(stageShort(Q.stages[it.stage])) + "</span>"
+      + '<span class="todo-who">' + esc(person) + "</span>"
+      + '<span class="todo-due">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + tag + "</span>"
+      + "</button>";
   }
   function listQueryRaw() {
     return String((S.ui && S.ui.listQuery) || "");
@@ -2462,7 +2467,7 @@
     if (!S.ui) S.ui = {};
     if (!S.ui.todoShut) S.ui.todoShut = {};
     var filter = S.ui.todoFilter || "";
-    var chips = '<div class="todo-filters" role="tablist" aria-label="' + esc(t("待办筛选", "Todo filter")) + '">'
+    var chips = '<div class="todo-filters" role="tablist" aria-label="' + esc(t("任务筛选", "Task filter")) + '">'
       + '<button type="button" class="todo-chip' + (!filter ? " is-on" : "") + '" data-act="todo-filter" data-bucket="">' + t("全部", "All")
       + ' <span class="mono">' + buckets.reduce(function (n, b) { return n + b.items.length; }, 0) + "</span></button>"
       + buckets.map(function (bk) {
@@ -2470,6 +2475,14 @@
           + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>";
       }).join("") + "</div>";
     var qOn = listQueryRaw().trim() !== "";
+    var head = '<div class="todo-head" aria-hidden="true">'
+      + '<span class="todo-check"></span>'
+      + '<span class="todo-main">' + t("任务", "Task") + "</span>"
+      + '<span class="todo-code">' + t("编号", "Code") + "</span>"
+      + '<span class="todo-stage">' + t("阶段", "Stage") + "</span>"
+      + '<span class="todo-who">' + t("负责人", "Owner") + "</span>"
+      + '<span class="todo-due">' + t("交期", "Due") + "</span>"
+      + "</div>";
     var sections = [];
     buckets.forEach(function (bk) {
       if (filter && filter !== bk.id) return;
@@ -2480,17 +2493,12 @@
       var emptyText = qOn ? t("没有匹配的项目", "No matching projects") : t("暂无", "None");
       sections.push('<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
         + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
-        + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>"
+        + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + matched.length + "</span></button>"
         + '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div></section>");
     });
-    var sep = '<div class="todo-mid-sep" aria-hidden="true"></div>';
-    var insertPos = Math.floor(sections.length / 2);
-    var html = sections.map(function (s, i) {
-      // 在待办列表中间插入淡淡分割线；不影响筛选区与统计（统计在 chips 内）。
-      return (sections.length >= 2 && i === insertPos ? sep : "") + s;
-    }).join("");
-    return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
-      + chips + '<div class="todo-buckets">' + html + "</div>";
+    return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
+      + chips
+      + '<div class="todo-sheet">' + head + '<div class="todo-buckets">' + sections.join("") + "</div></div>";
   }
   function boardStats() {
     var quotedN = 0;
@@ -6608,7 +6616,7 @@
     return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
   }
   function viewInput() {
-    if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("待办", "Todo") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有待办。", "No pending items for this role.") + "</p></div>";
+    if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有任务。", "No pending tasks for this role.") + "</p></div>";
     var p = project(S.projectId);
     if (!p) return viewTodo();
     var stage = KIND[S.inputKind];
