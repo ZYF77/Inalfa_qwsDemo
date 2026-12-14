@@ -12,7 +12,7 @@
     pm1: ["PM confirm ①", "PM confirm ①"],
     s2: ["Phase 2 input", "Phase 2 input"],
     pm2: ["PM confirm ②", "PM confirm ②"],
-    profit: ["Margin analysis", "Margin analysis"],
+    profit: ["Program Performance", "Program Performance"],
     approve: ["Approval & quoting", "Approval & quoting"]
   };
   var ROLE_EN = { pm: "PM", sales: "Sales", buy: "Purchasing", rd: "R&D", ame: "AME/QA", ops: "Operations" };
@@ -1882,7 +1882,7 @@
     else if (S.view === "board") parts = [t("总览", "Overview")];
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
     else if (S.view === "compare") parts = [t("对比", "Compare")];
-    else if (S.view === "profit") parts = [t("盈利", "Profit")];
+    else if (S.view === "profit") parts = [t("项目表现", "Program Performance")];
     else if (S.view === "missing") parts = [t("未找到", "Not Found")];
     else if (S.view === "project" && p) parts = [t("总览", "Overview"), p.short, stageLabel(Q.stages[S.look])];
     else if (S.view === "input") {
@@ -2101,7 +2101,7 @@
     if (key === "archive") return { label: t("项目档案", "Project Archive"), hash: "#/archive" };
     if (key === "profit") {
       var pp = (S.profitCmp && S.profitCmp.pid) || (firstProfitProject() && firstProfitProject().id) || "";
-      return { label: t("盈利", "Profit"), hash: pp ? "#/profit/" + pp : "#/profit" };
+      return { label: t("项目表现", "Program Performance"), hash: pp ? "#/profit/" + pp : "#/profit" };
     }
     return { label: t("对比", "Compare"), hash: "#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : "") };
   }
@@ -3231,7 +3231,7 @@
       ["PM 确认 1", "放行检查。勾选立刻写入推进记录，不拦别的页面。"],
       ["二阶段成本", "材料、人工、CAPEX、研发、补偿、投产前、辅料，加上物流卡。"],
       ["PM 确认 2", "再做一次放行检查，仍写进同一条推进记录。"],
-      ["盈利分析", "看合计、年份曲线和从哪一年开始盈利。按填写拼出的盈利，不是 Excel 全表公式。"],
+      ["项目表现", "对齐 Excel Program Performance：顶栏 KPI + 按年明细（Summary / Per Unit / Cashflow / Income Statement）。Demo 用假数据排版，不是全表公式引擎。"],
       ["审批与报价", "盈利出来之后、对外报价之前，销售侧留下审批记录。确认是否对外报价。确认之后，动作旁边盖一枚黑印。"]
     ];
   }
@@ -4881,31 +4881,206 @@
       + '<article class="kpi"><div class="mist">' + t("盈亏平衡点 BEP", "Break-even BEP") + '</div><div class="mono">' + esc(pr.bep) + '%</div></article>'
       + '</div>';
   }
-  function profitCurveSvg(pr) {
+
+  function prepOf(p) {
+    var b = p && bag(p.id);
+    return (b && b.prep) || (p && p.forms && p.forms.prep) || {};
+  }
+
+  function programPerfHeaderHtml(p, pr) {
+    var prep = prepOf(p);
     var years = pr.years || [];
-    if (!years.length) return "";
-    var fromText = pr.profitFrom && pr.profitFrom !== "—" ? t("从 " + pr.profitFrom + " 年开始盈利", "Profitable from " + pr.profitFrom) : t("还没有为正的年份", "No positive profit year yet");
-    var series = [{
-      label: t("年度盈利", "Annual Profit"),
-      color: chartBrand(),
-      focus: true,
-      points: years.map(function (y) { return { y: Number(y.y), v: num(y.profitK) }; })
-    }];
-    return chartPaper(t("年度盈利", "Annual Profit"), "profit-one", lineOpt(series, t("千元", "k CNY")), 300)
-      + '<p class="curve-legend"><span class="curve-key"><i style="background:' + chartBrand() + '"></i>' + esc(fromText) + "</span></p>";
+    var totalVol = years.reduce(function (s, r) { return s + num(r.vol); }, 0);
+    var peakVol = years.reduce(function (m, r) { return Math.max(m, num(r.vol)); }, 0);
+    var avgPrice = years.length ? years.reduce(function (s, r) { return s + num(r.price); }, 0) / years.length : 0;
+    var lifeSales = Math.round(totalVol * avgPrice);
+    var totalInvest = Math.round(Math.abs(num(pr.npv)) * 0.55 + totalVol * 1.8);
+    var cashReimb = Math.round(totalInvest * 0.22);
+    var netInv = Math.round(totalInvest - cashReimb);
+    var bepUnits = Math.round(totalVol * num(pr.bep) / 100);
+    var roce = (Math.round((num(pr.ebit) * 1.35 + 2.4) * 10) / 10).toFixed(1);
+    var nif = (Math.round((num(pr.ebit) * 0.72 + 1.1) * 10) / 10).toFixed(1);
+    var wacc = "10.3";
+    var quickSave = "0";
+    var currency = prep.currency || "CNY";
+    var ebitCls = pr.ebitWarn ? " is-risk" : "";
+    function kv(lab, val, opts) {
+      opts = opts || {};
+      return '<div class="pp-kv' + (opts.hi ? " is-hi" : "") + '"><span class="pp-lab">' + esc(lab) + '</span>'
+        + '<span class="pp-val mono' + (opts.cls || "") + '">' + esc(val) + "</span></div>";
+    }
+    function kpiRow(lab, actual, note) {
+      return '<tr><th>' + esc(lab) + "</th><td class=\"pp-tgt mist\">—</td>"
+        + '<td class="pp-act mono' + (note || "") + '">' + esc(actual) + "</td></tr>";
+    }
+    var left = '<div class="pp-panel">'
+      + '<div class="pp-panel-title">' + t("项目信息", "Program") + "</div>"
+      + kv("Customer Name (OEM)", prep.customerName || p.short || "—")
+      + kv("IRS Project Code", prep.irs || p.code || "—")
+      + kv("Vehicle and program name", prep.vehicle || p.name || "—")
+      + kv("Roof type / Other business", prep.roof || "—")
+      + kv("Production Location", prep.plant || "—")
+      + kv("Start of Production (SOP)", prep.sop || "—")
+      + kv("End of Production (EOP)", prep.eop || "—")
+      + kv("Total Life of Programme", prep.life || (years.length ? years.length + " years" : "—"))
+      + "</div>";
+    var mid = '<div class="pp-panel pp-panel-kpi">'
+      + '<div class="pp-panel-title">' + t("目标 / 实际", "Target / Actual") + "</div>"
+      + '<table class="pp-kpi-table"><thead><tr><th></th><th>Target</th><th>Actual</th></tr></thead><tbody>'
+      + kpiRow("Contribution Margin %", esc(pr.cm) + "%")
+      + kpiRow("EBIT Margin % *", esc(pr.ebit) + "%", ebitCls)
+      + kpiRow("ROCE % *", roce + "%")
+      + kpiRow("NIF %", nif + "%")
+      + kpiRow("IRR %", esc(pr.irr) + "%")
+      + kpiRow("Payback from SOP (yrs)", esc(pr.pb))
+      + kpiRow("Payback from Kick-Off", (Math.round((num(pr.pb) + 1.4) * 10) / 10).toFixed(1))
+      + "</tbody></table>"
+      + '<p class="pp-note mist">* mandatory to achieve, if not achieve, escalation to BOM</p>'
+      + "</div>";
+    var right = '<div class="pp-panel">'
+      + '<div class="pp-panel-title">' + t("量纲 / 投资 / 其他", "Volume / Investment") + "</div>"
+      + kv("Currency of quotation", currency)
+      + kv("Currency displayed in", currency)
+      + kv("Break Even Point (Units)", intStr(bepUnits) + " k")
+      + kv("Break Even Point in % of QWS volume", esc(pr.bep) + "%", { hi: true })
+      + kv("WACC", wacc + "%")
+      + kv("Quick Savings (Customer)", quickSave)
+      + kv("NPV", kYuan(pr.npv), { hi: true, cls: " num-profit" })
+      + kv("Internal Planning Volume", intStr(totalVol) + " k")
+      + kv("Peak Volume (k units/year)", intStr(peakVol))
+      + kv("Sales Price over lifetime", intStr(lifeSales) + " k")
+      + kv("Total Investment in cash", intStr(totalInvest) + " k")
+      + kv("Total Cash Reimbursement", intStr(cashReimb) + " k")
+      + kv("Net Investment w/o amortization", intStr(netInv) + " k")
+      + "</div>";
+    return '<section class="pp-header" aria-label="Program Performance header">' + left + mid + right + "</section>";
+  }
+
+  function expandPerfYears(pr) {
+    var years = pr.years || [];
+    var cum = 0;
+    return years.map(function (r, i) {
+      var vol = num(r.vol);
+      var price = num(r.price);
+      var std = num(r.std);
+      var mat = num(r.mat);
+      var labor = num(r.labor);
+      var vari = num(r.vari);
+      var ship = num(r.ship);
+      var cm = num(r.cm);
+      var cmPct = num(r.cmPct);
+      var da = num(r.da);
+      var oh = num(r.oh);
+      var warr = num(r.warr);
+      var ebit = num(r.ebit);
+      var ebitPct = num(r.ebitPct);
+      var profitK = num(r.profitK);
+      var freightIn = ship * 0.35;
+      var freightOut = ship * 0.65;
+      var scrap = std * 0.015;
+      var launch = Math.max(0, (i === 0 ? std * 0.04 : std * 0.012));
+      var vave = std * 0.008;
+      var variance = scrap + launch - vave;
+      var basePrice = price * 0.92;
+      var amortPiece = price - basePrice;
+      var daSupp = da * 0.35;
+      var daOwn = da * 0.45;
+      var daAlloc = da * 0.2;
+      var projMargin = cm - da;
+      var projMarginPct = price ? projMargin / price * 100 : 0;
+      var ohProj = oh * 0.12;
+      var ohVar = oh * 0.08;
+      var ohMat = oh * 0.1;
+      var ohPlant = oh * 0.35;
+      var ohGen = oh * 0.12;
+      var ohReg = oh * 0.13;
+      var ohGroup = oh * 0.1;
+      var quickCust = Math.max(0, ebit * 0.04);
+      var quickSupp = Math.max(0, ebit * 0.025);
+      var quickNet = quickCust + quickSupp;
+      var ebitQs = ebit + quickNet;
+      var ebitQsPct = price ? ebitQs / price * 100 : 0;
+      var rev = price * vol;
+      var cfo = profitK * 1.12;
+      var wcMove = -(vol * 0.65);
+      var peakVol = years.reduce(function (m, x) { return Math.max(m, num(x.vol)); }, 1);
+      var investAbs = i === 0 ? peakVol * 4.2 : (i === 1 ? peakVol * 1.6 : vol * 0.35);
+      var tooling = investAbs * 0.28;
+      var restSupp = investAbs * 0.12;
+      var devInv = investAbs * 0.18;
+      var racks = investAbs * 0.08;
+      var preInv = investAbs * 0.1;
+      var specEq = investAbs * 0.14;
+      var genEq = investAbs * 0.1;
+      var oneTime = tooling + restSupp + devInv + racks + preInv + specEq + genEq;
+      var reimbCash = oneTime * 0.22;
+      var reimbAmort = oneTime * 0.08;
+      var netInvWo = -(oneTime - reimbCash);
+      var netInvIncl = netInvWo - reimbAmort + (daSupp * vol);
+      var annualCf = cfo + wcMove + netInvWo;
+      cum += annualCf;
+      var disc = annualCf / Math.pow(1.103, i + 1);
+      function u(v) { return money2(v); }
+      function k(v) { return intStr(Math.round(v)); }
+      return {
+        y: r.y,
+        vol: intStr(vol),
+        price: u(price), priceChg: i === 0 ? "—" : money2((price / num(years[i - 1].price) - 1) * 100),
+        basePrice: u(basePrice), amortPiece: u(amortPiece),
+        std: u(std), mat: u(mat), labor: u(labor), freightIn: u(freightIn), freightOut: u(freightOut),
+        variance: u(variance), vave: u(vave), scrap: u(scrap), launch: u(launch),
+        cm: u(cm), cmPct: u(cmPct),
+        da: u(da), daSupp: u(daSupp), daOwn: u(daOwn), daAlloc: u(daAlloc),
+        projMargin: u(projMargin), projMarginPct: u(projMarginPct),
+        warr: u(warr),
+        oh: u(oh), ohProj: u(ohProj), ohVar: u(ohVar), ohMat: u(ohMat),
+        ohPlant: u(ohPlant), ohGen: u(ohGen), ohReg: u(ohReg), ohGroup: u(ohGroup),
+        ebit: u(ebit), ebitPct: u(ebitPct),
+        quickNet: u(quickNet), quickCust: u(quickCust), quickSupp: u(quickSupp),
+        ebitQs: u(ebitQs), ebitQsPct: u(ebitQsPct),
+        cfo: k(cfo), wcMove: k(wcMove), wcTotal: k(Math.abs(wcMove) * 3.2),
+        ar: k(Math.abs(wcMove) * 1.4), ap: k(Math.abs(wcMove) * 0.9), invTurns: "8.0",
+        investTotal: k(-oneTime), oneTime: k(-oneTime),
+        tooling: k(-tooling), restSupp: k(-restSupp), devInv: k(-devInv), racks: k(-racks),
+        preInv: k(-preInv), specEq: k(-specEq), genEq: k(-genEq),
+        suppAmort: k(daSupp * vol),
+        reimbIncl: k(reimbCash + reimbAmort), reimbCash: k(reimbCash),
+        reimbAmort: k(reimbAmort),
+        netInvWo: k(netInvWo), netInvIncl: k(netInvIncl),
+        annualCf: k(annualCf), cumCf: k(cum), cfFixed: k(annualCf * 0.55), discCf: k(disc),
+        rev: k(rev), revBase: k(basePrice * vol), revAmort: k(amortPiece * vol),
+        stdT: k(std * vol), matT: k(mat * vol), laborT: k(labor * vol),
+        freightInT: k(freightIn * vol), freightOutT: k(freightOut * vol),
+        varianceT: k(variance * vol), vaveT: k(vave * vol), scrapT: k(scrap * vol), launchT: k(launch * vol),
+        cmT: k(cm * vol), daT: k(da * vol), daSuppT: k(daSupp * vol), daOwnT: k(daOwn * vol), daAllocT: k(daAlloc * vol),
+        projMarginT: k(projMargin * vol), warrT: k(warr * vol),
+        ohT: k(oh * vol), ohProjT: k(ohProj * vol), ohVarT: k(ohVar * vol), ohMatT: k(ohMat * vol),
+        ohPlantT: k(ohPlant * vol), ohGenT: k(ohGen * vol), ohRegT: k(ohReg * vol), ohGroupT: k(ohGroup * vol),
+        ebitT: k(ebit * vol), quickNetT: k(quickNet * vol), quickCustT: k(quickCust * vol), quickSuppT: k(quickSupp * vol),
+        ebitQsT: k(ebitQs * vol),
+        interest: k(-(Math.abs(profitK) * 0.08)),
+        pai: k(ebitQs * vol * 0.92),
+        tax: k(-(ebitQs * vol * 0.15)),
+        pat: k(ebitQs * vol * 0.78),
+        netProfit: k(ebitQs * vol * 0.75),
+        profitK: intStr(profitK)
+      };
+    });
   }
 
   function profitTableHtml(pr) {
-    var years = pr.years || [];
+    var years = expandPerfYears(pr);
     var floor = pr.floor || 11;
-    var hasBelow = years.some(function (y) { return num(y.ebitPct) < floor; });
+    var hasBelow = (pr.years || []).some(function (y) { return num(y.ebitPct) < floor; });
     var head = '<tr><th class="sticky">' + t("指标", "Metric") + "</th>"
       + years.map(function (y) { return '<th class="num">' + y.y + "</th>"; }).join("")
-      + '<th class="num total-col">' + t("合计 / 均值", "Total / Avg") + "</th></tr>";
+      + '<th class="num total-col">' + t("合计 / 均值", "TOTAL / Avg.") + "</th></tr>";
     function calcSummary(key, agg) {
       if (!years.length) return "—";
+      if (key === "priceChg" || key === "invTurns") return "—";
       var sum = years.reduce(function (s, r) { return s + num(r[key]); }, 0);
       if (agg === "sum") return intStr(sum);
+      if (agg === "last") return years[years.length - 1][key];
       return money2(sum / years.length);
     }
     function row(label, key, opts) {
@@ -4920,7 +5095,8 @@
         } else if (opts.negRisk && n < 0) {
           cls += " num-risk";
         }
-        return '<td class="' + cls + '">' + esc(v) + (opts.suffix || "") + "</td>";
+        var show = esc(v) + (opts.suffix && v !== "—" ? opts.suffix : "");
+        return '<td class="' + cls + '">' + show + "</td>";
       }).join("");
       var sumVal = calcSummary(key, opts.agg || "avg");
       var sumCls = "num total-col";
@@ -4934,27 +5110,134 @@
       var thInner = opts.drill
         ? '<button type="button" class="drill-btn" data-act="look-mod" data-mod="' + esc(opts.drill) + '">' + esc(label) + ' <span class="drill-ico" aria-hidden="true">↗</span></button>'
         : esc(label);
-      var trCls = opts.sub ? ' class="sub-row"' : (opts.bold ? ' class="bold-row"' : "");
-      return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells + '<td class="' + sumCls + '">' + esc(sumVal) + (opts.suffix || "") + "</td></tr>";
+      var clsParts = [];
+      if (opts.sub) clsParts.push("sub-row");
+      if (opts.bold) clsParts.push("bold-row");
+      if (opts.sec) clsParts.push("pp-sec-row");
+      if (opts.result) clsParts.push("is-result");
+      if (opts.group) clsParts.push("is-group");
+      var trCls = clsParts.length ? ' class="' + clsParts.join(" ") + '"' : "";
+      return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells
+        + '<td class="' + sumCls + '">' + esc(sumVal) + (opts.suffix && sumVal !== "—" ? opts.suffix : "") + "</td></tr>";
+    }
+    function sec(label) {
+      return '<tr class="pp-sec-row">'
+        + '<th class="sticky"><span class="pp-sec-lab">' + esc(label) + "</span></th>"
+        + years.map(function () { return '<td class="pp-sec-pad" aria-hidden="true"></td>'; }).join("")
+        + '<td class="pp-sec-pad total-col" aria-hidden="true"></td></tr>';
     }
     var warnBadge = hasBelow ? '<span class="warn-badge">' + t("存在低于底线的年度", "Years below floor") + "</span>" : "";
-    var bar = '<div class="table-bar"><h3>' + t("项目全周期明细表", "Program Lifecycle Breakdown") + '</h3><div class="table-bar-right">' + warnBadge
+    var bar = '<div class="table-bar"><h3>Program Performance</h3><div class="table-bar-right">' + warnBadge
       + '<button type="button" class="btn btn-sm" data-act="export-profit-csv">' + t("导出 CSV", "Export CSV") + "</button></div></div>";
-    return bar + '<div class="year-scroll"><table class="sheet-table profit-table">' + head
-      + row(t("客户年销量 (k件)", "Annual Volume (k pcs)"), "vol", { agg: "sum" })
-      + row(t("净报价 (¥/件)", "Net Quoted Price (¥/pc)"), "price")
-      + row(t("标准成本合计 (¥/件)", "Standard Cost Total (¥/pc)"), "std", { bold: true })
-      + row(t("材料成本", "Material Cost"), "mat", { sub: true, drill: "material" })
-      + row(t("直接人工", "Direct Labor"), "labor", { sub: true, drill: "labor" })
-      + row(t("变动制造费", "Variable Overhead"), "vari", { sub: true })
-      + row(t("边际贡献 CM (¥/件)", "Contribution Margin (¥/pc)"), "cm", { bold: true })
-      + row(t("边际贡献率 CM%", "CM %"), "cmPct", { suffix: "%" })
-      + row(t("折旧与摊销 D&A", "Depreciation & Amort. (D&A)"), "da")
-      + row(t("间接费用分摊", "Indirect Overhead"), "oh")
-      + row(t("质保 + 项目专项", "Warranty & Program Spec."), "warr")
-      + row(t("EBIT (¥/件)", "EBIT (¥/pc)"), "ebit", { bold: true, negRisk: true })
-      + row(t("EBIT 利润率", "EBIT Margin %"), "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
-      + row(t("年度利润（千元）", "Annual Profit (k CNY)"), "profitK", { bold: true, agg: "sum", negRisk: true })
+    return bar + '<div class="year-scroll"><table class="sheet-table profit-table pp-table">' + head
+      + sec("Summary")
+      + row("Internal Planning Volume", "vol", { agg: "sum" })
+      + row("Net Quoted Sales Price", "price", { bold: true })
+      + row("% on Sales Price change", "priceChg", { sub: true, suffix: "%" })
+      + row("Base price", "basePrice", { sub: true })
+      + row("Amortized in piece price", "amortPiece", { sub: true })
+      + sec("Per Unit")
+      + row("Standard Cost", "std", { bold: true, result: true })
+      + row("Material without amortization", "mat", { sub: true, drill: "material" })
+      + row("Direct Labor cost", "labor", { sub: true, drill: "labor" })
+      + row("Freight (inbound)", "freightIn", { sub: true, drill: "ship" })
+      + row("Freight (outbound)", "freightOut", { sub: true, drill: "ship" })
+      + row("Variance to Standard cost", "variance", { bold: true })
+      + row("Vave Net Saving", "vave", { sub: true })
+      + row("Scrap", "scrap", { sub: true })
+      + row("Launch Cost (P&L)", "launch", { sub: true, drill: "pre" })
+      + row("Contribution Margin 2", "cm", { bold: true, result: true })
+      + row("Contribution Margin %", "cmPct", { suffix: "%" })
+      + row("Depreciation & Amortization", "da", { bold: true })
+      + row("Amortization of supplier investment", "daSupp", { sub: true })
+      + row("D&A of own investment", "daOwn", { sub: true, drill: "capex" })
+      + row("D&A of allocated existing Capex", "daAlloc", { sub: true })
+      + row("Project Margin", "projMargin", { bold: true, result: true })
+      + row("Project Margin %", "projMarginPct", { suffix: "%" })
+      + row("Warranty", "warr")
+      + row("Indirect Overhead", "oh", { bold: true })
+      + row("Project indicated cost", "ohProj", { sub: true, drill: "dev" })
+      + row("Program variable cost", "ohVar", { sub: true })
+      + row("Material surcharge", "ohMat", { sub: true })
+      + row("Plant Manufacturing cost", "ohPlant", { sub: true })
+      + row("Plant general surcharge", "ohGen", { sub: true })
+      + row("Regional surcharge", "ohReg", { sub: true })
+      + row("Group surcharge", "ohGroup", { sub: true })
+      + row("EBIT Margin Program", "ebit", { bold: true, result: true, negRisk: true })
+      + row("EBIT Margin %", "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
+      + row("Quick Saving Net", "quickNet", { bold: true })
+      + row("Customer Quick saving", "quickCust", { sub: true })
+      + row("Supplier Quick saving", "quickSupp", { sub: true })
+      + row("EBIT Margin IRS (incl. Quick Saving)", "ebitQs", { bold: true, result: true, negRisk: true })
+      + row("EBIT Margin % (incl. Quick Saving)", "ebitQsPct", { suffix: "%" })
+      + sec("Cashflow in k")
+      + row("Cash from Operations", "cfo", { agg: "sum", bold: true })
+      + row("Working Capital Movement", "wcMove", { agg: "sum" })
+      + row("Total working capital", "wcTotal", { sub: true, agg: "avg" })
+      + row("Sales outstanding", "ar", { sub: true, agg: "avg" })
+      + row("Payables outstanding", "ap", { sub: true, agg: "avg" })
+      + row("Inventory turns", "invTurns", { sub: true })
+      + row("Total Investment incl amortization", "investTotal", { bold: true, agg: "sum", negRisk: true })
+      + row("One time cash out", "oneTime", { sub: true, agg: "sum" })
+      + row("Supplier Tooling", "tooling", { sub: true, agg: "sum", drill: "reimb" })
+      + row("Rest of Supplier investment", "restSupp", { sub: true, agg: "sum" })
+      + row("Development (PM,R&D)", "devInv", { sub: true, agg: "sum", drill: "dev" })
+      + row("Outbound & In-house Racks", "racks", { sub: true, agg: "sum" })
+      + row("Pre-Launch Costs", "preInv", { sub: true, agg: "sum", drill: "pre" })
+      + row("Specific equipment/investment", "specEq", { sub: true, agg: "sum", drill: "capex" })
+      + row("Generic(incl reuse) equipment/investment", "genEq", { sub: true, agg: "sum" })
+      + row("Supplier investment amortization", "suppAmort", { agg: "sum" })
+      + row("Customer reimbursement incl amortization", "reimbIncl", { bold: true, agg: "sum" })
+      + row("Cash reimbursement", "reimbCash", { sub: true, agg: "sum" })
+      + row("Reimbursement amortized", "reimbAmort", { sub: true, agg: "sum" })
+      + row("Net Investment w/o amortization", "netInvWo", { bold: true, agg: "sum", negRisk: true })
+      + row("Net investment incl amortization", "netInvIncl", { bold: true, agg: "sum", negRisk: true })
+      + row("Annual cash flow", "annualCf", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row("Cumulative cash flow", "cumCf", { bold: true, result: true, agg: "last", negRisk: true })
+      + row("Cash flow (fixed assets)", "cfFixed", { agg: "sum" })
+      + row("Cash Flow (Discounted)", "discCf", { agg: "sum", negRisk: true })
+      + sec("Income Statement in k")
+      + row("Revenue", "rev", { bold: true, result: true, agg: "sum" })
+      + row("Base price", "revBase", { sub: true, agg: "sum" })
+      + row("there of amortized in piece price", "revAmort", { sub: true, agg: "sum" })
+      + row("Standard cost", "stdT", { bold: true, agg: "sum" })
+      + row("Material without amortization", "matT", { sub: true, agg: "sum" })
+      + row("Direct Labor", "laborT", { sub: true, agg: "sum" })
+      + row("Freight (inbound)", "freightInT", { sub: true, agg: "sum" })
+      + row("Freight (outbound)", "freightOutT", { sub: true, agg: "sum" })
+      + row("Variance to Standard cost", "varianceT", { bold: true, agg: "sum" })
+      + row("VaVe Net Saving Target", "vaveT", { sub: true, agg: "sum" })
+      + row("Scrap", "scrapT", { sub: true, agg: "sum" })
+      + row("Launch Costs (P&L)", "launchT", { sub: true, agg: "sum" })
+      + row("Contribution Margin 2", "cmT", { bold: true, result: true, agg: "sum" })
+      + row("Contribution Margin %", "cmPct", { suffix: "%" })
+      + row("Depreciation & Amortization", "daT", { bold: true, agg: "sum" })
+      + row("Amortization of supplier investment", "daSuppT", { sub: true, agg: "sum" })
+      + row("D&A of own investment", "daOwnT", { sub: true, agg: "sum" })
+      + row("Allocation of existing Capex", "daAllocT", { sub: true, agg: "sum" })
+      + row("Project Margin", "projMarginT", { bold: true, result: true, agg: "sum" })
+      + row("Project Margin %", "projMarginPct", { suffix: "%" })
+      + row("Warranty", "warrT", { agg: "sum" })
+      + row("Indirect Overhead", "ohT", { bold: true, agg: "sum" })
+      + row("Project indicated cost", "ohProjT", { sub: true, agg: "sum" })
+      + row("Program variable cost", "ohVarT", { sub: true, agg: "sum" })
+      + row("Material surcharge", "ohMatT", { sub: true, agg: "sum" })
+      + row("Plant Manufacturing cost", "ohPlantT", { sub: true, agg: "sum" })
+      + row("Plant general surcharge", "ohGenT", { sub: true, agg: "sum" })
+      + row("Regional surcharge", "ohRegT", { sub: true, agg: "sum" })
+      + row("Group surcharge", "ohGroupT", { sub: true, agg: "sum" })
+      + row("EBIT (excl. Quick Saving)", "ebitT", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row("EBIT Margin %", "ebitPct", { bold: true, floorCheck: true, suffix: "%" })
+      + row("Quick Saving Net", "quickNetT", { bold: true, agg: "sum" })
+      + row("Customer Quick Saving", "quickCustT", { sub: true, agg: "sum" })
+      + row("Supplier Quick Saving", "quickSuppT", { sub: true, agg: "sum" })
+      + row("EBIT Margin IRS (incl. Quick Saving)", "ebitQsT", { bold: true, result: true, agg: "sum", negRisk: true })
+      + row("EBIT Margin % (incl. Quick Saving)", "ebitQsPct", { suffix: "%" })
+      + row("Interest", "interest", { agg: "sum", negRisk: true })
+      + row("Profit after Interest", "pai", { agg: "sum", negRisk: true })
+      + row("Tax", "tax", { agg: "sum", negRisk: true })
+      + row("Profit after tax before Interest", "pat", { agg: "sum", negRisk: true })
+      + row("Net profit", "netProfit", { bold: true, result: true, agg: "sum", negRisk: true })
       + "</table></div>";
   }
   function tornadoChart(pr) {
@@ -5085,16 +5368,9 @@
         + '<div class="sens-grid">' + tornadoChart(pr) + bepBlock(pr) + "</div>"
         + scenarioTable(bundle.scens, pr.id);
       if (S.view === "profit") return costBody;
-      return profitKpiGrid(pr) + costBody;
+      return programPerfHeaderHtml(p, pr) + costBody;
     }
-    // #/profit shows the six KPI cards under the title, so this tab is only the year table.
-    if (S.view === "profit") return profitTableHtml(pr);
-    var topMode = (S.ui && S.ui.profitTop) || "curve";
-    var topToggle = '<div class="table-bar"><div class="seg-toggle" role="group">'
-      + '<button type="button" class="seg-btn' + (topMode === "curve" ? " is-on" : "") + '" data-act="profit-top" data-mode="curve">' + t("盈利曲线", "Profit Curve") + "</button>"
-      + '<button type="button" class="seg-btn' + (topMode === "kpi" ? " is-on" : "") + '" data-act="profit-top" data-mode="kpi">' + t("指标卡片", "KPI Cards") + "</button></div></div>";
-    var topBlock = topMode === "kpi" ? profitKpiGrid(pr) : profitCurveSvg(pr);
-    return topToggle + topBlock + profitTableHtml(pr);
+    return programPerfHeaderHtml(p, pr) + profitTableHtml(pr);
   }
   function waterfall(steps) {
     if (!steps || !steps.length) return "";
@@ -5491,7 +5767,7 @@
       }));
     }
     if (stage === 3 || stage === 5) return [{ id: "list", label: t("清单", "Checklist") }];
-    if (stage === 6) return [{ id: "profit", label: t("盈利分析", "Profitability") }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
+    if (stage === 6) return [{ id: "profit", label: "Program Performance" }, { id: "cost", label: t("成本结构与敏感性", "Cost & Sensitivity") }];
     return [{ id: "quote", label: t("报价结论", "Quotation") }];
   }
   function activeTab(stage) {
@@ -7147,7 +7423,7 @@
   function viewProfit() {
     var p = ensureProfitCmp();
     if (!p) {
-      return '<header class="page-head"><div><h1>' + t("盈利", "Profit") + "</h1></div></header>"
+      return '<header class="page-head"><div><h1>' + t("项目表现", "Program Performance") + "</h1></div></header>"
         + '<p class="empty">' + t("还没有项目。", "No projects yet.") + "</p>";
     }
     S.projectId = p.id;
@@ -7156,7 +7432,6 @@
       if (!S.ver) S.ver = {};
       S.ver[p.id] = focusId;
     }
-    var onIds = S.profitCmp.on || [];
     var ready = profitReadyVers(p);
     var projPick = '<div class="profit-proj"><span class="mist">' + t("项目", "Project") + '</span><button type="button" class="cmp-proj" data-act="profit-pick-open" aria-haspopup="listbox"><b>' + esc(p.short) + '</b><span class="code">' + esc(p.code) + '</span></button></div>';
     if (S.picker === "profit") {
@@ -7167,76 +7442,22 @@
       projPick += '<div class="overlay" data-act="profit-pick-close"><div class="overlay-card pick-pop" role="dialog" aria-modal="true" aria-label="' + t("选择项目", "Select Project") + '"><h2>' + t("选择项目", "Select Project") + '</h2><div class="pick-list">' + items + "</div></div></div>";
     }
     if (!ready.length) {
-      return '<header class="page-head profit-head"><h1>' + t("盈利", "Profit") + "</h1>" + projPick + "</header>"
-        + '<p class="empty">' + t("这个项目还没有盈利结果。请推进到盈利分析后再来对比。", "No profitability result yet. Advance to profitability analysis first.") + "</p>";
+      return '<header class="page-head profit-head"><h1>' + t("项目表现", "Program Performance") + "</h1>" + projPick + "</header>"
+        + '<p class="empty">' + t("这个项目还没有 Program Performance 结果。请推进到该阶段后再查看。", "No Program Performance result yet. Advance to that stage first.") + "</p>";
     }
-    var nonFocusOrder = ready.filter(function (v) { return v.id !== focusId; });
-    function colorFor(verId) {
-      if (verId === focusId) return chartBrand();
-      var ix = -1;
-      nonFocusOrder.forEach(function (v, i) { if (v.id === verId) ix = i; });
-      return profitVerColor(verId, focusId, Math.max(0, ix));
-    }
-    var chips = ready.map(function (v) {
-      var isFocus = v.id === focusId;
-      var isOn = onIds.indexOf(v.id) >= 0;
-      var color = colorFor(v.id);
-      var cls = "profit-chip" + (isOn ? " is-on" : "") + (isFocus ? " is-focus" : "");
-      var mark = isFocus ? '<span class="profit-chip-tag">' + t("当前", "Focus") + "</span>" : "";
-      var latest = v.latest ? '<span class="profit-chip-tag is-latest">' + t("最新", "Latest") + "</span>" : "";
-      var makeFocus = isFocus ? "" : '<span class="profit-chip-make" data-act="profit-focus" data-ver="' + esc(v.id) + '" role="button" tabindex="0">' + t("设为当前", "Set focus") + "</span>";
-      return '<div class="' + cls + '" style="--chip-c:' + color + '" data-ver="' + esc(v.id) + '">'
-        + '<button type="button" class="profit-chip-toggle" data-act="profit-chip" data-ver="' + esc(v.id) + '" aria-pressed="' + (isOn ? "true" : "false") + '"' + (isFocus ? " disabled" : "") + ">"
-        + '<i class="profit-chip-swatch" aria-hidden="true"></i><span class="profit-chip-lab">' + esc(v.label) + "</span>" + latest + mark + "</button>"
-        + makeFocus + "</div>";
-    }).join("");
-    var series = [];
-    ready.forEach(function (v) {
-      if (onIds.indexOf(v.id) < 0) return;
-      var pr = profitForVer(p, v);
-      if (!pr) return;
-      var isFocus = v.id === focusId;
-      series.push({
-        id: v.id,
-        label: p.short + " " + v.label + (isFocus ? t("（当前）", " (focus)") : ""),
-        color: colorFor(v.id),
-        focus: isFocus,
-        from: pr.profitFrom,
-        points: pointsOf(pr)
-      });
-    });
-    series.sort(function (a, b) { return (b.focus ? 1 : 0) - (a.focus ? 1 : 0); });
-    var focusSeries = series.filter(function (s) { return s.focus; })[0];
-    var meanY = null;
-    if (focusSeries && focusSeries.points && focusSeries.points.length) {
-      var sum = 0;
-      focusSeries.points.forEach(function (pt) { sum += pt.v; });
-      meanY = sum / focusSeries.points.length;
-    }
-    var chart = series.length
-      ? (chartPaper(t("年度盈利", "Annual Profit"), "profit-multi", lineOpt(series, t("千元", "k CNY"), meanY), 320)
-        + '<p class="curve-legend"><span class="curve-key"><i class="is-dash" style="background:' + chartMute() + '"></i>' + esc(t("当前版均值", "Focus average")) + (meanY == null ? "" : (" · " + kYuan(meanY))) + "</span></p>")
-      : '<p class="empty">' + t("勾选至少一个版本查看曲线。", "Turn on at least one version.") + "</p>";
-    var hint = '<p class="profit-hint mist">' + t("点色块开关对照版；「设为当前」切换基准。当前版不能关。", "Toggle comparison versions with chips; use Set focus to change the baseline. Focus cannot be turned off.") + "</p>";
     if (!S.ui) S.ui = {};
-    var pageTab = S.ui.profitPageTab || "curve";
-    if (pageTab !== "curve" && pageTab !== "profit" && pageTab !== "cost") pageTab = "curve";
+    var pageTab = S.ui.profitPageTab || "profit";
+    if (pageTab === "curve" || (pageTab !== "profit" && pageTab !== "cost")) pageTab = "profit";
     var pageTabs = [
-      ["curve", t("年度盈利", "Annual Profit")],
-      ["profit", t("盈利分析", "Profitability")],
+      ["profit", "Program Performance"],
       ["cost", t("成本结构与敏感性", "Cost & Sensitivity")]
     ];
     var tabBtns = pageTabs.map(function (pair) {
       var on = pair[0] === pageTab;
       return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="profit-page-tab" data-tab="' + pair[0] + '">' + esc(pair[1]) + "</button>";
     }).join("");
-    var panel = pageTab === "cost" ? profitView(p, "cost")
-      : (pageTab === "profit" ? profitView(p, "profit")
-        : ('<div class="profit-chips" role="group" aria-label="' + esc(t("版本", "Versions")) + '">' + chips + "</div>" + hint + chart));
-    var focusPr = activeProfit(p);
-    var kpis = focusPr ? '<div class="profit-page-kpis">' + profitKpiGrid(focusPr.active) + "</div>" : "";
-    return '<header class="page-head profit-head"><h1>' + t("盈利", "Profit") + "</h1>" + projPick + "</header>"
-      + kpis
+    var panel = pageTab === "cost" ? profitView(p, "cost") : profitView(p, "profit");
+    return '<header class="page-head profit-head"><h1>' + t("项目表现", "Program Performance") + "</h1>" + projPick + "</header>"
       + '<div class="profit-deep"><div class="stage-tabs" role="tablist">' + tabBtns + "</div>" + panel + "</div>";
   }
 
@@ -7744,7 +7965,7 @@
     }
     if (act === "profit-page-tab") {
       if (!S.ui) S.ui = {};
-      S.ui.profitPageTab = el.dataset.tab || "curve";
+      S.ui.profitPageTab = el.dataset.tab || "profit";
       save();
       render();
       return;

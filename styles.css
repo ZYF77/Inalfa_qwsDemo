@@ -1929,9 +1929,113 @@ input:not([type="checkbox"]):not([type="radio"]) {
 .cons-rules { margin: 8px 0 12px; padding-left: 18px; }
 .cons-table th.me-col, .cons-table th.mro-col { background: var(--cell-in); }
 
-/* 盈利分析升级 */
+/* Program Performance / 盈利分析 */
 .kpi-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 1020px) { .kpi-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pp-header {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.05fr) minmax(260px, 1.1fr) minmax(240px, 1.15fr);
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+@media (max-width: 1100px) {
+  .pp-header { grid-template-columns: 1fr; }
+}
+.pp-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 10px 12px;
+  min-width: 0;
+}
+.pp-panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--mist);
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+.pp-kv {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(72px, 0.9fr);
+  gap: 6px 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 12px;
+}
+.pp-kv:last-child { border-bottom: 0; }
+.pp-kv.is-hi .pp-val { font-weight: 700; }
+.pp-lab { color: var(--ink); line-height: 1.35; }
+.pp-val { text-align: right; color: var(--ink); }
+.pp-kpi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.pp-kpi-table th,
+.pp-kpi-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  vertical-align: middle;
+}
+.pp-kpi-table thead th {
+  font-weight: 600;
+  color: var(--mist);
+  text-align: right;
+  font-size: 11px;
+}
+.pp-kpi-table thead th:first-child { text-align: left; }
+.pp-kpi-table tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink);
+}
+.pp-kpi-table .pp-tgt,
+.pp-kpi-table .pp-act { text-align: right; }
+.pp-kpi-table .pp-act.is-risk { color: var(--higher); font-weight: 700; }
+.pp-note { margin: 8px 0 0; font-size: 11px; line-height: 1.35; }
+.pp-table { font-size: 12px; }
+.pp-table .sticky { min-width: 260px; }
+.pp-table tr.pp-sec-row th,
+.pp-table tr.pp-sec-row td {
+  height: 30px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--paper));
+  border-top: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 16%, var(--line));
+  border-right-color: color-mix(in srgb, var(--primary) 10%, var(--line));
+}
+.pp-table tr.pp-sec-row th.sticky {
+  z-index: 3;
+  background: color-mix(in srgb, var(--primary) 8%, var(--paper));
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--primary) 10%, var(--line));
+}
+.pp-table tr.pp-sec-row td.total-col {
+  background: color-mix(in srgb, var(--primary) 11%, var(--paper));
+}
+.pp-table .pp-sec-lab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink);
+  line-height: 1;
+}
+.pp-table .pp-sec-lab::before {
+  content: "";
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--primary);
+  flex: 0 0 auto;
+}
+.pp-table .pp-sec-pad { pointer-events: none; }
 .table-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 8px; flex-wrap: wrap; }
 .table-bar h3 { margin: 0; }
 .table-bar-right { display: flex; align-items: center; gap: 8px; }

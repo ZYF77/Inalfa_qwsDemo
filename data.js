@@ -1805,7 +1805,7 @@
       { id: "pm1", name: "PM 确认 ①", short: "PM 确认 ①" },
       { id: "s2", name: "二阶段输入", short: "二阶段输入" },
       { id: "pm2", name: "PM 确认 ②", short: "PM 确认 ②" },
-      { id: "profit", name: "边际分析", short: "边际分析" },
+      { id: "profit", name: "项目表现", short: "项目表现" },
       { id: "approve", name: "审批与报价", short: "审批与报价" }
     ],
     roles: [
