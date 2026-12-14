@@ -1801,12 +1801,12 @@
     stages: [
       { id: "prep", name: "报价准备", short: "准备" },
       { id: "start", name: "报价启动", short: "启动" },
-      { id: "s1", name: "一阶段输入", short: "一阶段" },
-      { id: "pm1", name: "PM 确认 1", short: "PM 1" },
-      { id: "s2", name: "二阶段成本", short: "二阶段" },
-      { id: "pm2", name: "PM 确认 2", short: "PM 2" },
-      { id: "profit", name: "盈利分析", short: "盈利" },
-      { id: "approve", name: "审批与报价", short: "报价" }
+      { id: "s1", name: "一阶段输入", short: "一阶段输入" },
+      { id: "pm1", name: "PM 确认 ①", short: "PM 确认 ①" },
+      { id: "s2", name: "二阶段输入", short: "二阶段输入" },
+      { id: "pm2", name: "PM 确认 ②", short: "PM 确认 ②" },
+      { id: "profit", name: "边际分析", short: "边际分析" },
+      { id: "approve", name: "审批与报价", short: "审批与报价" }
     ],
     roles: [
       { id: "pm", name: "PM", dept: "PM" },

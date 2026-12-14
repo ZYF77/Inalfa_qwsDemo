@@ -6,14 +6,14 @@
   Q.projects.forEach(function (p) { SEED_PROJECT_IDS[p.id] = true; });
   var KIND = { prep: 0, start: 1, s1: 2, pm1: 3, s2: 4, pm2: 5, profit: 6, quote: 7 };
   var STAGE_EN = {
-    prep: ["Preparation", "Prep"],
+    prep: ["Preparation", "Preparation"],
     start: ["Kick-off", "Kick-off"],
-    s1: ["Stage 1 Input", "Stage 1"],
-    pm1: ["PM Gate 1", "PM 1"],
-    s2: ["Stage 2 Cost", "Stage 2"],
-    pm2: ["PM Gate 2", "PM 2"],
-    profit: ["Profitability", "Profit"],
-    approve: ["Approval & Quote", "Quote"]
+    s1: ["Phase 1 input", "Phase 1 input"],
+    pm1: ["PM confirm ①", "PM confirm ①"],
+    s2: ["Phase 2 input", "Phase 2 input"],
+    pm2: ["PM confirm ②", "PM confirm ②"],
+    profit: ["Margin analysis", "Margin analysis"],
+    approve: ["Approval & quoting", "Approval & quoting"]
   };
   var ROLE_EN = { pm: "PM", sales: "Sales", buy: "Purchasing", rd: "R&D", ame: "AME/QA", ops: "Operations" };
   var PM1_EN = { info: "Project info", volc: "Customer volume", voli: "Internal volume", price: "Price & LTA", draw: "Drawings" };
@@ -1856,12 +1856,12 @@
     var p = S.projectId ? project(S.projectId) : null;
     if (S.view === "home") parts = [t("首页", "Home")];
     else if (S.view === "todo") parts = [t("待办", "Todo")];
-    else if (S.view === "board") parts = [t("工作台", "Board")];
+    else if (S.view === "board") parts = [t("总览", "Overview")];
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
     else if (S.view === "compare") parts = [t("对比", "Compare")];
     else if (S.view === "profit") parts = [t("盈利", "Profit")];
     else if (S.view === "missing") parts = [t("未找到", "Not Found")];
-    else if (S.view === "project" && p) parts = [t("工作台", "Board"), p.short, stageLabel(Q.stages[S.look])];
+    else if (S.view === "project" && p) parts = [t("总览", "Overview"), p.short, stageLabel(Q.stages[S.look])];
     else if (S.view === "input") {
       parts = [t("待办", "Todo")];
       if (!S._inEmpty && p) {
@@ -2074,7 +2074,7 @@
   function topSpec(key) {
     if (key === "home") return { label: t("首页", "Home"), hash: "#/home" };
     if (key === "todo") return { label: t("待办", "Todo"), hash: "#/todo" };
-    if (key === "board") return { label: t("工作台", "Board"), hash: "#/board" };
+    if (key === "board") return { label: t("总览", "Overview"), hash: "#/board" };
     if (key === "archive") return { label: t("项目档案", "Project Archive"), hash: "#/archive" };
     if (key === "profit") {
       var pp = (S.profitCmp && S.profitCmp.pid) || (firstProfitProject() && firstProfitProject().id) || "";
@@ -2497,16 +2497,32 @@
     var approvalN = 0;
     var stageCounts = {};
     var activeN = 0;
+    var openN = 0;
+    var archivedN = 0;
+    var totalN = Q.projects.length;
     Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
     Q.projects.forEach(function (p) {
+      if (isArchivedProject(p)) {
+        archivedN += 1;
+        return;
+      }
       if (!hasQuotes(p)) return;
       activeN += 1;
+      openN += 1;
       var stage = liveStage(p);
       stageCounts[stage] = (stageCounts[stage] || 0) + 1;
       if (quotedAmount(p)) quotedN += 1;
       else if (stage >= 5) approvalN += 1;
     });
-    return { quotedN: quotedN, approvalN: approvalN, stageCounts: stageCounts, activeN: activeN };
+    return {
+      quotedN: quotedN,
+      approvalN: approvalN,
+      stageCounts: stageCounts,
+      activeN: activeN,
+      openN: openN,
+      archivedN: archivedN,
+      totalN: totalN
+    };
   }
   // 工作台同一批在办报价。人数是这些项目 assign 里已点名的人，同一个人只计一次。
   function stagePeopleCounts() {
@@ -3383,17 +3399,49 @@
     var stats = boardStats();
     var stageCounts = stats.stageCounts;
     var avg = pcts.length ? Math.round(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length) : 0;
-    var nearN = 0;
-    Q.projects.forEach(function (p) {
-      if (!hasQuotes(p) || quoteSettled(p)) return;
-      if (dueKind(p.due) === "near") nearN += 1;
-    });
-    var counts = '<div class="kpi-row board-kpis" role="group" aria-label="' + esc(t("工作台计数", "Board counts")) + '">'
-      + statKpi(t("在办", "Active"), stats.activeN, "stone", "")
-      + statKpi(t("均进度", "Avg Progress"), avg + "%", "green", "")
-      + statKpi(t("临期", "Due Soon"), nearN, "amber", "", "is-near")
-      + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
-      + statKpi(t("审批中", "In Approval"), stats.approvalN, "olive", "")
+    var openShare = stats.totalN ? (stats.openN / stats.totalN * 100).toFixed(1) : "0.0";
+    var approvalShare = stats.totalN ? (stats.approvalN / stats.totalN * 100).toFixed(1) : "0.0";
+    function boardKpi(label, value, unit, note, tone) {
+      return '<article class="kpi kpi-' + tone + '"><div class="mist">' + esc(label) + "</div>"
+        + '<div class="kpi-val"><span class="mono">' + esc(String(value)) + '</span><span class="kpi-unit">' + esc(unit) + "</span></div>"
+        + '<div class="zh">' + esc(note) + "</div></article>";
+    }
+    var counts = '<div class="kpi-row board-kpis" role="group" aria-label="' + esc(t("报价项目总览计数", "Quote project overview counts")) + '">'
+      + boardKpi(
+        t("报价项目总数", "Total Quote Projects"),
+        stats.totalN,
+        t("项", "items"),
+        t(stats.openN + " 在办 · " + stats.archivedN + " 已归档", stats.openN + " in progress - " + stats.archivedN + " archived"),
+        "stone"
+      )
+      + boardKpi(
+        t("开放报价盒", "Open Quote Boxes"),
+        stats.openN,
+        t("项", "items"),
+        t(openShare + "% 占比", openShare + "% share"),
+        "green"
+      )
+      + boardKpi(
+        t("平均进度", "Average Progress"),
+        avg,
+        "%",
+        t("八个阶段平均", "Average across eight stages"),
+        "green"
+      )
+      + boardKpi(
+        t("审批阶段", "At Approval Stage"),
+        stats.approvalN,
+        t("项", "items"),
+        t(approvalShare + "% 占比", approvalShare + "% share"),
+        "olive"
+      )
+      + boardKpi(
+        t("已归档项目", "Archived Projects"),
+        stats.archivedN,
+        t("项", "items"),
+        t("审批流程已完成", "Approval workflow fully completed"),
+        "stone"
+      )
       + "</div>";
     boardPreviews = {};
     function previewOf(p, stage) {
@@ -3434,7 +3482,7 @@
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
       return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
-    return '<header class="page-head"><div><h1>' + t("工作台", "Board") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
+    return '<header class="page-head"><div><h1>' + t("报价项目总览", "Quote Project Overview") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
       + counts
       + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
   }
