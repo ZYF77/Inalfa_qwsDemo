@@ -518,10 +518,17 @@
   }
   function emptyCons() { return { sampleTotal: "—", rows: [] }; }
 
+  /* 角色名单保留 Responsibilities 11 个 + Access 图的 CE；旧键可写入 crew()。 */
+  var ROLE_IDS = ["pm", "bd", "finance", "quality", "sdt", "purchase", "scm", "tooling", "engineering", "operations", "ame", "ce"];
+  var ROLE_ALIAS = { sales: "bd", buy: "purchase", rd: "engineering", ops: "operations" };
   function crew(o) {
-    var base = { sales: [], pm: [], buy: [], rd: [], ame: [], ops: [] };
     o = o || {};
-    Object.keys(base).forEach(function (k) {
+    Object.keys(ROLE_ALIAS).forEach(function (old) {
+      var neu = ROLE_ALIAS[old];
+      if (o[neu] == null && o[old] != null) o[neu] = o[old];
+    });
+    var base = {};
+    ROLE_IDS.forEach(function (k) {
       if (o[k] == null || o[k] === "") base[k] = [];
       else if (Array.isArray(o[k])) base[k] = o[k].filter(Boolean);
       else base[k] = [o[k]];
@@ -1260,7 +1267,11 @@
     price: pack([L("净报价", "86.00", "样例均值"), L("年降幅度", "1.8", "百分点，不计入合计", false)])
   });
 
-  var fullCrew = crew({ sales: "zhangmin", pm: "zhulin", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "wanglei" });
+  var fullCrew = crew({
+    pm: "zhulin", bd: "zhangmin", finance: "caiwu", quality: "zhiliang", sdt: "sdtliu",
+    purchase: "wangmin", scm: "scmzhou", tooling: "toolchen", engineering: "chenxiao",
+    operations: "wanglei", ame: "machao", ce: "chengben"
+  });
   var emptyMods = {
     material: emptyMaterial(), labor: laborBag("—", [], ""), capex: emptyCapex(), dev: emptyDev(),
     reimb: reimbBag("—", false), pre: preBag("—", false), cons: emptyCons(), ship: shipBag("—", shipLines("", "", "", ""))
@@ -1809,25 +1820,39 @@
       { id: "approve", name: "审批与报价", short: "审批与报价" }
     ],
     roles: [
-      { id: "pm", name: "PM", dept: "PM" },
-      { id: "sales", name: "销售", dept: "销售" },
-      { id: "buy", name: "采购", dept: "采购" },
-      { id: "rd", name: "研发", dept: "研发" },
-      { id: "ame", name: "AME/质量", dept: "AME/质量" },
-      { id: "ops", name: "运营", dept: "运营" }
+      { id: "pm", name: "项目经理", dept: "PM" },
+      { id: "bd", name: "业务开发", dept: "BD" },
+      { id: "finance", name: "财务", dept: "Finance" },
+      { id: "quality", name: "质量", dept: "Quality" },
+      { id: "sdt", name: "销售设计", dept: "SDT" },
+      { id: "purchase", name: "采购", dept: "Purchase" },
+      { id: "scm", name: "供应链", dept: "SCM" },
+      { id: "tooling", name: "工装", dept: "Tooling" },
+      { id: "engineering", name: "研发", dept: "Engineering" },
+      { id: "operations", name: "运营", dept: "Operations" },
+      { id: "ame", name: "制造工程", dept: "AME" },
+      { id: "ce", name: "成本工程", dept: "CE" }
     ],
+    roleIds: ROLE_IDS,
+    roleAlias: ROLE_ALIAS,
     people: [
-      { id: "zhangmin", name: "张敏", dept: "销售" },
-      { id: "lilei", name: "李雷", dept: "销售" },
       { id: "zhulin", name: "周琳", dept: "PM" },
       { id: "xiaoli", name: "小李", dept: "PM" },
-      { id: "wangmin", name: "王敏", dept: "采购" },
-      { id: "lixue", name: "李雪", dept: "采购" },
-      { id: "chenxiao", name: "陈晓", dept: "研发" },
-      { id: "chenchen", name: "陈晨", dept: "研发" },
-      { id: "machao", name: "马超", dept: "AME/质量" },
-      { id: "wanglei", name: "王磊", dept: "运营" },
-      { id: "zhaoqian", name: "赵倩", dept: "运营" }
+      { id: "zhangmin", name: "张敏", dept: "BD" },
+      { id: "lilei", name: "李雷", dept: "BD" },
+      { id: "caiwu", name: "蔡雯", dept: "Finance" },
+      { id: "zhiliang", name: "支良", dept: "Quality" },
+      { id: "sdtliu", name: "刘设", dept: "SDT" },
+      { id: "wangmin", name: "王敏", dept: "Purchase" },
+      { id: "lixue", name: "李雪", dept: "Purchase" },
+      { id: "scmzhou", name: "周链", dept: "SCM" },
+      { id: "toolchen", name: "陈工", dept: "Tooling" },
+      { id: "chenxiao", name: "陈晓", dept: "Engineering" },
+      { id: "chenchen", name: "陈晨", dept: "Engineering" },
+      { id: "wanglei", name: "王磊", dept: "Operations" },
+      { id: "zhaoqian", name: "赵倩", dept: "Operations" },
+      { id: "machao", name: "马超", dept: "AME" },
+      { id: "chengben", name: "程本", dept: "CE" }
     ],
     pm1Items: [
       { id: "info", name: "项目信息" },
@@ -1836,16 +1861,16 @@
       { id: "price", name: "定价与年降" },
       { id: "draw", name: "图纸" }
     ],
-    /* roles：QWS Access Standard Guideline（培训 PPT）谁能访问；映射到 Demo 6 角色。role=主责展示/指派兜底 */
+    /* 页签可见：按 Access Standard 矩阵 x；SDT/Tooling/Operations 不在图上故无成本页签。辅料按 Material 列。 */
     costModules: [
-      { id: "material", name: "材料", en: "Material", role: "buy", roles: ["pm", "sales", "buy", "rd", "ame", "ops"], dept: "采购" },
-      { id: "labor", name: "人工", en: "Labor_and_Onsite_Service", role: "ops", roles: ["pm", "sales", "ame"], dept: "运营" },
-      { id: "capex", name: "CAPEX", en: "CAPEX (Production&QA)", role: "ame", roles: ["pm", "sales", "ame"], dept: "AME/质量" },
-      { id: "dev", name: "研发", en: "Development (PM,R&D)", role: "rd", roles: ["pm", "sales", "rd"], dept: "研发" },
-      { id: "reimb", name: "补偿", en: "Cost & Reimbursement", role: "sales", roles: ["pm", "sales"], dept: "销售" },
-      { id: "pre", name: "投产前", en: "Pre-Launch Costs", role: "ops", roles: ["pm", "sales", "ame"], dept: "运营" },
-      { id: "cons", name: "辅料", en: "Manufacturing consumables", role: "ops", roles: ["pm", "sales", "buy", "rd", "ame", "ops"], dept: "运营" },
-      { id: "ship", name: "物流", en: "Logistics & Packaging", role: "ops", roles: ["pm", "sales", "buy", "ops"], dept: "运营" }
+      { id: "material", name: "材料", en: "Material", role: "purchase", roles: ["pm", "bd", "finance", "ame", "engineering", "purchase", "scm", "ce"], dept: "采购" },
+      { id: "labor", name: "人工", en: "Labor_and_Onsite_Service", role: "ame", roles: ["pm", "bd", "finance", "ame", "quality"], dept: "AME" },
+      { id: "capex", name: "CAPEX", en: "CAPEX (Production&QA)", role: "ame", roles: ["pm", "bd", "finance", "ame", "ce", "quality"], dept: "AME" },
+      { id: "dev", name: "研发", en: "Development (PM,R&D)", role: "engineering", roles: ["pm", "bd", "finance", "engineering", "ce"], dept: "工程" },
+      { id: "reimb", name: "补偿", en: "Cost & Reimbursement", role: "bd", roles: ["pm", "bd", "finance"], dept: "BD" },
+      { id: "pre", name: "投产前", en: "Pre-Launch Costs", role: "ame", roles: ["pm", "bd", "finance", "ame"], dept: "AME" },
+      { id: "cons", name: "辅料", en: "Manufacturing consumables", role: "purchase", roles: ["pm", "bd", "finance", "ame", "engineering", "purchase", "scm", "ce"], dept: "采购" },
+      { id: "ship", name: "物流", en: "Logistics & Packaging", role: "scm", roles: ["pm", "bd", "finance", "purchase", "scm"], dept: "SCM" }
     ],
     prepSchema: prepSchema,
     fx: { caption: "样例常量 · Forward FX rates Mar. 2026。CNY 对 USD 为 7.12。", cols: fxCols, rows: fxRows },

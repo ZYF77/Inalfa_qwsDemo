@@ -15,7 +15,28 @@
     profit: ["Program Performance", "Program Performance"],
     approve: ["Approval & quoting", "Approval & quoting"]
   };
-  var ROLE_EN = { pm: "PM", sales: "Sales", buy: "Purchasing", rd: "R&D", ame: "AME/QA", ops: "Operations" };
+  var ROLE_EN = {
+    pm: "PM",
+    bd: "BD",
+    finance: "Finance",
+    quality: "Quality",
+    sdt: "SDT",
+    purchase: "Purchase",
+    scm: "SCM",
+    tooling: "Tooling",
+    engineering: "Engineering",
+    operations: "Operations",
+    ame: "AME",
+    ce: "Cost Engineering",
+    sales: "BD",
+    buy: "Purchase",
+    rd: "Engineering",
+    ops: "Operations"
+  };
+  function canonRole(id) {
+    var alias = (Q.roleAlias) || { sales: "bd", buy: "purchase", rd: "engineering", ops: "operations" };
+    return alias[id] || id;
+  }
   var PM1_EN = { info: "Project info", volc: "Customer volume", voli: "Internal volume", price: "Price & LTA", draw: "Drawings" };
   var GAP_EN = {
     "还没有这块": "Nothing here yet",
@@ -94,7 +115,7 @@
     return meta.role ? [meta.role] : [];
   }
   function canAccessModule(meta, roleId) {
-    var role = roleId || S.role;
+    var role = canonRole(roleId || S.role);
     return moduleRoles(meta).indexOf(role) >= 0;
   }
   function modulesForRole(roleId) {
@@ -308,6 +329,14 @@
   }
   function normalizeAssign(assign) {
     assign = assign || {};
+    var alias = (Q.roleAlias) || {};
+    Object.keys(alias).forEach(function (old) {
+      var neu = alias[old];
+      if ((!assign[neu] || !assignIds(assign[neu]).length) && assign[old] != null) {
+        assign[neu] = assign[old];
+      }
+      delete assign[old];
+    });
     Q.roles.forEach(function (r) {
       assign[r.id] = assignIds(assign[r.id]);
     });
@@ -340,6 +369,7 @@
     }).join("") + "</ol>";
   }
   function roleName(id) {
+    id = canonRole(id);
     if (isEn() && ROLE_EN[id]) return ROLE_EN[id];
     var hit = Q.roles.filter(function (r) { return r.id === id; })[0];
     return hit ? hit.name : id;
@@ -1379,7 +1409,7 @@
   function fresh() {
     var seededEvents = seedBoardEvents();
     var state = {
-      v: 4, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
+      v: 7, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
       seen: { faw: true, bhmc: true, bmw: true, fot: true, bb: false, gwm: false, caf: true, chery: true, byd: false, nio: true, honda: false, geely: true, saic: true },
       verOpen: "",
       ver: {}, forms: {}, external: {}, approve: {}, events: {}, ui: {}, picking: "",
@@ -1407,7 +1437,7 @@
       var raw = sessionStorage.getItem(KEY);
       if (!raw) return base;
       var saved = JSON.parse(raw);
-      if (!saved || (saved.v !== 4 && saved.v !== 3) || !saved.forms) return base;
+      if (!saved || (saved.v !== 7 && saved.v !== 6 && saved.v !== 5 && saved.v !== 4 && saved.v !== 3) || !saved.forms) return base;
       if (!saved.extraProjects) saved.extraProjects = [];
       mergeExtraProjects(saved.extraProjects);
       Q.projects.forEach(function (p) {
@@ -1435,10 +1465,11 @@
       if (!saved.ui) saved.ui = {};
       if (!saved.approve) saved.approve = {};
       if (!saved.role) saved.role = "pm";
+      saved.role = canonRole(saved.role);
       if (saved.lang !== "en") saved.lang = "zh";
       if (typeof saved.boardStage !== "number") saved.boardStage = null;
       if (!saved.todoTab) saved.todoTab = "open";
-      saved.v = 4;
+      saved.v = 7;
       Q.projects.forEach(function (pp) {
         if (saved.forms[pp.id]) normalizeAssign(saved.forms[pp.id].assign);
         if (saved.verForms && saved.verForms[pp.id]) {
@@ -1577,11 +1608,11 @@
     if (!b || !p) return [];
     if (stage === 0) {
       return [
-        ["general", "sales", "一般信息", "一般信息"],
+        ["general", "bd", "一般信息", "一般信息"],
         ["dates", "pm", "关键日期", "关键日期"],
-        ["product", "rd", "产品开发", "产品开发"],
-        ["finance", "pm", "财务", "财务"],
-        ["supply", "buy", "供应链", "供应链"]
+        ["product", "engineering", "产品开发", "产品开发"],
+        ["finance", "finance", "财务", "财务"],
+        ["supply", "purchase", "供应链", "供应链"]
       ].map(function (g) {
         var gaps = [];
         Q.prepSchema.forEach(function (f) {
@@ -1611,7 +1642,7 @@
       if (blank(v.basePrice)) vg.push("Base Price (including LTA)");
       var vs = yearsFromBag(b).some(function (y) { return !blank(v.customer[y]); }) || !blank(v.basePrice);
       var onlyPrice = vg.length === 1 && vg[0].indexOf("Base Price") === 0;
-      return [block("vp", "sales", "Volume & Price", "#/p/" + pid + "/in/s1/" + (onlyPrice ? "price" : "vol"), vg, vs)];
+      return [block("vp", "bd", "Volume & Price", "#/p/" + pid + "/in/s1/" + (onlyPrice ? "price" : "vol"), vg, vs)];
     }
     if (stage === 3 || stage === 5) {
       var which = stage === 3 ? "pm1" : "pm2";
@@ -1629,7 +1660,7 @@
     }
     if (stage === 7) {
       var qg = externalOn(pid, verId) ? [] : ["尚未确认对外报价"];
-      return [block("quote", "sales", "确认对外报价", "#/p/" + pid + "/in/quote", qg, true)];
+      return [block("quote", "bd", "确认对外报价", "#/p/" + pid + "/in/quote", qg, true)];
     }
     return [];
   }
@@ -2116,7 +2147,7 @@
         if (stage === 4) {
           var meta = Q.costModules.filter(function (m) { return m.id === b.id; })[0];
           if (!meta || !canAccessModule(meta)) return;
-        } else if (b.role !== S.role) return;
+        } else if (canonRole(b.role) !== canonRole(S.role)) return;
         items.push({ p: p, ver: ver, b: b, stage: stage });
       });
     });
@@ -2426,16 +2457,16 @@
     return {
       returned: [
         pack("gwm", 3, "pm", t("PM 确认 1 · 被退回", "PM Gate 1 · Returned"), "#/p/gwm/in/pm1", t("缺图纸确认，已退回补件", "Drawings missing — returned")),
-        pack("nio", 2, "sales", t("一阶段 · 被退回", "Stage 1 · Returned"), "#/p/nio/in/s1/vol", t("客户量纲需复核", "Customer volume needs review"))
+        pack("nio", 2, "bd", t("一阶段 · 被退回", "Stage 1 · Returned"), "#/p/nio/in/s1/vol", t("客户量纲需复核", "Customer volume needs review"))
       ].filter(Boolean),
       downstream: [
-        pack("honda", 4, "buy", t("材料已交下游", "Material handed downstream"), "#/p/honda/in/s2/material", t("已交 PM 确认 2", "Sent to PM Gate 2")),
-        pack("bb", 4, "ops", t("人工已交下游", "Labor handed downstream"), "#/p/bb/in/s2/labor", t("等待二阶段汇总", "Awaiting Stage 2 roll-up")),
-        pack("lixiang", 2, "sales", t("量纲已交下游", "Volume handed downstream"), "#/p/lixiang/in/s1/vol", t("已交 PM 确认 1", "Sent to PM Gate 1"))
+        pack("honda", 4, "purchase", t("材料已交下游", "Material handed downstream"), "#/p/honda/in/s2/material", t("已交 PM 确认 2", "Sent to PM Gate 2")),
+        pack("bb", 4, "operations", t("人工已交下游", "Labor handed downstream"), "#/p/bb/in/s2/labor", t("等待二阶段汇总", "Awaiting Stage 2 roll-up")),
+        pack("lixiang", 2, "bd", t("量纲已交下游", "Volume handed downstream"), "#/p/lixiang/in/s1/vol", t("已交 PM 确认 1", "Sent to PM Gate 1"))
       ].filter(Boolean),
       done: [
         pack("faw", 6, "pm", t("盈利分析已处理", "Profitability handled"), "#/p/faw/s/6", t("结果已出，待审批", "Result ready for approval")),
-        pack("bhmc", 7, "sales", t("对外报价已处理", "External quote handled"), "#/p/bhmc/s/7", t("已确认对外", "External quote confirmed")),
+        pack("bhmc", 7, "bd", t("对外报价已处理", "External quote handled"), "#/p/bhmc/s/7", t("已确认对外", "External quote confirmed")),
         pack("hongqi", 5, "pm", t("PM 确认 2 已处理", "PM Gate 2 handled"), "#/p/hongqi/in/pm2", t("勾选完成", "Checklist complete"))
       ].filter(Boolean)
     };
@@ -3318,7 +3349,7 @@
     blocksFor(p.id, stage).forEach(function (b) { pushRole(b.role); });
     if (!names.length) {
       if (stage === 6) pushRole("pm");
-      else if (stage === 7) pushRole("sales");
+      else if (stage === 7) pushRole("bd");
     }
     return names;
   }
@@ -3662,7 +3693,7 @@
     if (stage === 0) return prepBits(p).join(" · ");
     if (stage === 1) {
       var n = Q.roles.filter(function (r) { return !assignEmpty(bag(p.id).assign[r.id]); }).length;
-      return "已指派 " + n + "/6";
+      return "已指派 " + n + "/" + Q.roles.length;
     }
     if (stage === 2) return "基价 " + (bag(p.id).volume.basePrice || "未填") + " · 客户量纲 " + volumeCalc(Object.assign({}, bag(p.id).volume, { years: yearsOf(p) })).customerTotal;
     if (stage === 3 || stage === 5) {
@@ -5587,8 +5618,8 @@
     var defs = [
       [t("报价提交", "Quote submitted"), who("pm", t("报价项目经理", "Quotation PM"))],
       [t("财务控制审核", "Finance control review"), who("finance", t("财务", "Finance"))],
-      [t("销售总监审核", "Sales director review"), who("sales", t("销售", "Sales"))],
-      [t("授权对外报价", "Authorize external quote"), who("sales", t("销售", "Sales"))]
+      [t("销售总监审核", "Sales director review"), who("bd", t("业务开发", "BD"))],
+      [t("授权对外报价", "Authorize external quote"), who("bd", t("业务开发", "BD"))]
     ];
     var next = -1;
     for (var i = 0; i < flags.length; i++) {
@@ -7757,7 +7788,7 @@
       return;
     }
     if (el.dataset.act === "role-select") {
-      S.role = el.value;
+      S.role = canonRole(el.value);
       if (clampCostTab()) {
         var pSel = project(S.projectId);
         if (pSel) {
@@ -8098,7 +8129,7 @@
       return;
     }
     if (act === "role") {
-      S.role = el.dataset.role;
+      S.role = canonRole(el.dataset.role);
       S._roleOpen = false;
       if (clampCostTab()) {
         var pRole = project(S.projectId);
@@ -8546,7 +8577,7 @@
       for (var ai = 0; ai < step; ai++) if (!flags[ai]) return;
       if (flags[step]) return;
       setApproveStep(ap, step, true);
-      var aWho = assignLabel(bag(pid).assign[step === 1 ? "finance" : (step === 0 ? "pm" : "sales")], step === 1 ? t("财务", "Finance") : (step === 0 ? "PM" : t("销售", "Sales")));
+      var aWho = assignLabel(bag(pid).assign[step === 1 ? "finance" : (step === 0 ? "pm" : "bd")], step === 1 ? t("财务", "Finance") : (step === 0 ? "PM" : t("业务开发", "BD")));
       var aLabel = [t("报价提交", "Quote submitted"), t("财务控制审核", "Finance control review"), t("销售总监审核", "Sales director review"), t("授权对外报价", "Authorize external quote")][step];
       if (step === 3) {
         markExternal(ap);
@@ -8563,7 +8594,7 @@
       if (!qp || externalOf(qp)) return;
       if (!approveReady(qp)) return;
       markExternal(qp);
-      var who = assignLabel(bag(pid).assign.sales, t("销售", "Sales"));
+      var who = assignLabel(bag(pid).assign.bd, t("业务开发", "BD"));
       pushEvent(pid, "已对外", who + " 确认对外报价。");
       save();
       render();
