@@ -5235,14 +5235,31 @@
     var hasBelow = (pr.years || []).some(function (y) { return num(y.ebitPct) < floor; });
     var head = '<tr><th class="sticky">' + t("指标", "Metric") + "</th>"
       + years.map(function (y) { return '<th class="num">' + y.y + "</th>"; }).join("")
-      + '<th class="num total-col">' + t("合计 / 均值", "TOTAL / Avg.") + "</th></tr>";
-    function calcSummary(key, agg) {
-      if (!years.length) return "—";
-      if (key === "priceChg" || key === "invTurns") return "—";
-      var sum = years.reduce(function (s, r) { return s + num(r[key]); }, 0);
-      if (agg === "sum") return intStr(sum);
-      if (agg === "last") return years[years.length - 1][key];
-      return money2(sum / years.length);
+      + '<th class="num total-col is-sum">' + t("合计", "Total") + "</th>"
+      + '<th class="num total-col is-avg">' + t("均值", "Avg.") + "</th></tr>";
+    function summaryPair(key, opts) {
+      var agg = opts.agg || "avg";
+      var sumVal = "—";
+      var avgVal = "—";
+      if (years.length && key !== "priceChg" && key !== "invTurns") {
+        var sum = years.reduce(function (s, r) { return s + num(r[key]); }, 0);
+        if (agg === "sum") sumVal = intStr(sum);
+        else if (agg === "last") sumVal = years[years.length - 1][key];
+        else avgVal = money2(sum / years.length);
+      }
+      function one(val, kind) {
+        var cls = "num total-col is-" + kind;
+        if (val === "—") cls += " is-empty";
+        else if (opts.floorCheck) {
+          var sn = num(val);
+          if (sn < floor) cls += " num-risk";
+          else if (sn < floor + 1.5) cls += " num-warn";
+        } else if (opts.negRisk && num(val) < 0) {
+          cls += " num-risk";
+        }
+        return '<td class="' + cls + '">' + esc(val) + (opts.suffix && val !== "—" ? opts.suffix : "") + "</td>";
+      }
+      return one(sumVal, "sum") + one(avgVal, "avg");
     }
     function row(label, key, opts) {
       opts = opts || {};
@@ -5259,15 +5276,6 @@
         var show = esc(v) + (opts.suffix && v !== "—" ? opts.suffix : "");
         return '<td class="' + cls + '">' + show + "</td>";
       }).join("");
-      var sumVal = calcSummary(key, opts.agg || "avg");
-      var sumCls = "num total-col";
-      if (opts.floorCheck) {
-        var sn = num(sumVal);
-        if (sn < floor) sumCls += " num-risk";
-        else if (sn < floor + 1.5) sumCls += " num-warn";
-      } else if (opts.negRisk && num(sumVal) < 0) {
-        sumCls += " num-risk";
-      }
       var thInner = opts.drill
         ? '<button type="button" class="drill-btn" data-act="look-mod" data-mod="' + esc(opts.drill) + '">' + esc(label) + ' <span class="drill-ico" aria-hidden="true">↗</span></button>'
         : esc(label);
@@ -5278,14 +5286,14 @@
       if (opts.result) clsParts.push("is-result");
       if (opts.group) clsParts.push("is-group");
       var trCls = clsParts.length ? ' class="' + clsParts.join(" ") + '"' : "";
-      return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells
-        + '<td class="' + sumCls + '">' + esc(sumVal) + (opts.suffix && sumVal !== "—" ? opts.suffix : "") + "</td></tr>";
+      return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells + summaryPair(key, opts) + "</tr>";
     }
     function sec(label) {
       return '<tr class="pp-sec-row">'
         + '<th class="sticky"><span class="pp-sec-lab">' + esc(label) + "</span></th>"
         + years.map(function () { return '<td class="pp-sec-pad" aria-hidden="true"></td>'; }).join("")
-        + '<td class="pp-sec-pad total-col" aria-hidden="true"></td></tr>';
+        + '<td class="pp-sec-pad total-col is-sum" aria-hidden="true"></td>'
+        + '<td class="pp-sec-pad total-col is-avg" aria-hidden="true"></td></tr>';
     }
     var warnBadge = hasBelow ? '<span class="warn-badge">' + t("存在低于底线的年度", "Years below floor") + "</span>" : "";
     var bar = '<div class="table-bar"><h3>' + t("项目表现", "Program Performance") + '</h3><div class="table-bar-right">' + warnBadge
@@ -5481,7 +5489,7 @@
     if (!bundle) return;
     var pr = bundle.active;
     var years = pr.years || [];
-    var header = [t("指标", "Metric")].concat(years.map(function (y) { return y.y; })).concat([t("合计 / 均值", "Total / Avg")]);
+    var header = [t("指标", "Metric")].concat(years.map(function (y) { return y.y; })).concat([t("合计", "Total"), t("均值", "Avg")]);
     var specs = [
       [t("客户年销量 (k件)", "Annual Volume (k pcs)"), "vol", "sum"],
       [t("净报价 (¥/件)", "Net Price (¥/pc)"), "price", "avg"],
@@ -5501,8 +5509,9 @@
     var lines = [header.join(",")];
     specs.forEach(function (sp) {
       var sum = years.reduce(function (s, r) { return s + num(r[sp[1]]); }, 0);
-      var agg = sp[2] === "sum" ? intStr(sum) : money2(sum / (years.length || 1));
-      lines.push(['"' + sp[0] + '"'].concat(years.map(function (r) { return r[sp[1]]; })).concat([agg]).join(","));
+      var sumCell = sp[2] === "sum" ? intStr(sum) : "";
+      var avgCell = sp[2] === "sum" ? "" : money2(sum / (years.length || 1));
+      lines.push(['"' + sp[0] + '"'].concat(years.map(function (r) { return r[sp[1]]; })).concat([sumCell, avgCell]).join(","));
     });
     var blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
