@@ -12,7 +12,7 @@
     pm1: ["PM confirm ①", "PM confirm ①"],
     s2: ["Phase 2 input", "Phase 2 input"],
     pm2: ["PM confirm ②", "PM confirm ②"],
-    profit: ["Program Performance", "Program Performance"],
+    profit: ["Margin Analysis", "Margin Analysis"],
     approve: ["Approval & quoting", "Approval & quoting"]
   };
   var ROLE_EN = {
@@ -2563,7 +2563,10 @@
     var allOn = visible.length > 0 && visible.every(function (v) { return draft.indexOf(v) >= 0; });
     var opts = visible.map(function (v) {
       var on = draft.indexOf(v) >= 0;
-      return '<label class="todo-col-opt"><input type="checkbox" data-todo-col-toggle="1" data-col="' + esc(col) + '" data-val="' + esc(v) + '"' + (on ? " checked" : "") + " /><span>" + esc(v) + "</span></label>";
+      return '<div class="todo-col-opt">'
+        + '<label><input type="checkbox" data-todo-col-toggle="1" data-col="' + esc(col) + '" data-val="' + esc(v) + '"' + (on ? " checked" : "") + " /><span>" + esc(v) + "</span></label>"
+        + '<button type="button" class="todo-col-only" data-act="todo-col-only" data-col="' + esc(col) + '" data-val="' + esc(v) + '">' + t("仅此项", "Only this") + "</button>"
+        + "</div>";
     }).join("");
     var panel = open
       ? '<div class="todo-col-pop" role="dialog" aria-label="' + esc(t("筛选", "Filter") + " · " + label) + '" data-stop="1">'
@@ -2586,8 +2589,15 @@
       + panel
       + "</span>";
   }
-  var TODO_PAGE_SIZE = 20;
-  function todoPager(total, page, pages) {
+  function todoPageSize() {
+    var n = parseInt(S.ui && S.ui.todoPageSize, 10);
+    if (n !== 10 && n !== 20 && n !== 50) return 10;
+    return n;
+  }
+  function todoPager(total, page, pages, pageSize) {
+    var sizes = [10, 20, 50].map(function (n) {
+      return '<option value="' + n + '"' + (n === pageSize ? " selected" : "") + ">" + n + "</option>";
+    }).join("");
     var start = Math.max(1, page - 2);
     var end = Math.min(pages, start + 4);
     start = Math.max(1, end - 4);
@@ -2596,7 +2606,8 @@
       nums += '<button type="button" class="todo-page' + (i === page ? " is-on" : "") + '" data-act="todo-page" data-page="' + i + '"' + (i === page ? ' aria-current="page"' : "") + ">" + i + "</button>";
     }
     return '<nav class="todo-pager" aria-label="' + esc(t("分页", "Pagination")) + '">'
-      + '<span class="todo-pager-sum">' + esc(t("共 " + total + " 条", total + " items")) + "</span>"
+      + '<span class="todo-pager-sum">' + esc(t("共 " + pages + " 页", pages + " pages")) + "</span>"
+      + '<label class="todo-pager-size">' + t("单页行数", "Rows") + ' <select data-todo-page-size="1" aria-label="' + esc(t("单页行数", "Rows per page")) + '">' + sizes + "</select></label>"
       + '<div class="todo-pager-nav">'
       + '<button type="button" class="todo-page" data-act="todo-page" data-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + ">" + t("上一页", "Prev") + "</button>"
       + nums
@@ -2674,18 +2685,19 @@
       return todoColPass(row.fields);
     });
     matched = todoApplySort(matched);
-    var pages = Math.max(1, Math.ceil(matched.length / TODO_PAGE_SIZE) || 1);
+    var pageSize = todoPageSize();
+    var pages = Math.max(1, Math.ceil(matched.length / pageSize) || 1);
     var page = parseInt(S.ui.todoPage, 10) || 1;
     if (page < 1) page = 1;
     if (page > pages) page = pages;
     S.ui.todoPage = page;
-    var slice = matched.slice((page - 1) * TODO_PAGE_SIZE, page * TODO_PAGE_SIZE);
+    var slice = matched.slice((page - 1) * pageSize, page * pageSize);
     var list = slice.map(function (row) { return todoCard(row.fields); }).join("");
     var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
     var body = '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div>";
     return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
       + chips
-      + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages) + "</div>";
+      + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages, pageSize) + "</div>";
   }
   function boardStats() {
     var quotedN = 0;
@@ -7111,13 +7123,15 @@
   }
   function sideCard(which, title) {
     var side = takeSide(S.compare[which]);
-    if (!side.p) {
-      return '<div class="cmp-side"><span class="cmp-side-lab mist">' + esc(title) + '</span><button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + t("未选", "Unselected") + "</button></div>";
-    }
-    return '<div class="cmp-side"><span class="cmp-side-lab mist">' + esc(title) + "</span>"
-      + '<button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + esc(side.p.short) + "</button>"
-      + '<span class="code">' + esc(side.p.code) + "</span>"
-      + verControl(side.p, { ver: side.v, change: "side-ver", which: which })
+    var ver = side.p ? verControl(side.p, { ver: side.v, change: "side-ver", which: which }) : "";
+    var id = !side.p
+      ? '<button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + t("未选", "Unselected") + "</button>"
+      : '<button type="button" class="cmp-name" data-act="open-picker" data-which="' + which + '">' + esc(side.p.short) + "</button>"
+        + '<span class="code">' + esc(side.p.code) + "</span>";
+    return '<div class="cmp-side' + (which === "right" ? " is-current" : " is-base") + '">'
+      + '<span class="cmp-side-lab">' + esc(title) + "</span>"
+      + '<span class="cmp-side-id">' + id + "</span>"
+      + ver
       + "</div>";
   }
   function pickerOverlay() {
@@ -7308,10 +7322,13 @@
       };
       popChart = chartPaper("", "cmp-pop", popOpt, Math.max(180, Math.min(320, 48 + both.length * 36)));
     }
-    return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + esc(modName(meta)) + '" data-stop="1">'
-      + '<div class="pop-head"><h2>' + esc(modName(meta)) + '</h2>'
-      + '<button type="button" class="btn btn-sm" data-act="close-compare">' + t("关闭", "Close") + "</button></div>"
-      + popChart + alignedTable(a, b) + "</div></div>";
+    var popTitle = esc(modName(meta)) + " · " + t("填报明细对比", "Detail comparison");
+    return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + popTitle + '" data-stop="1">'
+      + '<div class="pop-head"><h2>' + popTitle + '</h2>'
+      + '<button type="button" class="btn btn-sm" data-act="close-compare" aria-label="' + esc(t("关闭", "Close")) + '">×</button></div>'
+      + popChart + alignedTable(a, b)
+      + '<p class="pop-foot mist">' + t("差额 = 当前 − 基准；红=当前更高，绿=当前更低。", "Diff = Current − Base; red = Current higher, green = Current lower.") + "</p>"
+      + "</div></div>";
   }
   function cmpSplit(leftSide, rightSide, av, bv, leftText, rightText) {
     var aOk = !isNaN(av);
@@ -7472,6 +7489,47 @@
         { name: rightName, type: "bar", cursor: "pointer", data: costSeries("right"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: chartInk(), formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } }
       ].concat(costDeltas.series)
     };
+    var costView = (S.ui && S.ui.compareCostView) === "cards" ? "cards" : "bars";
+    function costCardBar(av, bv) {
+      var aOk = !isNaN(av);
+      var bOk = !isNaN(bv);
+      if (!aOk && !bOk) return '<div class="cmp-cost-bar is-empty"></div>';
+      var a = aOk ? Math.abs(av) : 0;
+      var b = bOk ? Math.abs(bv) : 0;
+      var sum = a + b;
+      if (sum < 1e-9) sum = 1;
+      return '<div class="cmp-cost-bar" aria-hidden="true">'
+        + '<span class="cmp-cost-seg is-base" style="flex:' + (a || 0.001) + ' 1 0"></span>'
+        + '<span class="cmp-cost-seg is-cur" style="flex:' + (b || 0.001) + ' 1 0"></span>'
+        + "</div>";
+    }
+    var costCards = modRows.map(function (r) {
+      var d = cmpCostDelta(r.av, r.bv);
+      var abs = (!isNaN(r.av) && !isNaN(r.bv)) ? (Math.round((r.bv - r.av) * 10) / 10) : null;
+      var absText = abs == null ? "—" : ((abs > 0 ? "+" : "") + (Math.abs(abs) >= 10 ? abs.toFixed(1) : money2(abs)));
+      var tone = d ? (d.good ? " is-hi" : " is-lo") : "";
+      return '<button type="button" class="cmp-cost-card" data-act="compare-open" data-mod="' + esc(r.id) + '">'
+        + '<div class="cmp-cost-card-top"><h4>' + esc(r.name) + "</h4>"
+        + '<span class="cmp-cost-delta' + tone + '">' + esc(t("差异", "Diff")) + " " + esc(absText) + "</span></div>"
+        + costCardBar(r.av, r.bv)
+        + '<div class="cmp-cost-vals"><span class="mono">' + esc(r.leftText) + '</span><span class="mono">' + esc(r.rightText) + "</span></div>"
+        + "</button>";
+    }).join("");
+    var costToggle = '<div class="cmp-cost-toolbar">'
+      + '<div class="seg-toggle" role="group" aria-label="' + esc(t("成本展示", "Cost view")) + '">'
+      + '<button type="button" class="seg-btn' + (costView === "bars" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="bars">' + t("横条", "Bars") + "</button>"
+      + '<button type="button" class="seg-btn' + (costView === "cards" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="cards">' + t("卡片", "Cards") + "</button>"
+      + "</div>"
+      + (costView === "cards"
+        ? '<p class="cmp-cost-legend mist"><span class="cmp-dot is-base"></span>' + esc(leftName) + " · " + t("基准", "Base")
+          + ' <span class="cmp-dot is-cur"></span>' + esc(rightName) + " · " + t("当前", "Current") + "</p>"
+        : "")
+      + "</div>";
+    var costBody = costView === "cards"
+      ? '<div class="cmp-cost-grid">' + costCards + "</div>"
+        + '<p class="mist">' + t("点击卡片打开明细。", "Click a card to open the detail.") + "</p>"
+      : chartPaper("", "cmp-cost", costOpt, 360)
+        + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
     var curves = [];
     var leftProfit = curveOf(left);
     var rightProfit = curveOf(right);
@@ -7481,8 +7539,8 @@
       ? chartPaper(t("盈利", "Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320)
       : '<section class="cmp-block"><h3>' + t("盈利", "Profit") + '</h3><p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p></section>";
     var metricsBlock = '<section class="cmp-block"><h3>' + t("指标", "Metrics") + "</h3>" + metricHtml + "</section>";
-    var costBlock = chartPaper(t("成本", "Cost"), "cmp-cost", costOpt, 360)
-      + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
+    var costBlock = '<section class="cmp-block cmp-cost-block"><h3>' + t("成本", "Cost") + "</h3>"
+      + costToggle + costBody + "</section>";
     return '<header class="page-head"><div><h1>' + t("报价对比", "Quote Comparison") + "</h1></div></header>"
       + '<div class="cmp-picks">'
       + sideCard("left", t("基准", "Base"))
@@ -7770,6 +7828,14 @@
   function onChange(e) {
     var el = e.target;
     if (!el.dataset) return;
+    if (el.hasAttribute("data-todo-page-size")) {
+      if (!S.ui) S.ui = {};
+      var sizePick = parseInt(el.value, 10);
+      S.ui.todoPageSize = (sizePick === 20 || sizePick === 50) ? sizePick : 10;
+      S.ui.todoPage = 1;
+      render();
+      return;
+    }
     if (el.hasAttribute("data-todo-col-toggle")) {
       if (!S.ui || !S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
       var val = el.dataset.val || "";
@@ -8364,6 +8430,16 @@
       render();
       return;
     }
+    if (act === "todo-col-only") {
+      if (!S.ui) S.ui = {};
+      var onlyCol = el.dataset.col || "";
+      var onlyVal = el.dataset.val || "";
+      if (onlyCol) todoColFilters()[onlyCol] = [onlyVal];
+      S.ui.todoColPop = null;
+      S.ui.todoPage = 1;
+      render();
+      return;
+    }
     if (act === "todo-col-ok") {
       if (!S.ui || !S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
       var colOk = el.dataset.col || "";
@@ -8628,6 +8704,13 @@
     if (act === "compare-metrics-filter") {
       if (!S.ui) S.ui = {};
       S.ui.compareMetricsChanged = !S.ui.compareMetricsChanged;
+      save();
+      render();
+      return;
+    }
+    if (act === "compare-cost-view") {
+      if (!S.ui) S.ui = {};
+      S.ui.compareCostView = el.dataset.mode === "cards" ? "cards" : "bars";
       save();
       render();
       return;
