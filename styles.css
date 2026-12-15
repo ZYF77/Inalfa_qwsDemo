@@ -729,7 +729,7 @@ input:not([type="checkbox"]):not([type="radio"]) {
 }
 .field input, .field select, .sheet-table input, .line input, textarea {
   width: 100%;
-  border: 1px solid rgba(28, 36, 33, 0.22);
+  border: 1px solid var(--line);
   border-radius: 0;
   background: #fff;
   padding: 6px 8px;
@@ -2731,8 +2731,8 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .inws-main:not(.is-readonly) .sheet-table :is(input, select):not(:disabled) {
   border-radius: 0;
   background: #fff;
-  border-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
+  box-shadow: none;
   min-height: 28px;
   padding: 4px 6px;
 }
@@ -2775,8 +2775,8 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   box-shadow: none;
 }
 .inws-main:not(.is-readonly) .sheet-table :is(input, select):focus-visible {
-  box-shadow: inset 0 0 0 1px var(--primary);
-  border-color: transparent;
+  box-shadow: none;
+  border-color: var(--primary);
 }
 .inws-main .gap-hit { animation: gapHit 1.6s ease; }
 @keyframes gapHit {
