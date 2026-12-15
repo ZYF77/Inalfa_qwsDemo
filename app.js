@@ -2440,25 +2440,129 @@
       ].filter(Boolean)
     };
   }
-  function todoCard(it, bucket) {
+  var TODO_COL_KEYS = ["task", "code", "stage", "owner", "due", "status"];
+  function todoStatusMeta(bucket) {
+    var id = bucket === "returned" || bucket === "downstream" || bucket === "done" ? bucket : "open";
+    if (id === "returned") return { id: id, label: t("被退回", "Returned"), cls: "is-back" };
+    if (id === "downstream") return { id: id, label: t("已交下游", "Handed Downstream"), cls: "is-down" };
+    if (id === "done") return { id: id, label: t("已处理", "Handled"), cls: "is-done" };
+    return { id: "open", label: t("未做", "Open"), cls: "is-open" };
+  }
+  function todoRowFields(it, bucket) {
     var person = assignLabel(bag(it.p.id).assign[it.b ? it.b.role : it.role], roleName(it.b ? it.b.role : it.role));
     var title = it.b ? it.b.name : it.name;
     var href = it.b ? it.b.href : it.href;
     var detail = it.b
-      ? (esc(it.ver.label) + " · " + esc(title) + " · " + esc(gapPhrase(it.b.gaps)))
-      : (esc(it.ver.label) + " · " + esc(title) + (it.note ? " · " + esc(it.note) : ""));
-    var done = bucket === "done" || bucket === "downstream";
-    var tag = "";
-    if (bucket === "returned") tag = '<span class="bucket-tag is-back">' + t("被退回", "Returned") + "</span>";
-    else if (bucket === "downstream") tag = '<span class="bucket-tag is-down">' + t("已交下游", "Handed off") + "</span>";
-    else if (bucket === "done") tag = '<span class="bucket-tag is-done">' + t("已处理", "Done") + "</span>";
-    return '<button type="button" class="todo-row' + (done ? " is-done" : "") + (bucket === "returned" ? " is-back" : "") + '" data-act="go" data-latest="1" data-hash="' + href + '">'
-      + '<span class="todo-check" aria-hidden="true">' + (done ? checkSvg() : "") + "</span>"
-      + '<span class="todo-main"><span class="todo-name">' + esc(it.p.short) + '</span><span class="todo-desc mist">' + detail + "</span></span>"
-      + '<span class="todo-code mono mist">' + esc(it.p.code) + "</span>"
-      + '<span class="todo-stage">' + esc(stageShort(Q.stages[it.stage])) + "</span>"
-      + '<span class="todo-who">' + esc(person) + "</span>"
-      + '<span class="todo-due">' + dueBadge(it.p.due, false, quoteSettled(it.p)) + tag + "</span>"
+      ? (String(it.ver.label || "") + " · " + String(title || "") + " · " + gapPhrase(it.b.gaps))
+      : (String(it.ver.label || "") + " · " + String(title || "") + (it.note ? " · " + it.note : ""));
+    var st = todoStatusMeta(bucket);
+    return {
+      task: String(it.p.short || ""),
+      code: String(it.p.code || ""),
+      stage: String(stageShort(Q.stages[it.stage]) || ""),
+      owner: String(person || ""),
+      due: String(it.p.due || "—"),
+      status: st.label,
+      statusId: st.id,
+      statusCls: st.cls,
+      detail: detail,
+      href: href,
+      done: bucket === "done" || bucket === "downstream",
+      settled: quoteSettled(it.p)
+    };
+  }
+  function todoColFilters() {
+    if (!S.ui) S.ui = {};
+    if (!S.ui.todoColFilters) S.ui.todoColFilters = {};
+    return S.ui.todoColFilters;
+  }
+  function todoColActive(col) {
+    return Array.isArray(todoColFilters()[col]);
+  }
+  function todoColPass(fields) {
+    var filters = todoColFilters();
+    return TODO_COL_KEYS.every(function (col) {
+      var sel = filters[col];
+      if (!Array.isArray(sel)) return true;
+      return sel.indexOf(fields[col]) >= 0;
+    });
+  }
+  function todoUniqueValues(rows, col) {
+    var seen = {};
+    var out = [];
+    rows.forEach(function (row) {
+      var v = row.fields[col];
+      if (v == null || seen[v]) return;
+      seen[v] = true;
+      out.push(v);
+    });
+    out.sort(function (a, b) {
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+    });
+    return out;
+  }
+  function todoApplySort(rows) {
+    var sort = S.ui && S.ui.todoColSort;
+    if (!sort || !sort.col) return rows;
+    var col = sort.col;
+    var dir = sort.dir === "desc" ? -1 : 1;
+    return rows.slice().sort(function (a, b) {
+      var av = String(a.fields[col] || "");
+      var bv = String(b.fields[col] || "");
+      var cmp = av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
+      return cmp * dir;
+    });
+  }
+  function todoFilterIcon() {
+    return '<svg class="todo-filter-ico" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M2.2 2.5h11.6c.4 0 .6.5.3.8L9.5 8.3v4.4c0 .2-.1.4-.3.5l-2.2 1.1c-.3.2-.7-.1-.7-.5V8.3L1.9 3.3c-.3-.3-.1-.8.3-.8z"/></svg>';
+  }
+  function todoColHead(col, label, allRows) {
+    if (!S.ui) S.ui = {};
+    var pop = S.ui.todoColPop;
+    var open = !!(pop && pop.col === col);
+    var active = todoColActive(col) || !!(S.ui.todoColSort && S.ui.todoColSort.col === col);
+    var values = todoUniqueValues(allRows, col);
+    if (open && pop.universe == null) pop.universe = values.slice();
+    if (open && pop.draft == null) pop.draft = values.slice();
+    var draft = open ? (pop.draft || []) : [];
+    var q = open ? String(pop.query || "").trim().toLowerCase() : "";
+    var visible = values.filter(function (v) {
+      return !q || String(v).toLowerCase().indexOf(q) >= 0;
+    });
+    var allOn = visible.length > 0 && visible.every(function (v) { return draft.indexOf(v) >= 0; });
+    var opts = visible.map(function (v) {
+      var on = draft.indexOf(v) >= 0;
+      return '<label class="todo-col-opt"><input type="checkbox" data-todo-col-toggle="1" data-col="' + esc(col) + '" data-val="' + esc(v) + '"' + (on ? " checked" : "") + " /><span>" + esc(v) + "</span></label>";
+    }).join("");
+    var panel = open
+      ? '<div class="todo-col-pop" role="dialog" aria-label="' + esc(t("筛选", "Filter") + " · " + label) + '" data-stop="1">'
+        + '<div class="todo-col-sorts">'
+        + '<button type="button" class="todo-col-sort' + (S.ui.todoColSort && S.ui.todoColSort.col === col && S.ui.todoColSort.dir === "asc" ? " is-on" : "") + '" data-act="todo-col-sort" data-col="' + esc(col) + '" data-dir="asc">' + t("升序", "Ascending") + "</button>"
+        + '<button type="button" class="todo-col-sort' + (S.ui.todoColSort && S.ui.todoColSort.col === col && S.ui.todoColSort.dir === "desc" ? " is-on" : "") + '" data-act="todo-col-sort" data-col="' + esc(col) + '" data-dir="desc">' + t("降序", "Descending") + "</button>"
+        + "</div>"
+        + '<input type="search" class="todo-col-q" data-todo-col-q="1" data-col="' + esc(col) + '" data-focus="todo-col-q" value="' + esc(pop.query || "") + '" placeholder="' + esc(t("搜索本列", "Search column")) + '" autocomplete="off" />'
+        + '<label class="todo-col-opt is-all"><input type="checkbox" data-todo-col-all="1" data-col="' + esc(col) + '"' + (allOn ? " checked" : "") + " /><span>" + t("全选", "Select all") + "</span></label>"
+        + '<div class="todo-col-opts">' + (opts || '<p class="todo-col-empty">' + esc(t("无匹配项", "No matches")) + "</p>") + "</div>"
+        + '<div class="todo-col-acts">'
+        + '<button type="button" class="btn btn-sm" data-act="todo-col-reset" data-col="' + esc(col) + '">' + t("重置", "Reset") + "</button>"
+        + '<button type="button" class="btn btn-sm btn-primary" data-act="todo-col-ok" data-col="' + esc(col) + '">' + t("确定", "OK") + "</button>"
+        + "</div></div>"
+      : "";
+    return '<span class="todo-col-h">'
+      + '<span class="todo-col-label">' + esc(label) + "</span>"
+      + '<button type="button" class="todo-col-btn' + (active ? " is-on" : "") + (open ? " is-open" : "") + '" data-act="todo-col-open" data-col="' + esc(col) + '" aria-haspopup="dialog" aria-expanded="' + (open ? "true" : "false") + '" title="' + esc(t("筛选", "Filter")) + '">'
+      + todoFilterIcon() + "</button>"
+      + panel
+      + "</span>";
+  }
+  function todoCard(fields) {
+    return '<button type="button" class="todo-row' + (fields.done ? " is-done" : "") + (fields.statusId === "returned" ? " is-back" : "") + '" data-act="go" data-latest="1" data-hash="' + fields.href + '">'
+      + '<span class="todo-main"><span class="todo-name">' + esc(fields.task) + '</span><span class="todo-desc mist">' + esc(fields.detail) + "</span></span>"
+      + '<span class="todo-code mono mist">' + esc(fields.code) + "</span>"
+      + '<span class="todo-stage">' + esc(fields.stage) + "</span>"
+      + '<span class="todo-who">' + esc(fields.owner) + "</span>"
+      + '<span class="todo-due">' + dueBadge(fields.due === "—" ? "" : fields.due, false, fields.settled) + "</span>"
+      + '<span class="todo-status"><span class="bucket-tag ' + fields.statusCls + '">' + esc(fields.status) + "</span></span>"
       + "</button>";
   }
   function listQueryRaw() {
@@ -2494,6 +2598,13 @@
     if (!S.ui) S.ui = {};
     if (!S.ui.todoShut) S.ui.todoShut = {};
     var filter = S.ui.todoFilter || "";
+    var allRows = [];
+    buckets.forEach(function (bk) {
+      bk.items.forEach(function (it) {
+        if (!projectMatchesQuery(it.p)) return;
+        allRows.push({ bucket: bk.id, it: it, fields: todoRowFields(it, bk.id) });
+      });
+    });
     var chips = '<div class="todo-filters" role="tablist" aria-label="' + esc(t("任务筛选", "Task filter")) + '">'
       + '<button type="button" class="todo-chip' + (!filter ? " is-on" : "") + '" data-act="todo-filter" data-bucket="">' + t("全部", "All")
       + ' <span class="mono">' + buckets.reduce(function (n, b) { return n + b.items.length; }, 0) + "</span></button>"
@@ -2502,22 +2613,26 @@
           + esc(bk.title) + ' <span class="mono">' + bk.items.length + "</span></button>";
       }).join("") + "</div>";
     var qOn = listQueryRaw().trim() !== "";
-    var head = '<div class="todo-head" aria-hidden="true">'
-      + '<span class="todo-check"></span>'
-      + '<span class="todo-main">' + t("任务", "Task") + "</span>"
-      + '<span class="todo-code">' + t("编号", "Code") + "</span>"
-      + '<span class="todo-stage">' + t("阶段", "Stage") + "</span>"
-      + '<span class="todo-who">' + t("负责人", "Owner") + "</span>"
-      + '<span class="todo-due">' + t("交期", "Due") + "</span>"
+    var colOn = TODO_COL_KEYS.some(function (col) { return todoColActive(col); });
+    var head = '<div class="todo-head">'
+      + '<span class="todo-main">' + todoColHead("task", t("任务", "Task"), allRows) + "</span>"
+      + '<span class="todo-code">' + todoColHead("code", t("编号", "Code"), allRows) + "</span>"
+      + '<span class="todo-stage">' + todoColHead("stage", t("阶段", "Stage"), allRows) + "</span>"
+      + '<span class="todo-who">' + todoColHead("owner", t("负责人", "Owner"), allRows) + "</span>"
+      + '<span class="todo-due">' + todoColHead("due", t("交期", "Due"), allRows) + "</span>"
+      + '<span class="todo-status">' + todoColHead("status", t("状态", "Status"), allRows) + "</span>"
       + "</div>";
     var sections = [];
     buckets.forEach(function (bk) {
       if (filter && filter !== bk.id) return;
       var shut = !!S.ui.todoShut[bk.id];
       if (filter === bk.id) shut = false;
-      var matched = bk.items.filter(function (it) { return projectMatchesQuery(it.p); });
-      var list = matched.map(function (it) { return todoCard(it, bk.id === "open" ? "" : bk.id); }).join("");
-      var emptyText = qOn ? t("没有匹配的项目", "No matching projects") : t("暂无", "None");
+      var matched = allRows.filter(function (row) {
+        return row.bucket === bk.id && todoColPass(row.fields);
+      });
+      matched = todoApplySort(matched);
+      var list = matched.map(function (row) { return todoCard(row.fields); }).join("");
+      var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
       sections.push('<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
         + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
         + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + matched.length + "</span></button>"
@@ -7590,12 +7705,57 @@
       render();
       return;
     }
+    if (el && el.hasAttribute && el.hasAttribute("data-todo-col-q")) {
+      if (e.isComposing) return;
+      if (!S.ui) S.ui = {};
+      if (!S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
+      S.ui.todoColPop.query = el.value || "";
+      S.focus = "todo-col-q";
+      try {
+        if (el.selectionStart != null) S._caret = { start: el.selectionStart, end: el.selectionEnd };
+        else S._caret = null;
+      } catch (errCol) { S._caret = null; }
+      render();
+      return;
+    }
     if (!el.dataset || !el.dataset.bind || el.tagName === "SELECT") return;
     applyBindTyping(el);
   }
   function onChange(e) {
     var el = e.target;
     if (!el.dataset) return;
+    if (el.hasAttribute("data-todo-col-toggle")) {
+      if (!S.ui || !S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
+      var val = el.dataset.val || "";
+      var draftT = S.ui.todoColPop.draft || [];
+      var ix = draftT.indexOf(val);
+      if (el.checked) {
+        if (ix < 0) draftT.push(val);
+      } else if (ix >= 0) {
+        draftT.splice(ix, 1);
+      }
+      S.ui.todoColPop.draft = draftT;
+      render();
+      return;
+    }
+    if (el.hasAttribute("data-todo-col-all")) {
+      if (!S.ui || !S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
+      var qAll = String(S.ui.todoColPop.query || "").trim().toLowerCase();
+      var vis = (S.ui.todoColPop.universe || []).filter(function (v) {
+        return !qAll || String(v).toLowerCase().indexOf(qAll) >= 0;
+      });
+      if (el.checked) {
+        var merged = (S.ui.todoColPop.draft || []).slice();
+        vis.forEach(function (v) { if (merged.indexOf(v) < 0) merged.push(v); });
+        S.ui.todoColPop.draft = merged;
+      } else {
+        S.ui.todoColPop.draft = (S.ui.todoColPop.draft || []).filter(function (v) {
+          return vis.indexOf(v) < 0;
+        });
+      }
+      render();
+      return;
+    }
     if (el.dataset.act === "role-select") {
       S.role = el.value;
       if (clampCostTab()) {
@@ -7812,6 +7972,13 @@
     var el = e.target.closest("[data-act]");
     if (S._roleOpen && !e.target.closest(".role-ctl")) closeRoleMenu(!el);
     if (S.ui && S.ui.listSearchOpen && !(e.target.closest && e.target.closest(".search-ctl"))) closeListSearch(false);
+    if (S.ui && S.ui.todoColPop && !(e.target.closest && e.target.closest(".todo-col-h"))) {
+      S.ui.todoColPop = null;
+      if (!(e.target.closest && e.target.closest("[data-act]"))) {
+        render();
+        return;
+      }
+    }
     var gateLabel = e.target.closest && e.target.closest("label");
     if (gateLabel && gateLabel.querySelector("input[data-gate]")) {
       e.stopPropagation();
@@ -8136,6 +8303,58 @@
       var bk = el.dataset.bucket || "";
       S.ui.todoShut[bk] = !S.ui.todoShut[bk];
       save();
+      render();
+      return;
+    }
+    if (act === "todo-col-open") {
+      if (!S.ui) S.ui = {};
+      var colOpen = el.dataset.col || "";
+      if (S.ui.todoColPop && S.ui.todoColPop.col === colOpen) {
+        S.ui.todoColPop = null;
+        render();
+        return;
+      }
+      var filtersOpen = todoColFilters();
+      S.ui.todoColPop = {
+        col: colOpen,
+        query: "",
+        draft: Array.isArray(filtersOpen[colOpen]) ? filtersOpen[colOpen].slice() : null
+      };
+      S.focus = "todo-col-q";
+      render();
+      return;
+    }
+    if (act === "todo-col-ok") {
+      if (!S.ui || !S.ui.todoColPop || S.ui.todoColPop.col !== el.dataset.col) return;
+      var colOk = el.dataset.col || "";
+      var draftOk = S.ui.todoColPop.draft || [];
+      var universeOk = S.ui.todoColPop.universe || [];
+      var filtersOk = todoColFilters();
+      if (universeOk.length && draftOk.length >= universeOk.length && universeOk.every(function (v) { return draftOk.indexOf(v) >= 0; })) {
+        delete filtersOk[colOk];
+      } else {
+        filtersOk[colOk] = draftOk.slice();
+      }
+      S.ui.todoColPop = null;
+      render();
+      return;
+    }
+    if (act === "todo-col-reset") {
+      if (!S.ui) S.ui = {};
+      var colReset = el.dataset.col || "";
+      delete todoColFilters()[colReset];
+      if (S.ui.todoColSort && S.ui.todoColSort.col === colReset) S.ui.todoColSort = null;
+      S.ui.todoColPop = null;
+      render();
+      return;
+    }
+    if (act === "todo-col-sort") {
+      if (!S.ui) S.ui = {};
+      var colSort = el.dataset.col || "";
+      var dirSort = el.dataset.dir === "desc" ? "desc" : "asc";
+      if (S.ui.todoColSort && S.ui.todoColSort.col === colSort && S.ui.todoColSort.dir === dirSort) S.ui.todoColSort = null;
+      else S.ui.todoColSort = { col: colSort, dir: dirSort };
+      S.ui.todoColPop = null;
       render();
       return;
     }
