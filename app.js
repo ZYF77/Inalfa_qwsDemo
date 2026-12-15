@@ -2586,7 +2586,7 @@
       + panel
       + "</span>";
   }
-  var TODO_PAGE_SIZE = 10;
+  var TODO_PAGE_SIZE = 20;
   function todoPager(total, page, pages) {
     var start = Math.max(1, page - 2);
     var end = Math.min(pages, start + 4);

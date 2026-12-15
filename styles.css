@@ -388,39 +388,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   pointer-events: auto;
 }
 .search-ctl { position: relative; }
-.search-ctl.is-open { z-index: 6; }
+.search-ctl.is-open {
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .search-btn.is-on {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
   background: var(--cell-in);
   font-weight: 600;
 }
 .search-pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 240px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  display: none;
+  align-items: center;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
-  box-shadow: 0 16px 32px rgba(28, 36, 33, 0.12);
-  z-index: 5;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-4px);
-  pointer-events: none;
-  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
 }
 .search-ctl.is-open .search-pop {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  pointer-events: auto;
+  display: flex;
 }
+.search-ctl.is-open .search-pop input { width: 200px; }
+.search-ctl.is-open .search-pop .btn { align-self: center; }
 .search-pop input {
   width: 100%;
   min-width: 0;
@@ -3777,6 +3765,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-row > span + span {
   border-left: 1px solid var(--line);
 }
+.todo-head > .todo-main,
 .todo-row > .todo-main {
   flex-direction: column;
   align-items: flex-start;
