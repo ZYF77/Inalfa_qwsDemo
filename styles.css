@@ -3761,14 +3761,31 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-row {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(108px, 0.7fr) minmax(88px, 0.55fr) minmax(72px, 0.45fr) minmax(108px, 0.55fr) minmax(96px, 0.5fr);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.todo-head > span,
+.todo-row > span {
+  display: flex;
   align-items: center;
-  gap: 10px 12px;
-  padding: 10px 14px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.todo-head > span + span,
+.todo-row > span + span {
+  border-left: 1px solid var(--line);
+}
+.todo-row > .todo-main {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
 }
 .todo-head {
   position: relative;
   z-index: 8;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
   border-radius: 12px 12px 0 0;
   background: color-mix(in srgb, var(--primary) 5%, var(--paper));
   font-size: 12px;
@@ -3979,7 +3996,6 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .todo-row {
   width: 100%;
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -3987,6 +4003,51 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   font: inherit;
   cursor: pointer;
   color: var(--ink);
+}
+.todo-list .empty { padding: 16px 14px; }
+.todo-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--mist) 4%, var(--paper));
+  border-radius: 0 0 12px 12px;
+}
+.todo-pager-sum {
+  font-size: 12.5px;
+  color: var(--mist);
+}
+.todo-pager-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.todo-page {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.todo-page:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: var(--hover);
+}
+.todo-page.is-on {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--paper));
+  color: var(--primary);
+  font-weight: 650;
+}
+.todo-page:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .todo-row:hover {
   background: var(--hover);

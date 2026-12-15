@@ -2586,6 +2586,23 @@
       + panel
       + "</span>";
   }
+  var TODO_PAGE_SIZE = 10;
+  function todoPager(total, page, pages) {
+    var start = Math.max(1, page - 2);
+    var end = Math.min(pages, start + 4);
+    start = Math.max(1, end - 4);
+    var nums = "";
+    for (var i = start; i <= end; i++) {
+      nums += '<button type="button" class="todo-page' + (i === page ? " is-on" : "") + '" data-act="todo-page" data-page="' + i + '"' + (i === page ? ' aria-current="page"' : "") + ">" + i + "</button>";
+    }
+    return '<nav class="todo-pager" aria-label="' + esc(t("分页", "Pagination")) + '">'
+      + '<span class="todo-pager-sum">' + esc(t("共 " + total + " 条", total + " items")) + "</span>"
+      + '<div class="todo-pager-nav">'
+      + '<button type="button" class="todo-page" data-act="todo-page" data-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + ">" + t("上一页", "Prev") + "</button>"
+      + nums
+      + '<button type="button" class="todo-page" data-act="todo-page" data-page="' + (page + 1) + '"' + (page >= pages ? " disabled" : "") + ">" + t("下一页", "Next") + "</button>"
+      + "</div></nav>";
+  }
   function todoCard(fields) {
     return '<button type="button" class="todo-row' + (fields.done ? " is-done" : "") + (fields.statusId === "returned" ? " is-back" : "") + '" data-act="go" data-latest="1" data-hash="' + fields.href + '">'
       + '<span class="todo-main"><span class="todo-name">' + esc(fields.task) + '</span><span class="todo-desc mist">' + esc(fields.detail) + "</span></span>"
@@ -2627,7 +2644,6 @@
       { id: "done", title: t("已处理", "Handled"), items: seeds.done }
     ];
     if (!S.ui) S.ui = {};
-    if (!S.ui.todoShut) S.ui.todoShut = {};
     var filter = S.ui.todoFilter || "";
     var allRows = [];
     buckets.forEach(function (bk) {
@@ -2653,25 +2669,23 @@
       + '<span class="todo-due">' + todoColHead("due", t("交期", "Due"), allRows) + "</span>"
       + '<span class="todo-status">' + todoColHead("status", t("状态", "Status"), allRows) + "</span>"
       + "</div>";
-    var sections = [];
-    buckets.forEach(function (bk) {
-      if (filter && filter !== bk.id) return;
-      var shut = !!S.ui.todoShut[bk.id];
-      if (filter === bk.id) shut = false;
-      var matched = allRows.filter(function (row) {
-        return row.bucket === bk.id && todoColPass(row.fields);
-      });
-      matched = todoApplySort(matched);
-      var list = matched.map(function (row) { return todoCard(row.fields); }).join("");
-      var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
-      sections.push('<section class="todo-bucket' + (shut ? " is-shut" : "") + '" data-bucket="' + bk.id + '" id="todo-bucket-' + bk.id + '">'
-        + '<button type="button" class="todo-fold" data-act="todo-fold" data-bucket="' + bk.id + '" aria-expanded="' + (shut ? "false" : "true") + '">'
-        + '<i class="chevlet" aria-hidden="true"></i>' + esc(bk.title) + ' <span class="mono">' + matched.length + "</span></button>"
-        + '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div></section>");
+    var matched = allRows.filter(function (row) {
+      if (filter && row.bucket !== filter) return false;
+      return todoColPass(row.fields);
     });
+    matched = todoApplySort(matched);
+    var pages = Math.max(1, Math.ceil(matched.length / TODO_PAGE_SIZE) || 1);
+    var page = parseInt(S.ui.todoPage, 10) || 1;
+    if (page < 1) page = 1;
+    if (page > pages) page = pages;
+    S.ui.todoPage = page;
+    var slice = matched.slice((page - 1) * TODO_PAGE_SIZE, page * TODO_PAGE_SIZE);
+    var list = slice.map(function (row) { return todoCard(row.fields); }).join("");
+    var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
+    var body = '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div>";
     return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
       + chips
-      + '<div class="todo-sheet">' + head + '<div class="todo-buckets">' + sections.join("") + "</div></div>";
+      + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages) + "</div>";
   }
   function boardStats() {
     var quotedN = 0;
@@ -7727,6 +7741,7 @@
       if (e.isComposing) return;
       if (!S.ui) S.ui = {};
       S.ui.listQuery = el.value || "";
+      S.ui.todoPage = 1;
       S.ui.listSearchOpen = true;
       S.focus = "list-query";
       try {
@@ -8302,6 +8317,7 @@
     if (act === "list-search-clear") {
       if (!S.ui) S.ui = {};
       S.ui.listQuery = "";
+      S.ui.todoPage = 1;
       S.ui.listSearchOpen = true;
       S.focus = "list-query";
       render();
@@ -8316,24 +8332,17 @@
     if (act === "todo-filter") {
       if (!S.ui) S.ui = {};
       S.ui.todoFilter = el.dataset.bucket || "";
-      if (S.ui.todoFilter) {
-        if (!S.ui.todoShut) S.ui.todoShut = {};
-        S.ui.todoShut[S.ui.todoFilter] = false;
-      }
+      S.ui.todoPage = 1;
       save();
       render();
-      if (S.ui.todoFilter) {
-        var bucketEl = document.getElementById("todo-bucket-" + S.ui.todoFilter);
-        if (bucketEl && bucketEl.scrollIntoView) bucketEl.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-      }
       return;
     }
-    if (act === "todo-fold") {
+    if (act === "todo-page") {
+      if (el.disabled) return;
       if (!S.ui) S.ui = {};
-      if (!S.ui.todoShut) S.ui.todoShut = {};
-      var bk = el.dataset.bucket || "";
-      S.ui.todoShut[bk] = !S.ui.todoShut[bk];
-      save();
+      var nextPage = parseInt(el.dataset.page, 10) || 1;
+      if (nextPage < 1 || nextPage === S.ui.todoPage) return;
+      S.ui.todoPage = nextPage;
       render();
       return;
     }
@@ -8367,6 +8376,7 @@
         filtersOk[colOk] = draftOk.slice();
       }
       S.ui.todoColPop = null;
+      S.ui.todoPage = 1;
       render();
       return;
     }
@@ -8376,6 +8386,7 @@
       delete todoColFilters()[colReset];
       if (S.ui.todoColSort && S.ui.todoColSort.col === colReset) S.ui.todoColSort = null;
       S.ui.todoColPop = null;
+      S.ui.todoPage = 1;
       render();
       return;
     }
@@ -8386,6 +8397,7 @@
       if (S.ui.todoColSort && S.ui.todoColSort.col === colSort && S.ui.todoColSort.dir === dirSort) S.ui.todoColSort = null;
       else S.ui.todoColSort = { col: colSort, dir: dirSort };
       S.ui.todoColPop = null;
+      S.ui.todoPage = 1;
       render();
       return;
     }
