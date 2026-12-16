@@ -1409,7 +1409,7 @@
   function fresh() {
     var seededEvents = seedBoardEvents();
     var state = {
-      v: 7, role: "pm", lang: "zh", boardStage: null, todoTab: "open",
+      v: 7, role: "pm", lang: "en", boardStage: null, todoTab: "open",
       seen: { faw: true, bhmc: true, bmw: true, fot: true, bb: false, gwm: false, caf: true, chery: true, byd: false, nio: true, honda: false, geely: true, saic: true },
       verOpen: "",
       ver: {}, forms: {}, external: {}, approve: {}, events: {}, ui: {}, picking: "",
@@ -1466,7 +1466,12 @@
       if (!saved.approve) saved.approve = {};
       if (!saved.role) saved.role = "pm";
       saved.role = canonRole(saved.role);
-      if (saved.lang !== "en") saved.lang = "zh";
+      if (saved.lang !== "en" && saved.lang !== "zh") saved.lang = "en";
+      if (saved.defaultsEnCobalt !== 1) {
+        saved.lang = "en";
+        saved.defaultsEnCobalt = 1;
+        try { setTheme("cobalt"); } catch (eTheme) { /* ignore */ }
+      }
       if (typeof saved.boardStage !== "number") saved.boardStage = null;
       if (!saved.todoTab) saved.todoTab = "open";
       saved.v = 7;
@@ -1944,7 +1949,7 @@
       + "</div>";
     var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "") + (S.view === "archive" ? " page-arch" : "");
     return ''
-      + '<header class="topbar"><button type="button" class="brand" data-act="go" data-hash="#/home"><span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
+      + '<header class="topbar">'
       + crumbs()
       + '<div class="top-tools">' + roleUi
       + '<div class="top-switch">' + themeUi + langBtn + "</div>"
@@ -1963,7 +1968,24 @@
       compare: '<path d="M7 5v14M17 5v14"/><path d="M3.5 9L7 5.5 10.5 9M13.5 15l3.5 3.5 3.5-3.5"/>',
       profit: '<path d="M4 17.5l4.2-4.2 3.2 3.2L20 7"/><path d="M15 7h5v5"/>',
       panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
-      chev: '<path d="M9 6l6 6-6 6"/>'
+      chev: '<path d="M9 6l6 6-6 6"/>',
+      "m-vol": '<rect x="4" y="13" width="4.5" height="7" rx="1"/><rect x="9.75" y="9" width="4.5" height="11" rx="1"/><rect x="15.5" y="5" width="4.5" height="15" rx="1"/>',
+      "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>',
+      "m-cm": '<path d="M12 4a8 8 0 110 16 8 8 0 010-16z"/><path d="M12 4v8l6.5 3.8"/>',
+      "m-ebit": '<path d="M4 16.5l4.5-4.5 3 3L20 7"/><path d="M15.5 7H20v4.5"/>',
+      "m-npv": '<rect x="3.5" y="6.5" width="17" height="11" rx="2"/><path d="M3.5 10.5h17"/><path d="M7.5 14h3.2M14.5 14h2"/>',
+      "m-pb": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+      "m-bep": '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2"/>',
+      "m-irr": '<path d="M9 7.5h3.2a2.6 2.6 0 010 5.2H9V17"/><path d="M15.5 7l3 3-3 3"/><path d="M18.5 10H13"/>',
+      "m-material": '<path d="M4 8.2L12 4l8 4.2v7.6L12 20l-8-4.2V8.2z"/><path d="M12 12v8M4 8.2l8 3.8 8-3.8"/>',
+      "m-labor": '<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.5c1.2-3.2 3.5-4.8 6.5-4.8s5.3 1.6 6.5 4.8"/>',
+      "m-ship": '<path d="M3.5 15.5L12 19l8.5-3.5"/><path d="M3.5 12L12 15.5 20.5 12"/><path d="M12 5v10.5M8 7.5h8"/>',
+      "m-capex": '<rect x="4" y="10" width="16" height="9.5" rx="1.5"/><path d="M7.5 10V7.5a4.5 4.5 0 019 0V10M9.5 14.5h5"/>',
+      "m-dev": '<circle cx="12" cy="12" r="3"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M7.1 7.1l1.6 1.6M15.3 15.3l1.6 1.6M7.1 16.9l1.6-1.6M15.3 8.7l1.6-1.6"/>',
+      "m-reimb": '<path d="M7 8.5h10.5a2.5 2.5 0 010 5H9.5"/><path d="M9.5 13.5H7a2.5 2.5 0 010-5h1"/><path d="M14.5 6.5v11"/>',
+      "m-pre": '<path d="M5 19V8.5L12 4l7 4.5V19"/><path d="M9.5 19v-5.5h5V19"/>',
+      "m-cons": '<path d="M8 5.5h8l1.5 3.5H6.5L8 5.5z"/><path d="M6.5 9h11v9.5a2 2 0 01-2 2h-7a2 2 0 01-2-2V9z"/><path d="M10 13h4"/>',
+      "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>'
     }[name] || "";
     return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   }
@@ -2017,6 +2039,10 @@
       tg.setAttribute("title", label);
       tg.setAttribute("aria-expanded", c ? "false" : "true");
     }
+    var brand = el.querySelector(".side-brand .brand-name");
+    if (brand) brand.textContent = t("报价", "Quotation");
+    var brandBtn = el.querySelector(".side-brand");
+    if (brandBtn) brandBtn.setAttribute("aria-label", "QWS " + t("报价", "Quotation"));
     var nav = el.querySelector(".side-nav");
     if (nav) nav.setAttribute("aria-label", t("主导航", "Main navigation"));
     if (grip) grip.setAttribute("aria-label", t("拖动调整侧栏宽度", "Drag to resize sidebar"));
@@ -2373,7 +2399,10 @@
     var el = document.createElement("aside");
     el.id = "side";
     el.className = "side";
-    el.innerHTML = '<div class="side-head"><button type="button" class="side-toggle" data-act="side-collapse">' + ico("panel") + '</button></div>'
+    el.innerHTML = '<div class="side-head">'
+      + '<button type="button" class="side-brand" data-act="go" data-hash="#/home" aria-label="QWS">'
+      + '<span class="brand-code">QWS</span><span class="brand-name">' + t("报价", "Quotation") + "</span></button>"
+      + '<button type="button" class="side-toggle" data-act="side-collapse">' + ico("panel") + "</button></div>"
       + '<nav class="side-nav"><i class="side-ind" aria-hidden="true"></i><div class="side-body"></div></nav>'
       + '<div class="side-quote" hidden></div>'
       + '<div class="side-grip" role="separator" aria-orientation="vertical" aria-valuemin="' + SIDE_MIN + '" aria-valuemax="' + SIDE_MAX + '" tabindex="0"></div>';
@@ -2606,7 +2635,7 @@
       nums += '<button type="button" class="todo-page' + (i === page ? " is-on" : "") + '" data-act="todo-page" data-page="' + i + '"' + (i === page ? ' aria-current="page"' : "") + ">" + i + "</button>";
     }
     return '<nav class="todo-pager" aria-label="' + esc(t("分页", "Pagination")) + '">'
-      + '<span class="todo-pager-sum">' + esc(t("共 " + pages + " 页", pages + " pages")) + "</span>"
+      + '<span class="todo-pager-sum">' + esc(t("共 " + total + " 条", total + " items")) + "</span>"
       + '<label class="todo-pager-size">' + t("单页行数", "Rows") + ' <select data-todo-page-size="1" aria-label="' + esc(t("单页行数", "Rows per page")) + '">' + sizes + "</select></label>"
       + '<div class="todo-pager-nav">'
       + '<button type="button" class="todo-page" data-act="todo-page" data-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + ">" + t("上一页", "Prev") + "</button>"
@@ -3532,19 +3561,36 @@
       labels += '<text class="board-trend-xlab" x="' + trendNum(p.x) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '">' + trendDayLabel(p.day) + "</text>";
     });
     var dots = pts.map(function (p) {
-      return '<circle class="board-trend-dot" cx="' + trendNum(p.x) + '" cy="' + trendNum(p.y) + '" r="2.4"><title>'
+      return '<circle class="board-trend-dot" cx="' + trendNum(p.x) + '" cy="' + trendNum(p.y) + '" r="1.6"><title>'
         + trendDayLabel(p.day) + " · " + p.n + "</title></circle>";
     }).join("");
     var motion = reducedMotion() ? "" : " is-motion";
     var aria = span === "month"
       ? t("近 30 日填写 " + total + " 次", total + " fills over 30 days")
       : t("近 7 日填写 " + total + " 次", total + " fills over 7 days");
+    var beamW = Math.round(plotW * 0.42);
+    var beamTravel = plotW + beamW;
+    var beamAnim = motion
+      ? '<animateTransform attributeName="transform" type="translate" from="0 0" to="' + trendNum(beamTravel) + ' 0" dur="3.2s" begin="1.55s" repeatCount="indefinite"/>'
+        + '<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.88;1" dur="3.2s" begin="1.55s" repeatCount="indefinite"/>'
+      : "";
     return '<svg class="board-trend-svg' + motion + '" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(aria) + '">'
+      + '<defs>'
+      + '<linearGradient id="board-trend-beam-g" x1="0" y1="0" x2="1" y2="0">'
+      + '<stop offset="0%" stop-color="#fff" stop-opacity="0"/>'
+      + '<stop offset="35%" stop-color="#fff" stop-opacity="0.08"/>'
+      + '<stop offset="50%" stop-color="#fff" stop-opacity="0.2"/>'
+      + '<stop offset="65%" stop-color="#fff" stop-opacity="0.08"/>'
+      + '<stop offset="100%" stop-color="#fff" stop-opacity="0"/>'
+      + "</linearGradient>"
+      + '<clipPath id="board-trend-beam-clip"><rect x="' + trendNum(left) + '" y="' + trendNum(top) + '" width="' + trendNum(plotW) + '" height="' + trendNum(plotH) + '"/></clipPath>'
+      + "</defs>"
       + grid
       + '<path class="board-trend-area" d="' + area + '"></path>'
       + '<path class="board-trend-line" pathLength="100" d="' + line + '"></path>'
-      + '<path class="board-trend-sweep is-soft" pathLength="100" d="' + line + '"></path>'
-      + '<path class="board-trend-sweep" pathLength="100" d="' + line + '"></path>'
+      + '<g class="board-trend-beam-layer" clip-path="url(#board-trend-beam-clip)">'
+      + '<rect class="board-trend-beam" x="' + trendNum(left - beamW) + '" y="' + trendNum(top) + '" width="' + beamW + '" height="' + trendNum(plotH) + '" fill="url(#board-trend-beam-g)">' + beamAnim + "</rect>"
+      + "</g>"
       + dots + labels + "</svg>";
   }
   function fillTrendPanel() {
@@ -3691,7 +3737,9 @@
     }).join("");
     return '<header class="page-head"><div><h1>' + t("报价项目总览", "Quote Project Overview") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
       + counts
-      + '<div class="board-wrap"><div class="board-query"><ol class="board-lanes">' + lanes + '</ol></div><div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
+      + '<div class="board-wrap">'
+      + '<section class="board-panel board-lanes-panel"><div class="board-query"><ol class="board-lanes">' + lanes + "</ol></div></section>"
+      + '<div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
   }
   function stepper(p) {
     var cur = stageOf(p);
@@ -5126,7 +5174,13 @@
       + kv(t("客户现金补偿合计", "Total Cash Reimbursement"), intStr(cashReimb) + " k")
       + kv(t("净投资（不含摊销）", "Net Investment w/o amortization"), intStr(netInv) + " k")
       + "</div>";
-    return '<section class="pp-header" aria-label="' + esc(t("项目表现", "Program Performance")) + '">' + left + mid + right + "</section>";
+    var headerKey = "pp:header";
+    var headerOpen = foldOpen(headerKey);
+    var headerInner = '<section class="pp-header" aria-label="' + esc(t("项目表现", "Program Performance")) + '">' + left + mid + right + "</section>";
+    return '<section class="pp-shell fold' + (headerOpen ? "" : " is-shut") + '">'
+      + '<div class="pp-shell-head">' + foldHead(headerKey, t("项目概览", "Program overview")) + "</div>"
+      + (headerOpen ? headerInner : "")
+      + "</section>";
   }
 
   function expandPerfYears(pr) {
@@ -5188,6 +5242,21 @@
       var oneTime = tooling + restSupp + devInv + racks + preInv + specEq + genEq;
       var reimbCash = oneTime * 0.22;
       var reimbAmort = oneTime * 0.08;
+      var share = oneTime > 0 ? 1 / oneTime : 0;
+      var cashTooling = reimbCash * tooling * share;
+      var cashRestSupp = reimbCash * restSupp * share;
+      var cashDev = reimbCash * devInv * share;
+      var cashRacks = reimbCash * racks * share;
+      var cashPre = reimbCash * preInv * share;
+      var cashSpec = reimbCash * specEq * share;
+      var cashGen = reimbCash * genEq * share;
+      var amortTooling = reimbAmort * tooling * share;
+      var amortRestSupp = reimbAmort * restSupp * share;
+      var amortDev = reimbAmort * devInv * share;
+      var amortRacks = reimbAmort * racks * share;
+      var amortPre = reimbAmort * preInv * share;
+      var amortSpec = reimbAmort * specEq * share;
+      var amortGen = reimbAmort * genEq * share;
       var netInvWo = -(oneTime - reimbCash);
       var netInvIncl = netInvWo - reimbAmort + (daSupp * vol);
       var annualCf = cfo + wcMove + netInvWo;
@@ -5218,7 +5287,11 @@
         preInv: k(-preInv), specEq: k(-specEq), genEq: k(-genEq),
         suppAmort: k(daSupp * vol),
         reimbIncl: k(reimbCash + reimbAmort), reimbCash: k(reimbCash),
+        reimbCashTooling: k(cashTooling), reimbCashRest: k(cashRestSupp), reimbCashDev: k(cashDev),
+        reimbCashRacks: k(cashRacks), reimbCashPre: k(cashPre), reimbCashSpec: k(cashSpec), reimbCashGen: k(cashGen),
         reimbAmort: k(reimbAmort),
+        reimbAmortTooling: k(amortTooling), reimbAmortRest: k(amortRestSupp), reimbAmortDev: k(amortDev),
+        reimbAmortRacks: k(amortRacks), reimbAmortPre: k(amortPre), reimbAmortSpec: k(amortSpec), reimbAmortGen: k(amortGen),
         netInvWo: k(netInvWo), netInvIncl: k(netInvIncl),
         annualCf: k(annualCf), cumCf: k(cum), cfFixed: k(annualCf * 0.55), discCf: k(disc),
         rev: k(rev), revBase: k(basePrice * vol), revAmort: k(amortPiece * vol),
@@ -5292,7 +5365,8 @@
         ? '<button type="button" class="drill-btn" data-act="look-mod" data-mod="' + esc(opts.drill) + '">' + esc(label) + ' <span class="drill-ico" aria-hidden="true">↗</span></button>'
         : esc(label);
       var clsParts = [];
-      if (opts.sub) clsParts.push("sub-row");
+      if (opts.sub2) clsParts.push("sub-row", "sub2-row");
+      else if (opts.sub) clsParts.push("sub-row");
       if (opts.bold) clsParts.push("bold-row");
       if (opts.sec) clsParts.push("pp-sec-row");
       if (opts.result) clsParts.push("is-result");
@@ -5300,24 +5374,27 @@
       var trCls = clsParts.length ? ' class="' + clsParts.join(" ") + '"' : "";
       return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells + summaryPair(key, opts) + "</tr>";
     }
-    function sec(label) {
-      return '<tr class="pp-sec-row">'
-        + '<th class="sticky"><span class="pp-sec-lab">' + esc(label) + "</span></th>"
-        + years.map(function () { return '<td class="pp-sec-pad" aria-hidden="true"></td>'; }).join("")
-        + '<td class="pp-sec-pad total-col is-sum" aria-hidden="true"></td>'
-        + '<td class="pp-sec-pad total-col is-avg" aria-hidden="true"></td></tr>';
-    }
     var warnBadge = hasBelow ? '<span class="warn-badge">' + t("存在低于底线的年度", "Years below floor") + "</span>" : "";
-    var bar = '<div class="table-bar"><h3>' + t("项目表现", "Program Performance") + '</h3><div class="table-bar-right">' + warnBadge
-      + '<button type="button" class="btn btn-sm" data-act="export-profit-csv">' + t("导出 CSV", "Export CSV") + "</button></div></div>";
-    return bar + '<div class="year-scroll"><table class="sheet-table profit-table pp-table">' + head
-      + sec(t("汇总", "Summary"))
+    var exportBtn = '<button type="button" class="btn btn-sm" data-act="export-profit-csv">' + t("导出 CSV", "Export CSV") + "</button>";
+    function sectionShell(key, title, rowsHtml, tools) {
+      var open = foldOpen(key);
+      var body = open
+        ? '<div class="year-scroll"><table class="sheet-table profit-table pp-table">' + head + rowsHtml + "</table></div>"
+        : "";
+      var toolsHtml = tools
+        ? '<div class="pp-shell-tools">' + tools + "</div>"
+        : "";
+      return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '">'
+        + '<div class="pp-shell-head">' + foldHead(key, title) + toolsHtml + "</div>"
+        + body + "</section>";
+    }
+    var summaryRows = ""
       + row(t("内部规划量纲", "Internal Planning Volume"), "vol", { agg: "sum" })
       + row(t("净报价", "Net Quoted Sales Price"), "price", { bold: true })
       + row(t("售价变化 %", "% on Sales Price change"), "priceChg", { sub: true, suffix: "%" })
       + row(t("基础单价", "Base price"), "basePrice", { sub: true })
-      + row(t("件价内摊销", "Amortized in piece price"), "amortPiece", { sub: true })
-      + sec(t("单件", "Per Unit"))
+      + row(t("件价内摊销", "Amortized in piece price"), "amortPiece", { sub: true });
+    var unitRows = ""
       + row(t("标准成本", "Standard Cost"), "std", { bold: true, result: true })
       + row(t("材料（不含摊销）", "Material without amortization"), "mat", { sub: true, drill: "material" })
       + row(t("直接人工", "Direct Labor cost"), "labor", { sub: true, drill: "labor" })
@@ -5350,8 +5427,8 @@
       + row(t("客户 Quick Saving", "Customer Quick saving"), "quickCust", { sub: true })
       + row(t("供应商 Quick Saving", "Supplier Quick saving"), "quickSupp", { sub: true })
       + row(t("含 Quick Saving 的 EBIT", "EBIT Margin IRS (incl. Quick Saving)"), "ebitQs", { bold: true, result: true, negRisk: true })
-      + row(t("含 Quick Saving 的 EBIT %", "EBIT Margin % (incl. Quick Saving)"), "ebitQsPct", { suffix: "%" })
-      + sec(t("现金流（千）", "Cashflow in k"))
+      + row(t("含 Quick Saving 的 EBIT %", "EBIT Margin % (incl. Quick Saving)"), "ebitQsPct", { suffix: "%" });
+    var cashRows = ""
       + row(t("经营现金流", "Cash from Operations"), "cfo", { agg: "sum", bold: true })
       + row(t("营运资金变动", "Working Capital Movement"), "wcMove", { agg: "sum" })
       + row(t("营运资金合计", "Total working capital"), "wcTotal", { sub: true, agg: "avg" })
@@ -5369,15 +5446,29 @@
       + row(t("通用（含复用）设备 / 投资", "Generic(incl reuse) equipment/investment"), "genEq", { sub: true, agg: "sum" })
       + row(t("供应商投资摊销", "Supplier investment amortization"), "suppAmort", { agg: "sum" })
       + row(t("客户补偿（含摊销）", "Customer reimbursement incl amortization"), "reimbIncl", { bold: true, agg: "sum" })
-      + row(t("现金补偿", "Cash reimbursement"), "reimbCash", { sub: true, agg: "sum" })
-      + row(t("摊销补偿", "Reimbursement amortized"), "reimbAmort", { sub: true, agg: "sum" })
+      + row(t("现金补偿", "Cash reimbursement"), "reimbCash", { bold: true, sub: true, agg: "sum" })
+      + row(t("供应商工装", "Supplier Tooling"), "reimbCashTooling", { sub2: true, agg: "sum" })
+      + row(t("其他供应商投资", "Rest of Supplier investment"), "reimbCashRest", { sub2: true, agg: "sum" })
+      + row(t("开发（PM/R&D）", "Development (PM,R&D)"), "reimbCashDev", { sub2: true, agg: "sum" })
+      + row(t("出厂 / 厂内料架", "Outbound & In-house Racks"), "reimbCashRacks", { sub2: true, agg: "sum" })
+      + row(t("爬坡成本", "Pre-Launch Costs"), "reimbCashPre", { sub2: true, agg: "sum" })
+      + row(t("专用设备 / 投资", "Specific equipment/investment"), "reimbCashSpec", { sub2: true, agg: "sum" })
+      + row(t("通用（含复用）设备 / 投资", "Generic(incl reuse) equipment/investment"), "reimbCashGen", { sub2: true, agg: "sum" })
+      + row(t("摊销补偿", "Reimbursement amortized"), "reimbAmort", { bold: true, sub: true, agg: "sum" })
+      + row(t("供应商工装", "Supplier Tooling"), "reimbAmortTooling", { sub2: true, agg: "sum" })
+      + row(t("其他供应商投资", "Rest of Supplier investment"), "reimbAmortRest", { sub2: true, agg: "sum" })
+      + row(t("开发（PM/R&D）", "Development (PM,R&D)"), "reimbAmortDev", { sub2: true, agg: "sum" })
+      + row(t("出厂 / 厂内料架", "Outbound & In-house Racks"), "reimbAmortRacks", { sub2: true, agg: "sum" })
+      + row(t("爬坡成本", "Pre-Launch Costs"), "reimbAmortPre", { sub2: true, agg: "sum" })
+      + row(t("专用设备 / 投资", "Specific equipment/investment"), "reimbAmortSpec", { sub2: true, agg: "sum" })
+      + row(t("通用（含复用）设备 / 投资", "Generic(incl reuse) equipment/investment"), "reimbAmortGen", { sub2: true, agg: "sum" })
       + row(t("净投资（不含摊销）", "Net Investment w/o amortization"), "netInvWo", { bold: true, agg: "sum", negRisk: true })
       + row(t("净投资（含摊销）", "Net investment incl amortization"), "netInvIncl", { bold: true, agg: "sum", negRisk: true })
       + row(t("年度现金流", "Annual cash flow"), "annualCf", { bold: true, result: true, agg: "sum", negRisk: true })
       + row(t("累计现金流", "Cumulative cash flow"), "cumCf", { bold: true, result: true, agg: "last", negRisk: true })
       + row(t("固定资产现金流", "Cash flow (fixed assets)"), "cfFixed", { agg: "sum" })
-      + row(t("折现现金流", "Cash Flow (Discounted)"), "discCf", { agg: "sum", negRisk: true })
-      + sec(t("损益表（千）", "Income Statement in k"))
+      + row(t("折现现金流", "Cash Flow (Discounted)"), "discCf", { agg: "sum", negRisk: true });
+    var isRows = ""
       + row(t("收入", "Revenue"), "rev", { bold: true, result: true, agg: "sum" })
       + row(t("基础单价", "Base price"), "revBase", { sub: true, agg: "sum" })
       + row(t("其中件价内摊销", "there of amortized in piece price"), "revAmort", { sub: true, agg: "sum" })
@@ -5418,8 +5509,13 @@
       + row(t("息后利润", "Profit after Interest"), "pai", { agg: "sum", negRisk: true })
       + row(t("税", "Tax"), "tax", { agg: "sum", negRisk: true })
       + row(t("税后息前利润", "Profit after tax before Interest"), "pat", { agg: "sum", negRisk: true })
-      + row(t("净利润", "Net profit"), "netProfit", { bold: true, result: true, agg: "sum", negRisk: true })
-      + "</table></div>";
+      + row(t("净利润", "Net profit"), "netProfit", { bold: true, result: true, agg: "sum", negRisk: true });
+    return '<div class="pp-stack">'
+      + sectionShell("pp:summary", t("汇总", "Summary"), summaryRows, warnBadge + exportBtn)
+      + sectionShell("pp:unit", t("单件", "Per Unit"), unitRows)
+      + sectionShell("pp:cash", t("现金流（千）", "Cashflow in k"), cashRows)
+      + sectionShell("pp:is", t("损益表（千）", "Income Statement in k"), isRows)
+      + "</div>";
   }
   function tornadoChart(pr) {
     var avg = avgRow(pr.years || []);
@@ -5492,9 +5588,8 @@
         + '<td class="num mono">' + esc(kYuan(s.npv)) + "</td>"
         + '<td><span class="scen-badge ' + s.badgeCls + '">' + esc(s.badge) + "</span></td></tr>";
     }).join("");
-    return '<section class="sens-card"><h3>' + t("情景对比（点击切换联动上方指标）", "Scenario Comparison (Click to Switch)") + '</h3>'
-      + '<div class="year-scroll"><table class="sheet-table scen-table"><tr><th>' + t("情景", "Scenario") + '</th><th class="num">' + t("年降", "LTA") + '</th><th class="num">CM%</th><th class="num">EBIT%</th><th class="num">NPV</th><th>' + t("结论", "Status") + "</th></tr>"
-      + rows + "</table></div></section>";
+    return '<div class="year-scroll"><table class="sheet-table scen-table"><tr><th>' + t("情景", "Scenario") + '</th><th class="num">' + t("年降", "LTA") + '</th><th class="num">CM%</th><th class="num">EBIT%</th><th class="num">NPV</th><th>' + t("结论", "Status") + "</th></tr>"
+      + rows + "</table></div>";
   }
   function exportProfitCsv(p) {
     var bundle = activeProfit(p);
@@ -5546,9 +5641,23 @@
       var wfToggle = '<div class="seg-toggle" role="group">'
         + '<button type="button" class="seg-btn' + (wfMode === "first" ? " is-on" : "") + '" data-act="wf-mode" data-mode="first">' + t("首年", "First Year") + "</button>"
         + '<button type="button" class="seg-btn' + (wfMode === "avg" ? " is-on" : "") + '" data-act="wf-mode" data-mode="avg">' + t("全周期均值", "Program Avg") + "</button></div>";
-      var costBody = '<section class="sens-card"><div class="table-bar"><h3>' + t("成本结构瀑布图（¥/件）", "Cost Structure Waterfall (¥/pc)") + "</h3>" + wfToggle + "</div>" + waterfall(wfSteps) + "</section>"
-        + '<div class="sens-grid">' + tornadoChart(pr) + bepBlock(pr) + "</div>"
-        + scenarioTable(bundle.scens, pr.id);
+      function costShell(key, title, tools, body) {
+        var open = foldOpen(key);
+        return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '">'
+          + '<div class="pp-shell-head">' + foldHead(key, title)
+          + (tools ? '<div class="pp-shell-tools">' + tools + "</div>" : "")
+          + "</div>"
+          + (open ? body : "")
+          + "</section>";
+      }
+      var wfBody = waterfall(wfSteps);
+      var sensBody = '<div class="sens-grid">' + tornadoChart(pr) + bepBlock(pr) + "</div>";
+      var scenBody = scenarioTable(bundle.scens, pr.id);
+      var costBody = '<div class="pp-stack">'
+        + costShell("pp:scen", t("情景对比（点击切换）", "Scenario Comparison (Click to Switch)"), "", scenBody)
+        + costShell("pp:wf", t("成本结构瀑布图（¥/件）", "Cost Structure Waterfall (¥/pc)"), wfToggle, wfBody)
+        + costShell("pp:sens", t("敏感性分析", "Sensitivity"), "", sensBody)
+        + "</div>";
       if (S.view === "profit") return costBody;
       return programPerfHeaderHtml(p, pr) + costBody;
     }
@@ -7414,6 +7523,7 @@
       if (sideDelta) toneCls = sideDelta.good ? " is-hi" : " is-lo";
       else if (changed) toneCls = (bv - av) > 0 ? " is-hi" : " is-lo";
       return {
+        key: d[0],
         name: d[1],
         changed: changed,
         leftText: fmtMetric(d[0], a),
@@ -7440,9 +7550,7 @@
       metricRowsHtml = '<tr><td colspan="5" class="mist">' + t("没有差异项。", "No differences.") + "</td></tr>";
     }
     var metricHtml = '<div class="cmp-diff">'
-      + '<div class="table-bar"><h3>' + t("差异明细", "Difference detail")
-      + ' <span class="mist">(' + changeN + " " + t("项变化", "changes") + ")</span></h3>"
-      + '<div class="table-bar-right">'
+      + '<div class="table-bar"><div class="table-bar-right">'
       + '<button type="button" class="btn btn-sm' + (onlyChanged ? " is-on" : "") + '" data-act="compare-metrics-filter" aria-pressed="' + (onlyChanged ? "true" : "false") + '">'
       + t("仅看有变化", "Changed only") + "</button></div></div>"
       + '<div class="year-scroll"><table class="sheet-table cmp-diff-table">'
@@ -7498,65 +7606,107 @@
         { name: rightName, type: "bar", cursor: "pointer", data: costSeries("right"), barMaxWidth: 14, label: { show: true, position: "right", fontFamily: monoFont(), fontSize: 11, color: chartInk(), formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; } } }
       ].concat(costDeltas.series)
     };
-    var costView = (S.ui && S.ui.compareCostView) === "cards" ? "cards" : "bars";
-    function costCardBar(av, bv) {
+    var costView = (S.ui && S.ui.compareCostView) === "bars" ? "bars" : "cards";
+    function costCardBar(av, bv, leftText, rightText) {
       var aOk = !isNaN(av);
       var bOk = !isNaN(bv);
-      if (!aOk && !bOk) return '<div class="cmp-cost-bar is-empty"></div>';
+      if (!aOk && !bOk) return '<div class="cmp-cost-split is-empty"></div>';
       var a = aOk ? Math.abs(av) : 0;
       var b = bOk ? Math.abs(bv) : 0;
-      var sum = a + b;
-      if (sum < 1e-9) sum = 1;
-      return '<div class="cmp-cost-bar" aria-hidden="true">'
-        + '<span class="cmp-cost-seg is-base" style="flex:' + (a || 0.001) + ' 1 0"></span>'
-        + '<span class="cmp-cost-seg is-cur" style="flex:' + (b || 0.001) + ' 1 0"></span>'
+      if (a < 1e-9 && b < 1e-9) return '<div class="cmp-cost-split is-empty"></div>';
+      var max = Math.max(a, b, 0.001);
+      var aPct = Math.max(8, a / max * 100);
+      var bPct = Math.max(8, b / max * 100);
+      var sum = aPct + bPct;
+      aPct = aPct / sum * 100;
+      bPct = bPct / sum * 100;
+      return '<div class="cmp-cost-split" aria-hidden="true">'
+        + '<span class="cmp-cost-seg is-base" style="width:' + aPct.toFixed(2) + '%"><i class="mono">' + esc(leftText) + "</i></span>"
+        + '<span class="cmp-cost-seg is-cur" style="width:' + bPct.toFixed(2) + '%"><i class="mono">' + esc(rightText) + "</i></span>"
         + "</div>";
     }
     var costCards = modRows.map(function (r) {
       var d = cmpCostDelta(r.av, r.bv);
-      var abs = (!isNaN(r.av) && !isNaN(r.bv)) ? (Math.round((r.bv - r.av) * 10) / 10) : null;
-      var absText = abs == null ? "—" : ((abs > 0 ? "+" : "") + (Math.abs(abs) >= 10 ? abs.toFixed(1) : money2(abs)));
+      var absText = "—";
+      if (!isNaN(r.av) && !isNaN(r.bv)) {
+        var abs = Math.round((r.bv - r.av) * 100) / 100;
+        absText = (abs > 0 ? "+" : "") + money2(abs);
+      }
       var tone = d ? (d.good ? " is-hi" : " is-lo") : "";
-      return '<button type="button" class="cmp-cost-card" data-act="compare-open" data-mod="' + esc(r.id) + '">'
-        + '<div class="cmp-cost-card-top"><h4>' + esc(r.name) + "</h4>"
-        + '<span class="cmp-cost-delta' + tone + '">' + esc(t("差异", "Diff")) + " " + esc(absText) + "</span></div>"
-        + costCardBar(r.av, r.bv)
-        + '<div class="cmp-cost-vals"><span class="mono">' + esc(r.leftText) + '</span><span class="mono">' + esc(r.rightText) + "</span></div>"
+      if (!d && absText !== "—" && absText !== "+0.00" && absText !== "0.00" && absText !== "-0.00") {
+        tone = (r.bv - r.av) > 0 ? " is-lo" : " is-hi";
+      }
+      var rel = "";
+      if (d) {
+        rel = d.good
+          ? t("当前低于基准 " + d.text.replace(/^\+/, ""), "Current is " + d.text.replace(/^\+/, "") + " lower than Base")
+          : t("当前高于基准 " + d.text.replace(/^\+/, ""), "Current is " + d.text.replace(/^\+/, "") + " higher than Base");
+      }
+      return '<button type="button" class="cmp-cost-card' + tone + '" data-act="compare-open" data-mod="' + esc(r.id) + '">'
+        + '<div class="cmp-cost-top">'
+        + '<span class="cmp-metric-ico" aria-hidden="true">' + ico("m-" + r.id) + "</span>"
+        + "<h4>" + esc(r.name) + "</h4>"
+        + "</div>"
+        + '<div class="cmp-cost-diffrow">'
+        + '<span class="cmp-cost-delta' + tone + '">' + esc(t("差异", "Diff")) + " " + esc(absText) + "</span>"
+        + (rel ? '<span class="cmp-cost-rel mist">' + esc(rel) + "</span>" : "")
+        + "</div>"
+        + costCardBar(r.av, r.bv, r.leftText, r.rightText)
         + "</button>";
     }).join("");
+    var legendHtml = '<p class="cmp-shell-legend mist"><span class="cmp-dot is-base"></span>' + esc(leftName) + " · " + t("基准", "Base")
+      + ' <span class="cmp-dot is-cur"></span>' + esc(rightName) + " · " + t("当前", "Current") + "</p>";
     var costToggle = '<div class="cmp-cost-toolbar">'
       + '<div class="seg-toggle" role="group" aria-label="' + esc(t("成本展示", "Cost view")) + '">'
-      + '<button type="button" class="seg-btn' + (costView === "bars" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="bars">' + t("横条", "Bars") + "</button>"
       + '<button type="button" class="seg-btn' + (costView === "cards" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="cards">' + t("卡片", "Cards") + "</button>"
-      + "</div>"
-      + (costView === "cards"
-        ? '<p class="cmp-cost-legend mist"><span class="cmp-dot is-base"></span>' + esc(leftName) + " · " + t("基准", "Base")
-          + ' <span class="cmp-dot is-cur"></span>' + esc(rightName) + " · " + t("当前", "Current") + "</p>"
-        : "")
-      + "</div>";
+      + '<button type="button" class="seg-btn' + (costView === "bars" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="bars">' + t("横条", "Bars") + "</button>"
+      + "</div></div>";
     var costBody = costView === "cards"
       ? '<div class="cmp-cost-grid">' + costCards + "</div>"
         + '<p class="mist">' + t("点击卡片打开明细。", "Click a card to open the detail.") + "</p>"
       : chartPaper("", "cmp-cost", costOpt, 360)
         + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
+    var metricCards = rows.map(function (r) {
+      return '<article class="cmp-metric-card' + r.toneCls + '">'
+        + '<div class="cmp-metric-top">'
+        + '<span class="cmp-metric-ico" aria-hidden="true">' + ico("m-" + r.key) + "</span>"
+        + '<p class="cmp-metric-lab mist">' + esc(r.name) + "</p>"
+        + "</div>"
+        + '<div class="cmp-metric-vals">'
+        + '<b class="mono cmp-metric-base">' + esc(r.leftText) + "</b>"
+        + '<span class="cmp-metric-vs mist">vs</span>'
+        + '<span class="mono cmp-metric-cur">' + esc(r.rightText) + "</span>"
+        + "</div>"
+        + (r.changed ? '<p class="cmp-metric-delta mono' + r.toneCls + '">' + esc(r.absText) + " · " + esc(r.pctText) + "</p>" : "")
+        + "</article>";
+    }).join("");
     var curves = [];
     var leftProfit = curveOf(left);
     var rightProfit = curveOf(right);
     if (leftProfit && leftProfit.years && leftProfit.years.length) curves.push({ label: leftName, color: chartBrand(), focus: true, from: leftProfit.profitFrom, points: pointsOf(leftProfit) });
     if (rightProfit && rightProfit.years && rightProfit.years.length) curves.push({ label: rightName, color: chartGreen(), from: rightProfit.profitFrom, points: pointsOf(rightProfit) });
-    var profitBlock = curves.length
-      ? chartPaper(t("盈利", "Profit"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 320)
-      : '<section class="cmp-block"><h3>' + t("盈利", "Profit") + '</h3><p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p></section>";
-    var metricsBlock = '<section class="cmp-block"><h3>' + t("指标", "Metrics") + "</h3>" + metricHtml + "</section>";
-    var costBlock = '<section class="cmp-block cmp-cost-block"><h3>' + t("成本", "Cost") + "</h3>"
-      + costToggle + costBody + "</section>";
-    return '<header class="page-head"><div><h1>' + t("报价对比", "Quote Comparison") + "</h1></div></header>"
+    var profitInner = curves.length
+      ? chartPaper(t("盈利走势", "Profit trend"), "cmp-profit", lineOpt(curves, t("千元", "k CNY")), 280)
+      : '<p class="empty">' + t("还没有年份盈利。", "No annual profit yet.") + "</p>";
+    var picksShell = '<section class="cmp-shell cmp-shell-picks">'
       + '<div class="cmp-picks">'
       + sideCard("left", t("基准", "Base"))
       + '<button type="button" class="cmp-vs" data-act="swap" title="' + esc(t("点击对调基准 / 当前", "Click to swap Base / Current")) + '" aria-label="' + esc(t("对调两侧", "Swap sides")) + '">vs</button>'
       + sideCard("right", t("当前", "Current"))
-      + "</div>"
-      + '<div class="cmp-stack">' + profitBlock + metricsBlock + costBlock + "</div>"
+      + "</div></section>";
+    var level1Shell = '<section class="cmp-shell cmp-shell-l1">'
+      + '<div class="cmp-shell-head"><h3>' + t("第一级 · 项目级指标", "Level 1 · Project metrics") + "</h3>" + legendHtml + "</div>"
+      + '<div class="cmp-metric-grid">' + metricCards + "</div>"
+      + '<div class="cmp-l1-profit">' + profitInner + "</div>"
+      + '<details class="cmp-diff-fold"><summary>' + t("差异明细", "Difference detail")
+      + ' <span class="mist">(' + changeN + " " + t("项变化", "changes") + ")</span></summary>"
+      + metricHtml + "</details></section>";
+    var level2Shell = '<section class="cmp-shell cmp-shell-l2">'
+      + '<div class="cmp-shell-head"><h3>' + t("第二级 · 成本模块", "Level 2 · Cost modules") + "</h3>" + legendHtml + "</div>"
+      + costToggle + costBody + "</section>";
+    return '<header class="page-head"><div><h1>' + t("报价对比", "Quote Comparison") + "</h1></div></header>"
+      + picksShell
+      + '<div class="cmp-stack">' + level1Shell + level2Shell + "</div>"
       + pickerOverlay();
   }
 
@@ -8790,6 +8940,8 @@
       + '<p><button type="button" class="btn btn-primary" data-act="go" data-hash="#/home">' + t("回首页", "Back home") + "</button></p></div></header>";
   }
   function render() {
+    document.documentElement.setAttribute("lang", isEn() ? "en" : "zh-CN");
+    document.title = isEn() ? "QWS Quotation" : "QWS 报价";
     clampCostTab();
     if (calcTimer) { clearTimeout(calcTimer); calcTimer = 0; }
     disposeCharts();
