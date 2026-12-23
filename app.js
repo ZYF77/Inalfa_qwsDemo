@@ -1969,6 +1969,7 @@
       profit: '<path d="M4 17.5l4.2-4.2 3.2 3.2L20 7"/><path d="M15 7h5v5"/>',
       panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
       chev: '<path d="M9 6l6 6-6 6"/>',
+      up: '<path d="M12 19V6"/><path d="M6.5 11.5L12 6l5.5 5.5"/>',
       "m-vol": '<rect x="4" y="13" width="4.5" height="7" rx="1"/><rect x="9.75" y="9" width="4.5" height="11" rx="1"/><rect x="15.5" y="5" width="4.5" height="15" rx="1"/>',
       "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>',
       "m-cm": '<path d="M12 4a8 8 0 110 16 8 8 0 010-16z"/><path d="M12 4v8l6.5 3.8"/>',
@@ -2724,8 +2725,7 @@
     var list = slice.map(function (row) { return todoCard(row.fields); }).join("");
     var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
     var body = '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div>";
-    return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div><div class="page-head-acts">' + listSearchCtl() + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></div></header>"
-      + chips
+    return chips
       + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages, pageSize) + "</div>";
   }
   function boardStats() {
@@ -3367,7 +3367,6 @@
     stack = stack.filter(Boolean).join("");
     if (qOn && !stack) stack = '<p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>";
     return '<div class="arch-sticky">'
-      + '<header class="page-head page-head-arch"><div><h1>' + t("项目档案", "Project Archive") + "</h1></div></header>"
       + chips
       + "</div>"
       + '<div class="arch-stack">' + stack + "</div>";
@@ -3735,8 +3734,7 @@
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
       return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
-    return '<header class="page-head"><div><h1>' + t("报价项目总览", "Quote Project Overview") + '</h1></div><button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button></header>"
-      + counts
+    return counts
       + '<div class="board-wrap">'
       + '<section class="board-panel board-lanes-panel"><div class="board-query"><ol class="board-lanes">' + lanes + "</ol></div></section>"
       + '<div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
@@ -5176,11 +5174,93 @@
       + "</div>";
     var headerKey = "pp:header";
     var headerOpen = foldOpen(headerKey);
-    var headerInner = '<section class="pp-header" aria-label="' + esc(t("项目表现", "Program Performance")) + '">' + left + mid + right + "</section>";
-    return '<section class="pp-shell fold' + (headerOpen ? "" : " is-shut") + '">'
+    function heroCard(jump, lab, val, note, risk) {
+      return '<button type="button" class="pp-hero-card" data-act="pp-jump" data-jump="' + jump + '">'
+        + '<span class="pp-hero-lab">' + esc(lab) + "</span>"
+        + '<b class="pp-hero-val mono' + (risk ? " is-risk" : "") + '">' + esc(val) + "</b>"
+        + (note ? '<span class="pp-hero-note">' + esc(note) + "</span>" : "")
+        + "</button>";
+    }
+    var hero = '<div class="pp-hero" role="group" aria-label="' + esc(t("关键指标", "Key metrics")) + '">'
+      + heroCard("cm", t("边际贡献 CM%", "Contribution Margin CM%"), esc(pr.cm) + "%", t("点开单件明细", "Open per-unit detail"))
+      + heroCard("ebit", t("EBIT 利润率", "EBIT Margin"), esc(pr.ebit) + "%", t("底线 ", "Floor ") + (pr.floor || 11) + "%", !!pr.ebitWarn)
+      + heroCard("npv", "NPV", kYuan(pr.npv), t("点开现金流", "Open cashflow"))
+      + "</div>";
+    var headerInner = hero
+      + '<section class="pp-header" aria-label="' + esc(t("项目表现", "Program Performance")) + '">' + left + mid + right + "</section>";
+    return '<section class="pp-shell fold' + (headerOpen ? "" : " is-shut") + '" data-fold="pp:header">'
       + '<div class="pp-shell-head">' + foldHead(headerKey, t("项目概览", "Program overview")) + "</div>"
       + (headerOpen ? headerInner : "")
       + "</section>";
+  }
+
+  function ppOnCostTab() {
+    if (S.view === "profit") return !!(S.ui && S.ui.profitPageTab === "cost");
+    return S.tab === "cost";
+  }
+  function ppFoldKeys() {
+    if (ppOnCostTab()) return ["pp:header", "pp:scen", "pp:wf", "pp:sens"];
+    return ["pp:header", "pp:summary", "pp:unit", "pp:cash", "pp:is"];
+  }
+  function ppStickyHtml(pr) {
+    if (!pr) return "";
+    var ebitRisk = pr.ebitWarn ? " is-risk" : "";
+    return '<div class="pp-sticky-kpi" aria-hidden="true">'
+      + "<span>CM% <b class=\"mono\">" + esc(pr.cm) + "%</b></span>"
+      + "<span>EBIT% <b class=\"mono" + ebitRisk + "\">" + esc(pr.ebit) + "%</b></span>"
+      + "<span>NPV <b class=\"mono\">" + esc(kYuan(pr.npv)) + "</b></span>"
+      + "</div>";
+  }
+  function ppFoldActsHtml() {
+    return '<div class="pp-fold-acts">'
+      + '<button type="button" class="btn btn-sm" data-act="pp-fold-all" data-open="1">' + t("全部展开", "Expand all") + "</button>"
+      + '<button type="button" class="btn btn-sm" data-act="pp-fold-all" data-open="0">' + t("全部收起", "Collapse all") + "</button>"
+      + "</div>";
+  }
+  function ppBackTopHtml() {
+    return '<button type="button" class="pp-back-top" data-act="pp-back-top" aria-label="' + esc(t("回到顶部", "Back to top")) + '">' + ico("up") + "</button>";
+  }
+  function ppChromeHtml(pr) {
+    return ppStickyHtml(pr) + (S.view === "profit" ? "" : ppFoldActsHtml());
+  }
+  function syncPpBackTop() {
+    var btn = document.querySelector(".pp-back-top");
+    var pageEl = document.querySelector(".page");
+    if (!btn || !pageEl) return;
+    btn.classList.toggle("is-on", pageEl.scrollTop > 240);
+  }
+  function scrollPageTop() {
+    var pageEl = document.querySelector(".page");
+    if (!pageEl) return;
+    if (reducedMotion()) pageEl.scrollTop = 0;
+    else pageEl.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function syncPpSticky() {
+    var bar = document.querySelector(".pp-sticky-kpi");
+    var hero = document.querySelector(".pp-hero");
+    var pageEl = document.querySelector(".page");
+    if (!bar) return;
+    if (!hero || !pageEl) {
+      bar.classList.remove("is-on");
+      return;
+    }
+    var heroBox = hero.getBoundingClientRect();
+    var pageBox = pageEl.getBoundingClientRect();
+    bar.classList.toggle("is-on", heroBox.bottom < pageBox.top + 8);
+  }
+  function runPpJump() {
+    var jump = S._ppJump;
+    if (!jump) return;
+    S._ppJump = null;
+    var foldEl = jump.fold ? document.querySelector('[data-fold="' + jump.fold + '"]') : null;
+    var target = jump.metric && foldEl
+      ? foldEl.querySelector('[data-metric="' + jump.metric + '"]')
+      : foldEl;
+    if (!target) target = foldEl;
+    if (!target) return;
+    try { target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) { target.scrollIntoView(); }
+    target.classList.add("is-jump");
+    setTimeout(function () { target.classList.remove("is-jump"); }, 1200);
   }
 
   function expandPerfYears(pr) {
@@ -5372,7 +5452,7 @@
       if (opts.result) clsParts.push("is-result");
       if (opts.group) clsParts.push("is-group");
       var trCls = clsParts.length ? ' class="' + clsParts.join(" ") + '"' : "";
-      return "<tr" + trCls + '><th class="sticky">' + thInner + "</th>" + cells + summaryPair(key, opts) + "</tr>";
+      return "<tr" + trCls + ' data-metric="' + esc(key) + '"><th class="sticky">' + thInner + "</th>" + cells + summaryPair(key, opts) + "</tr>";
     }
     var warnBadge = hasBelow ? '<span class="warn-badge">' + t("存在低于底线的年度", "Years below floor") + "</span>" : "";
     var exportBtn = '<button type="button" class="btn btn-sm" data-act="export-profit-csv">' + t("导出 CSV", "Export CSV") + "</button>";
@@ -5384,7 +5464,7 @@
       var toolsHtml = tools
         ? '<div class="pp-shell-tools">' + tools + "</div>"
         : "";
-      return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '">'
+      return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '" data-fold="' + esc(key) + '">'
         + '<div class="pp-shell-head">' + foldHead(key, title) + toolsHtml + "</div>"
         + body + "</section>";
     }
@@ -5643,7 +5723,7 @@
         + '<button type="button" class="seg-btn' + (wfMode === "avg" ? " is-on" : "") + '" data-act="wf-mode" data-mode="avg">' + t("全周期均值", "Program Avg") + "</button></div>";
       function costShell(key, title, tools, body) {
         var open = foldOpen(key);
-        return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '">'
+        return '<section class="pp-shell fold' + (open ? "" : " is-shut") + '" data-fold="' + esc(key) + '">'
           + '<div class="pp-shell-head">' + foldHead(key, title)
           + (tools ? '<div class="pp-shell-tools">' + tools + "</div>" : "")
           + "</div>"
@@ -5658,10 +5738,10 @@
         + costShell("pp:wf", t("成本结构瀑布图（¥/件）", "Cost Structure Waterfall (¥/pc)"), wfToggle, wfBody)
         + costShell("pp:sens", t("敏感性分析", "Sensitivity"), "", sensBody)
         + "</div>";
-      if (S.view === "profit") return costBody;
-      return programPerfHeaderHtml(p, pr) + costBody;
+      if (S.view === "profit") return ppChromeHtml(pr) + costBody;
+      return ppChromeHtml(pr) + programPerfHeaderHtml(p, pr) + costBody;
     }
-    return programPerfHeaderHtml(p, pr) + profitTableHtml(pr);
+    return ppChromeHtml(pr) + programPerfHeaderHtml(p, pr) + profitTableHtml(pr);
   }
   function waterfall(steps) {
     if (!steps || !steps.length) return "";
@@ -6100,7 +6180,21 @@
     for (var i = 0; i < tabs.length; i++) {
       if (tabs[i].id === cur) { panel = tabs[i].html || ""; break; }
     }
-    return '<div class="stage-tabs section-tabs" role="tablist" data-section-tabs="' + esc(storeKey) + '">' + btns + '</div><div class="section-panel tab-panel">' + panel + "</div>";
+    var parent = sectionParentLabel();
+    return '<div class="section-tabs-block">'
+      + (parent ? '<p class="section-tabs-parent">' + esc(parent) + "</p>" : "")
+      + '<div class="stage-tabs section-tabs" role="tablist" data-section-tabs="' + esc(storeKey) + '">' + btns + "</div></div>"
+      + '<div class="section-panel tab-panel">' + panel + "</div>";
+  }
+  function sectionParentLabel() {
+    var stage = S.view === "input" ? KIND[S.inputKind] : (S.view === "project" ? S.look : null);
+    if (stage == null) return "";
+    var id = activeTab(stage);
+    var tabs = stageTabs(stage);
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].id === id) return tabs[i].label;
+    }
+    return "";
   }
   function fillCorner(p, stage, tab) {
     if (S.view === "input") return "";
@@ -7213,10 +7307,11 @@
       + '<span class="saved' + (S._flash ? " is-flash" : "") + '" role="status" aria-live="polite"><i aria-hidden="true"></i>' + t("已保存", "Saved") + "</span>"
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
     var tabsHtml = hasStageTabs ? tabBar(p, stage) : "";
-    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '"><h2 class="leaf-title">' + esc(title) + "</h2>" + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
+    var leafTitle = hasStageTabs ? "" : '<h2 class="leaf-title">' + esc(title) + "</h2>";
+    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '">' + leafTitle + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
   }
   function viewInput() {
-    if (S._inEmpty) return '<header class="page-head"><div><h1>' + t("我的任务", "My tasks") + '</h1></div></header><div class="todo-list"><p class="empty">' + t("这一身份此刻没有任务。", "No pending tasks for this role.") + "</p></div>";
+    if (S._inEmpty) return '<div class="todo-list"><p class="empty">' + t("这一身份此刻没有任务。", "No pending tasks for this role.") + "</p></div>";
     var p = project(S.projectId);
     if (!p) return viewTodo();
     var stage = KIND[S.inputKind];
@@ -7477,13 +7572,20 @@
     var rm = sideMetrics(right);
     var leftName = sideLabel(left);
     var rightName = sideLabel(right);
+    function cmpYen(n, suffix) {
+      var text = thou(n);
+      if (text === "—") return "—";
+      var neg = text.charAt(0) === "-";
+      var body = neg ? text.slice(1) : text;
+      return (neg ? "-￥" : "￥") + body + (suffix || "");
+    }
     function fmtMetric(key, raw) {
       if (raw == null || raw === "" || raw === "—") return "—";
       var n = Number(raw);
       if (isNaN(n)) return String(raw);
-      if (key === "npv") return kYuan(n);
+      if (key === "npv") return cmpYen(n, " k");
       if (key === "vol") return thou(n) + " " + t("千件", "k pcs");
-      if (key === "price") return thou(n) + " " + t("元/件", "CNY/pc");
+      if (key === "price") return cmpYen(n, t("/件", "/pc"));
       if (key === "pb") return thou(n) + " " + t("年", "yr");
       return thou(n) + "%";
     }
@@ -7502,7 +7604,7 @@
       var d = bv - av;
       if (Math.abs(d) < 1e-9) return "0";
       var sign = d > 0 ? "+" : "";
-      if (key === "npv") return sign + kYuan(d);
+      if (key === "npv") return sign + cmpYen(d, " k");
       if (key === "vol") return sign + thou(Math.round(d * 10) / 10);
       if (key === "price" || key === "pb") return sign + (Math.round(d * 100) / 100).toFixed(2);
       return sign + (Math.round(d * 10) / 10).toFixed(1);
@@ -7571,8 +7673,8 @@
         name: modName(meta),
         av: av,
         bv: bv,
-        leftText: isNaN(av) ? "—" : yuanAmt(av),
-        rightText: isNaN(bv) ? "—" : yuanAmt(bv)
+        leftText: isNaN(av) ? "—" : cmpYen(av),
+        rightText: isNaN(bv) ? "—" : cmpYen(bv)
       };
     });
     function costSeries(which) {
@@ -7620,7 +7722,7 @@
       var sum = aPct + bPct;
       aPct = aPct / sum * 100;
       bPct = bPct / sum * 100;
-      return '<div class="cmp-cost-split" aria-hidden="true">'
+      return '<div class="cmp-cost-split" title="' + esc(leftText + " / " + rightText) + '" aria-hidden="true">'
         + '<span class="cmp-cost-seg is-base" style="width:' + aPct.toFixed(2) + '%"><i class="mono">' + esc(leftText) + "</i></span>"
         + '<span class="cmp-cost-seg is-cur" style="width:' + bPct.toFixed(2) + '%"><i class="mono">' + esc(rightText) + "</i></span>"
         + "</div>";
@@ -7651,7 +7753,9 @@
         + '<span class="cmp-cost-delta' + tone + '">' + esc(t("差异", "Diff")) + " " + esc(absText) + "</span>"
         + (rel ? '<span class="cmp-cost-rel mist">' + esc(rel) + "</span>" : "")
         + "</div>"
+        + '<div class="cmp-cost-vals"><span class="mono" title="' + esc(r.leftText) + '">' + esc(r.leftText) + '</span><span class="mono" title="' + esc(r.rightText) + '">' + esc(r.rightText) + "</span></div>"
         + costCardBar(r.av, r.bv, r.leftText, r.rightText)
+        + '<p class="cmp-cost-more">' + t("查看明细", "View detail") + "</p>"
         + "</button>";
     }).join("");
     var legendHtml = '<p class="cmp-shell-legend mist"><span class="cmp-dot is-base"></span>' + esc(leftName) + " · " + t("基准", "Base")
@@ -7663,7 +7767,6 @@
       + "</div></div>";
     var costBody = costView === "cards"
       ? '<div class="cmp-cost-grid">' + costCards + "</div>"
-        + '<p class="mist">' + t("点击卡片打开明细。", "Click a card to open the detail.") + "</p>"
       : chartPaper("", "cmp-cost", costOpt, 360)
         + '<p class="mist">' + t("点击柱形打开明细。", "Click a bar to open the detail.") + "</p>";
     var metricCards = rows.map(function (r) {
@@ -7704,8 +7807,7 @@
     var level2Shell = '<section class="cmp-shell cmp-shell-l2">'
       + '<div class="cmp-shell-head"><h3>' + t("第二级 · 成本模块", "Level 2 · Cost modules") + "</h3>" + legendHtml + "</div>"
       + costToggle + costBody + "</section>";
-    return '<header class="page-head"><div><h1>' + t("报价对比", "Quote Comparison") + "</h1></div></header>"
-      + picksShell
+    return picksShell
       + '<div class="cmp-stack">' + level1Shell + level2Shell + "</div>"
       + pickerOverlay();
   }
@@ -7830,8 +7932,7 @@
   function viewProfit() {
     var p = ensureProfitCmp();
     if (!p) {
-      return '<header class="page-head"><div><h1>' + t("项目表现", "Program Performance") + "</h1></div></header>"
-        + '<p class="empty">' + t("还没有项目。", "No projects yet.") + "</p>";
+      return '<p class="empty">' + t("还没有项目。", "No projects yet.") + "</p>";
     }
     S.projectId = p.id;
     var focusId = S.profitCmp.focus;
@@ -7849,7 +7950,7 @@
       projPick += '<div class="overlay" data-act="profit-pick-close"><div class="overlay-card pick-pop" role="dialog" aria-modal="true" aria-label="' + t("选择项目", "Select Project") + '"><h2>' + t("选择项目", "Select Project") + '</h2><div class="pick-list">' + items + "</div></div></div>";
     }
     if (!ready.length) {
-      return '<header class="page-head profit-head"><h1>' + t("项目表现", "Program Performance") + "</h1>" + projPick + "</header>"
+      return '<div class="profit-tabbar">' + projPick + "</div>"
         + '<p class="empty">' + t("这个项目还没有 Program Performance 结果。请推进到该阶段后再查看。", "No Program Performance result yet. Advance to that stage first.") + "</p>";
     }
     if (!S.ui) S.ui = {};
@@ -7864,8 +7965,9 @@
       return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="profit-page-tab" data-tab="' + pair[0] + '">' + esc(pair[1]) + "</button>";
     }).join("");
     var panel = pageTab === "cost" ? profitView(p, "cost") : profitView(p, "profit");
-    return '<header class="page-head profit-head"><h1>' + t("项目表现", "Program Performance") + "</h1>" + projPick + "</header>"
-      + '<div class="profit-deep"><div class="stage-tabs" role="tablist">' + tabBtns + "</div>" + panel + "</div>";
+    return '<div class="profit-deep"><div class="profit-tabbar"><div class="stage-tabs" role="tablist">' + tabBtns + "</div>"
+      + '<div class="profit-tabbar-acts">' + projPick + ppFoldActsHtml() + "</div></div>"
+      + panel + ppBackTopHtml() + "</div>";
   }
 
   function itemName(gate, id) {
@@ -8803,6 +8905,35 @@
       render();
       return;
     }
+    if (act === "pp-back-top") {
+      scrollPageTop();
+      return;
+    }
+    if (act === "pp-fold-all") {
+      if (!S.ui) S.ui = {};
+      var openAll = el.dataset.open === "1";
+      ppFoldKeys().forEach(function (foldKey) { S.ui[foldKey] = openAll; });
+      save();
+      render();
+      return;
+    }
+    if (act === "pp-jump") {
+      if (!S.ui) S.ui = {};
+      var jump = el.dataset.jump;
+      var spec = jump === "cm" ? { fold: "pp:unit", metric: "cmPct" }
+        : jump === "ebit" ? { fold: "pp:is", metric: "ebitPct" }
+          : { fold: "pp:cash", metric: "" };
+      if (ppOnCostTab()) {
+        if (S.view === "profit") S.ui.profitPageTab = "profit";
+        else S.tab = "profit";
+      }
+      S.ui[spec.fold] = true;
+      S.ui["pp:header"] = true;
+      S._ppJump = spec;
+      save();
+      render();
+      return;
+    }
     if (act === "add") {
       var kind = el.dataset.add;
       var f = bag(pid);
@@ -8906,10 +9037,10 @@
     if (!main || !scroll) return;
     var stale = [];
     Array.prototype.forEach.call(main.children, function (n) {
-      if (n.classList && n.classList.contains("section-tabs")) stale.push(n);
+      if (n.classList && (n.classList.contains("section-tabs") || n.classList.contains("section-tabs-block"))) stale.push(n);
     });
     stale.forEach(function (n) { n.remove(); });
-    var first = scroll.querySelector(".section-tabs");
+    var first = scroll.querySelector(".section-tabs-block") || scroll.querySelector(".section-tabs");
     if (first) main.insertBefore(first, scroll);
   }
   function captureScroll() {
@@ -8987,6 +9118,7 @@
       }
     }
     paintMotion();
+    bindPpSticky();
     /* After focus()/layout: browsers may still scrollIntoView — re-apply twice. */
     var boardJump = null;
     if (S.view === "board" && typeof S._boardJump === "number") {
@@ -8997,7 +9129,19 @@
     requestAnimationFrame(function () {
       restoreScroll(pos);
       if (boardJump != null) flashBoardLane(boardJump);
+      syncPpSticky();
+      syncPpBackTop();
+      runPpJump();
     });
+  }
+  function bindPpSticky() {
+    var pageEl = document.querySelector(".page");
+    if (!pageEl || pageEl._ppStickyBound) return;
+    pageEl._ppStickyBound = true;
+    pageEl.addEventListener("scroll", function () {
+      syncPpSticky();
+      syncPpBackTop();
+    }, { passive: true });
   }
   function bindCurveHover() {
     var box = document.querySelector(".curve-live");
