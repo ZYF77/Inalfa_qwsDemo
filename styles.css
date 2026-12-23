@@ -3290,18 +3290,18 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 .rail-legend ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--mist); }
 .rail-legend li { display: flex; align-items: center; gap: var(--s2); }
 .sw { flex: none; width: 22px; height: 14px; border-radius: 2px; border: 1px solid var(--line); }
-.sw-in { background: var(--cell-in); border-color: var(--cell-in-line); }
+.sw-in { background: #fff; border-color: var(--line); }
 .sw-calc { background: var(--cell-calc); }
 
-/* 填写区：可编辑浅蓝直角框；计算格中性灰，各 tab 不另开一套 */
+/* 填写区：可编辑白底直角框；计算格中性灰，各 tab 不另开一套 */
 .inws-main:not(.is-readonly) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):not(:disabled) {
-  background: var(--cell-in);
+  background: #fff;
   border: 1px solid var(--line);
   border-radius: 0;
 }
 .inws-main:not(.is-readonly) .sheet-table :is(input, select):not(:disabled) {
   border-radius: 0;
-  background: var(--cell-in);
+  background: #fff;
   border: 1px solid var(--line);
   box-shadow: none;
   min-height: 28px;
@@ -3309,7 +3309,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
 }
 .inws-main:not(.is-readonly) .sheet-table td:has(> input:not(:disabled)),
 .inws-main:not(.is-readonly) .sheet-table td:has(> select:not(:disabled)) {
-  background: var(--cell-in);
+  background: #fff;
   padding: 2px;
 }
 .inws-main .sheet-table .sticky,
@@ -3344,7 +3344,7 @@ html.side-dragging .side, html.side-dragging #app, html.side-dragging .inws-dock
   min-height: 28px;
 }
 .inws-main :is(input, select, textarea):focus-visible {
-  background: var(--cell-in);
+  background: #fff;
   border-color: var(--primary);
   outline: 1px solid var(--primary);
   outline-offset: 0;
