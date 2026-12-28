@@ -48,7 +48,11 @@
   };
   var KINDS = ["prep", "start", "s1", "pm1", "s2", "pm2", "profit", "quote"];
   var THEME_KEY = "qws-web-theme";
-  var THEME_DEF = "cobalt";
+  var THEME_DEF = "hrdash";
+  var THEME_SWITCH = false;
+  function isThemeName(name) {
+    return name === "paper" || name === "cobalt" || name === "hrdash";
+  }
   function themeColor(name, fallback) {
     var v = "";
     try { v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); } catch (e) { /* ignore */ }
@@ -59,17 +63,18 @@
   }
   function currentTheme() {
     var t = document.documentElement.getAttribute("data-theme");
-    return (t === "paper" || t === "cobalt") ? t : THEME_DEF;
+    return isThemeName(t) ? t : THEME_DEF;
   }
   function loadTheme() {
+    if (!THEME_SWITCH) return THEME_DEF;
     try {
       var s = localStorage.getItem(THEME_KEY);
-      if (s === "paper" || s === "cobalt") return s;
+      if (isThemeName(s)) return s;
     } catch (e) { /* ignore */ }
     return THEME_DEF;
   }
   function applyTheme(name) {
-    var t = name === "paper" ? "paper" : "cobalt";
+    var t = THEME_SWITCH && isThemeName(name) ? name : THEME_DEF;
     document.documentElement.setAttribute("data-theme", t);
     return t;
   }
@@ -276,6 +281,25 @@
     if (!r || (blank(r.qty) && blank(r.quote))) return null;
     var amort = String(r.toolType || "").indexOf("件价") >= 0 ? num(r.toolAmt) : 0;
     return num(r.qty) * num(r.quote) + amort;
+  }
+  function laborWeightedAvg(f, p, verId) {
+    if (!f) return null;
+    var b = bag(p.id, verId) || {};
+    var years = yearsFromBag(b);
+    var vol = volumeCalc(Object.assign({}, b.volume || {}, { years: years }));
+    var map = f.totalAssembly || {};
+    var sum = 0;
+    var w = 0;
+    years.forEach(function (y) {
+      if (blank(map[y])) return;
+      var wt = num(vol.internal && vol.internal[y]);
+      if (!(wt > 0)) wt = 1;
+      sum += num(map[y]) * wt;
+      w += wt;
+    });
+    if (w > 0) return sum / w;
+    var sample = parseFloat(f.sampleTotal);
+    return isNaN(sample) ? null : sample;
   }
   // 单件分钟 = Operators × Cycle Time in seconds / 60。
   function laborMinutes(o) {
@@ -501,6 +525,10 @@
         hit = true;
       });
       if (hit) return s;
+    }
+    if (meta.id === "labor") {
+      var avg = laborWeightedAvg(f, p, verId);
+      if (avg != null) return avg;
     }
     var sample = parseFloat(f.sampleTotal);
     if (!isNaN(sample)) return sample;
@@ -1083,6 +1111,15 @@
       col._wheelAcc = 0;
       return dir;
     }
+    lanes.addEventListener("mouseover", function (e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (!card || !lanes.contains(card)) return;
+      openCascade(card);
+    });
+    lanes.addEventListener("focusin", function (e) {
+      var card = e.target.closest && e.target.closest(".cascade-card");
+      if (card) openCascade(card);
+    });
     lanes.addEventListener("mouseout", function (e) {
       var card = e.target.closest && e.target.closest(".cascade-card");
       if (!card || !lanes.contains(card)) return;
@@ -1470,7 +1507,10 @@
       if (saved.defaultsEnCobalt !== 1) {
         saved.lang = "en";
         saved.defaultsEnCobalt = 1;
-        try { setTheme("cobalt"); } catch (eTheme) { /* ignore */ }
+      }
+      if (saved.defaultsHrDash !== 1) {
+        saved.defaultsHrDash = 1;
+        try { setTheme("hrdash"); } catch (eTheme) { /* ignore */ }
       }
       if (typeof saved.boardStage !== "number") saved.boardStage = null;
       if (!saved.todoTab) saved.todoTab = "open";
@@ -1833,6 +1873,8 @@
     var head = parts[0] || "home";
     if (head === "home") {
       S.view = "home";
+    } else if (head === "dash") {
+      S.view = "dash";
     } else if (head === "todo" || head === "board" || head === "flow" || head === "archive") {
       S.view = head === "flow" ? "board" : head;
       if (head === "flow") S._overlay = "flow";
@@ -1908,12 +1950,53 @@
     if (cur !== hash) location.hash = hash;
     else render();
   }
-  function onHash() { readHash(); clampCostTab(); save(); render(); }
+  function onHash() { readHash(); clampCostTab(); rememberTask(); save(); render(); }
+  function rememberTask() {
+    if (S.view !== "input" || S._inEmpty) return;
+    var p = project(S.projectId);
+    var stage = KIND[S.inputKind];
+    if (!p || stage == null || !hasQuotes(p)) return;
+    var ver = versionOf(p);
+    if (!ver || stage !== stageFor(p, ver) || externalOn(p.id, ver.id)) return;
+    var role = canonRole(S.role);
+    if (!S.recentTasks || typeof S.recentTasks !== "object") S.recentTasks = {};
+    var tab = activeTab(stage);
+    var list = (S.recentTasks[role] || []).filter(function (it) {
+      return !(it.pid === p.id && it.ver === ver.id && it.stage === stage && it.tab === tab);
+    });
+    list.unshift({ pid: p.id, ver: ver.id, stage: stage, tab: tab });
+    S.recentTasks[role] = list.slice(0, 8);
+  }
+  function recentTask() {
+    var list = (S.recentTasks && S.recentTasks[canonRole(S.role)]) || [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var it = list[i];
+      var p = it && project(it.pid);
+      if (!p) continue;
+      var ver = versionsOf(p).filter(function (v) { return v.id === it.ver; })[0];
+      if (!ver || stageFor(p, ver) !== it.stage || externalOn(p.id, ver.id)) continue;
+      var tabs = stageTabs(it.stage);
+      var tab = tabs.filter(function (x) { return x.id === it.tab; })[0];
+      if (!tab) continue;
+      var hash = tabHash(p.id, it.stage, it.tab, true);
+      var blocks = blocksFor(p.id, it.stage, ver.id);
+      var own = blocks.filter(function (b) { return b.href === hash; });
+      var scope = own.length ? own : blocks;
+      var gaps = scope.reduce(function (n, b) { return n + b.gaps.length; }, 0);
+      return {
+        p: p, ver: ver, stage: it.stage, hash: hash, gaps: gaps,
+        name: tabs.length > 1 || !blocks.length ? tab.label : taskName({ stage: it.stage, b: blocks[0] })
+      };
+    }
+    return null;
+  }
 
   function crumbs() {
     var parts = [];
     var p = S.projectId ? project(S.projectId) : null;
-    if (S.view === "home") parts = [t("首页", "Home")];
+    if (S.view === "home") parts = [t("工作台", "Workbench")];
+    else if (S.view === "dash") parts = [t("汇总看板", "Summary")];
     else if (S.view === "todo") parts = [t("我的任务", "My tasks")];
     else if (S.view === "board") parts = [t("总览", "Overview")];
     else if (S.view === "archive") parts = [t("项目档案", "Project Archive")];
@@ -1943,11 +2026,12 @@
       + '<div class="role-pop" role="menu">' + roleItems + "</div></div></div>";
     var langBtn = '<button type="button" class="btn btn-sm lang-toggle" data-act="lang" aria-label="' + t("切换语言", "Switch Language") + '">' + (isEn() ? "<b>EN</b> / 中" : "<b>中</b> / EN") + "</button>";
     var theme = currentTheme();
-    var themeUi = '<div class="theme-toggle" role="group" aria-label="' + t("主题", "Theme") + '">'
+    var themeUi = !THEME_SWITCH ? "" : '<div class="theme-toggle" role="group" aria-label="' + t("主题", "Theme") + '">'
+      + '<button type="button" class="theme-opt' + (theme === "hrdash" ? " is-on" : "") + '" data-act="theme" data-theme="hrdash" aria-pressed="' + (theme === "hrdash" ? "true" : "false") + '">' + t("浅色", "Light") + "</button>"
       + '<button type="button" class="theme-opt' + (theme === "paper" ? " is-on" : "") + '" data-act="theme" data-theme="paper" aria-pressed="' + (theme === "paper" ? "true" : "false") + '">' + t("简约", "Paper") + "</button>"
       + '<button type="button" class="theme-opt' + (theme === "cobalt" ? " is-on" : "") + '" data-act="theme" data-theme="cobalt" aria-pressed="' + (theme === "cobalt" ? "true" : "false") + '">' + t("科技蓝", "Cobalt") + "</button>"
       + "</div>";
-    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "") + (S.view === "archive" ? " page-arch" : "");
+    var pageCls = "page" + (S.view === "input" ? " page-input" : "") + (S.view === "board" ? " page-board" : "") + (S.view === "home" ? " page-home" : "") + (S.view === "dash" ? " page-dash" : "") + (S.view === "archive" ? " page-arch" : "");
     return ''
       + '<header class="topbar">'
       + crumbs()
@@ -1970,6 +2054,12 @@
       panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
       chev: '<path d="M9 6l6 6-6 6"/>',
       up: '<path d="M12 19V6"/><path d="M6.5 11.5L12 6l5.5 5.5"/>',
+      down: '<path d="M12 5v13"/><path d="M6.5 12.5L12 18l5.5-5.5"/>',
+      check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+      undo: '<path d="M7 8H4V5"/><path d="M4.6 8.2A8 8 0 1112 20"/>',
+      clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+      cal: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+      month: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16M8 14h3M13 14h3"/>',
       "m-vol": '<rect x="4" y="13" width="4.5" height="7" rx="1"/><rect x="9.75" y="9" width="4.5" height="11" rx="1"/><rect x="15.5" y="5" width="4.5" height="15" rx="1"/>',
       "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>',
       "m-cm": '<path d="M12 4a8 8 0 110 16 8 8 0 010-16z"/><path d="M12 4v8l6.5 3.8"/>',
@@ -1986,7 +2076,21 @@
       "m-reimb": '<path d="M7 8.5h10.5a2.5 2.5 0 010 5H9.5"/><path d="M9.5 13.5H7a2.5 2.5 0 010-5h1"/><path d="M14.5 6.5v11"/>',
       "m-pre": '<path d="M5 19V8.5L12 4l7 4.5V19"/><path d="M9.5 19v-5.5h5V19"/>',
       "m-cons": '<path d="M8 5.5h8l1.5 3.5H6.5L8 5.5z"/><path d="M6.5 9h11v9.5a2 2 0 01-2 2h-7a2 2 0 01-2-2V9z"/><path d="M10 13h4"/>',
-      "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>'
+      "m-price": '<path d="M12.5 4.5l7 7-7.8 7.8a2 2 0 01-2.8 0L4.2 14.6a2 2 0 010-2.8L12.5 4.5z"/><circle cx="15.2" cy="8.8" r="1.2"/>',
+      "r-pm": '<rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V3.5h6v1M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
+      "r-bd": '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5a1 1 0 011-1h4a1 1 0 011 1v2M3.5 12.5h17M11 12.5v2h2v-2"/>',
+      "r-finance": '<path d="M4 9.5L12 4.5l8 5H4z"/><path d="M6.5 9.5v7M10 9.5v7M14 9.5v7M17.5 9.5v7M4 19.5h16"/>',
+      "r-quality": '<path d="M12 3.5l7 2.8v5.2c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.3l7-2.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
+      "r-sdt": '<path d="M4 20L20 4v16H4z"/><path d="M12.5 16.5H16.5v-4z"/>',
+      "r-purchase": '<path d="M3.5 4.5h2.2l2.2 10.5h10l2-7.5H6.4"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/>',
+      "r-scm": '<rect x="3" y="6.5" width="11" height="10" rx="1.2"/><path d="M14 10h3.5l3 3.5v3H14"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+      "r-tooling": '<path d="M14.5 6.5a4 4 0 015-2l-2.6 2.6.4 2.1 2.1.4L22 7a4 4 0 01-5.6 4.6L8.2 19.8a2 2 0 01-2.8-2.8l8.2-8.2a4 4 0 01.9-2.3z"/>',
+      "r-engineering": '<path d="M9.5 18h5M10.5 21h3"/><path d="M9 15a6 6 0 116 0c-.6.5-1 1.2-1 2v1h-4v-1c0-.8-.4-1.5-1-2z"/>',
+      "r-operations": '<path d="M3.5 20V10.5l5 3v-3l5 3V5h5l2 15h-17z"/><path d="M7 17h2M12 17h2"/>',
+      "r-ame": '<circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.6 2.3 2.7-.8.4 2.8 2.8.4-.8 2.7 2.3 1.6-2.3 1.6.8 2.7-2.8.4-.4 2.8-2.7-.8L12 21.5l-1.6-2.3-2.7.8-.4-2.8-2.8-.4.8-2.7L3 12.5l2.3-1.6-.8-2.7 2.8-.4.4-2.8 2.7.8L12 3.5z"/>',
+      "r-ce": '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      "chev-up": '<path d="M6 15l6-6 6 6"/>'
     }[name] || "";
     return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   }
@@ -2070,7 +2174,15 @@
     if (kind === "s2") return "";
     return "";
   }
-  function gapText(g) { return isEn() && GAP_EN[g] ? GAP_EN[g] : g; }
+  function gapText(g) {
+    if (!isEn()) return g;
+    if (GAP_EN[g]) return GAP_EN[g];
+    var byName = function (x) { return x.name === g; };
+    var role = Q.roles.filter(byName)[0];
+    if (role) return roleName(role.id);
+    var item = Q.pm1Items.filter(byName)[0] || Q.costModules.filter(byName)[0];
+    return item ? itemLabel(item) : g;
+  }
   var GROUP_EN = { "一般信息": "General information", "关键日期": "Key dates", "产品开发": "Product development", "供应链": "Supply chain", "材料前提": "Material assumptions", "财务": "Financial" };
   function groupName(g) { return isEn() && GROUP_EN[g] ? GROUP_EN[g] : g; }
   var SHIP_EN = { "进项运费": "Inbound freight", "出项运费": "Outbound freight", "包装": "Packaging", "料架": "Racks", "包装与料架": "Packaging and racks" };
@@ -2153,7 +2265,8 @@
     return null;
   }
   function topSpec(key) {
-    if (key === "home") return { label: t("首页", "Home"), hash: "#/home" };
+    if (key === "home") return { label: t("工作台", "Workbench"), hash: "#/home" };
+    if (key === "dash") return { label: t("汇总看板", "Summary"), hash: "#/dash" };
     if (key === "todo") return { label: t("我的任务", "My tasks"), hash: "#/todo" };
     if (key === "board") return { label: t("总览", "Overview"), hash: "#/board" };
     if (key === "archive") return { label: t("项目档案", "Project Archive"), hash: "#/archive" };
@@ -2221,8 +2334,9 @@
   function sideHtml() {
     var view = S.view;
     var trail = view === "home" ? "home"
-      : (view === "input" || view === "todo") ? "todo"
-        : (view === "project" ? "board" : view);
+      : view === "dash" ? "dash"
+        : (view === "input" || view === "todo") ? "todo"
+          : (view === "project" ? "board" : view);
     function top(key, ico_, extra) {
       var spec = topSpec(key);
       var on = trail === key;
@@ -2232,6 +2346,7 @@
     var todoBadge = nTodo ? '<span class="side-badge mono">' + nTodo + "</span>" : "";
     return '<ul class="side-list">'
       + "<li>" + top("home", "home") + "</li>"
+      + "<li>" + top("dash", "profit") + "</li>"
       + "<li>" + top("todo", "todo", todoBadge) + "</li>"
       + "<li>" + top("board", "board") + "</li>"
       + "<li>" + top("archive", "archive") + "</li>"
@@ -2511,7 +2626,7 @@
   }
   function todoRowFields(it, bucket) {
     var person = assignLabel(bag(it.p.id).assign[it.b ? it.b.role : it.role], roleName(it.b ? it.b.role : it.role));
-    var title = it.b ? it.b.name : it.name;
+    var title = it.b ? taskName(it) : it.name;
     var href = it.b ? it.b.href : it.href;
     var detail = it.b
       ? (String(it.ver.label || "") + " · " + String(title || "") + " · " + gapPhrase(it.b.gaps))
@@ -2711,7 +2826,13 @@
       + '<span class="todo-status">' + todoColHead("status", t("状态", "Status"), allRows) + "</span>"
       + "</div>";
     var matched = allRows.filter(function (row) {
-      if (filter && row.bucket !== filter) return false;
+      if (filter === "due") {
+        if (row.bucket !== "open") return false;
+        var dk = dueKind(row.it.p.due);
+        if (dk !== "near" && dk !== "over") return false;
+      } else if (filter === "closed") {
+        if (row.bucket !== "done" && row.bucket !== "downstream") return false;
+      } else if (filter && row.bucket !== filter) return false;
       return todoColPass(row.fields);
     });
     matched = todoApplySort(matched);
@@ -2725,8 +2846,8 @@
     var list = slice.map(function (row) { return todoCard(row.fields); }).join("");
     var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
     var body = '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div>";
-    return chips
-      + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages, pageSize) + "</div>";
+    return '<div class="list-shell">' + chips
+      + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages, pageSize) + "</div></div>";
   }
   function boardStats() {
     var quotedN = 0;
@@ -2943,355 +3064,363 @@
       return 0;
     });
   }
+  function parseDay(raw) {
+    var s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return "";
+    /* Prep dates are dd/mm/yyyy. */
+    var d = Number(m[1]);
+    var mo = Number(m[2]);
+    var y = Number(m[3]);
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return "";
+    return dt.toISOString().slice(0, 10);
+  }
+  function myAssigned(p) {
+    var b = bag(p.id);
+    if (!b || !b.assign) return false;
+    return assignIds(b.assign[canonRole(S.role)]).length > 0;
+  }
+  function seedForRole(list) {
+    var role = canonRole(S.role);
+    return (list || []).filter(function (it) { return it && canonRole(it.role) === role; });
+  }
+  function workbenchBuckets() {
+    var open = todoItems();
+    var seeds = seedTodoBuckets();
+    var done = seedForRole(seeds.done).concat(seedForRole(seeds.downstream));
+    var returned = seedForRole(seeds.returned);
+    var due = open.filter(function (it) {
+      var k = dueKind(it.p.due);
+      return k === "near" || k === "over";
+    });
+    return { open: open, done: done, returned: returned, due: due };
+  }
+  function taskStart(p) {
+    var b = bag(p.id) || {};
+    return parseDay(b.prep && b.prep.kickoff) || TODAY;
+  }
+  function dayMs(day) { return Date.parse(day + "T00:00:00Z"); }
+  function addDays(day, n) { return new Date(dayMs(day) + n * 86400000).toISOString().slice(0, 10); }
+  function weekStart(day) { return addDays(day, -((new Date(dayMs(day)).getUTCDay() + 6) % 7)); }
+  function monthCells(ym) {
+    var first = ym + "-01";
+    var y = parseInt(ym.slice(0, 4), 10);
+    var m = parseInt(ym.slice(5, 7), 10);
+    var last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    var cells = [];
+    var d = weekStart(first);
+    var end = addDays(weekStart(last), 6);
+    while (d <= end) { cells.push(d); d = addDays(d, 1); }
+    return cells;
+  }
+  function schedAnchor() {
+    var a = S.ui && S.ui.schedAnchor;
+    return /^\d{4}-\d{2}-\d{2}$/.test(a || "") ? a : TODAY;
+  }
+  function schedView() { return S.ui && S.ui.schedView === "week" ? "week" : "month"; }
+  function schedKey(it) { return it.p.id + ":" + it.b.id; }
+  function taskName(it) {
+    var meta = it.stage === 4 ? Q.costModules.filter(function (m) { return m.id === it.b.id; })[0] : null;
+    if (meta) return modName(meta);
+    if (!isEn()) return it.b.name;
+    var en = { assign: "Roles", pm1: "PM Gate 1", pm2: "PM Gate 2", quote: "Confirm quotation" };
+    return en[it.b.id] || groupName(it.b.name);
+  }
+  function schedTone(due) { return "is-" + dueKind(due); }
+  function schedShort(day) { return Number(day.slice(5, 7)) + "/" + Number(day.slice(8, 10)); }
+  function schedChip(it) {
+    var label = it.p.short + " · " + taskName(it);
+    return '<button type="button" class="wb-chip ' + schedTone(it.p.due) + '" data-act="sched-task" data-task="' + esc(schedKey(it)) + '"><span>' + esc(label) + "</span></button>";
+  }
+  function schedMonthGrid(open, anchor) {
+    var ym = anchor.slice(0, 7);
+    var byDay = {};
+    open.forEach(function (it) {
+      var d = it.p.due || "";
+      if (!d) return;
+      (byDay[d] = byDay[d] || []).push(it);
+    });
+    var week = isEn() ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    return '<div class="wb-cal-head">' + week.map(function (w) { return "<span>" + w + "</span>"; }).join("") + "</div>"
+      + '<div class="wb-month-grid">' + monthCells(ym).map(function (day) {
+        var list = byDay[day] || [];
+        var cls = "wb-day" + (day === TODAY ? " is-today" : "") + (day.slice(0, 7) !== ym ? " is-out" : "");
+        var more = list.length - 2;
+        return '<div class="' + cls + '" data-day="' + day + '">'
+          + '<span class="wb-day-num">' + Number(day.slice(8, 10)) + "</span>"
+          + (list.length ? '<div class="wb-day-list">' + list.slice(0, 2).map(schedChip).join("")
+            + (more > 0 ? '<button type="button" class="wb-more" data-act="sched-list" data-day="' + day + '">+' + more + "</button>" : "") + "</div>"
+            + '<button type="button" class="wb-day-count ' + schedTone(day) + '" data-act="sched-list" data-day="' + day + '" aria-label="' + esc(day + " · " + list.length) + '">' + list.length + "</button>" : "")
+          + "</div>";
+      }).join("") + "</div>";
+  }
+  function schedWeekGrid(open, anchor) {
+    var from = weekStart(anchor);
+    var days = [];
+    var i;
+    for (i = 0; i < 7; i++) days.push(addDays(from, i));
+    var to = days[6];
+    var week = isEn() ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    var groups = {};
+    var rows = [];
+    open.forEach(function (it) {
+      var due = it.p.due || "";
+      if (!due) return;
+      var g = groups[it.p.id];
+      if (!g) {
+        var start = taskStart(it.p);
+        if (start > due) start = due;
+        g = groups[it.p.id] = { p: it.p, start: start, due: due, items: [] };
+        rows.push(g);
+      }
+      g.items.push(it);
+    });
+    rows = rows.filter(function (g) { return g.start <= to && g.due >= from; });
+    rows.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+    var head = '<div class="wb-cal-head wb-week-head">' + days.map(function (d, k) {
+      return '<span class="' + (d === TODAY ? "is-today" : "") + '"><small>' + week[k] + '</small><b class="wb-day-num">' + Number(d.slice(8, 10)) + "</b></span>";
+    }).join("") + "</div>";
+    var cols = '<div class="wb-week-cols" aria-hidden="true">' + days.map(function (d) { return '<i class="' + (d === TODAY ? "is-today" : "") + '"></i>'; }).join("") + "</div>";
+    var bars = rows.map(function (g) {
+      var a = g.start < from ? 0 : Math.round((dayMs(g.start) - dayMs(from)) / 86400000);
+      var b = g.due > to ? 6 : Math.round((dayMs(g.due) - dayMs(from)) / 86400000);
+      var n = g.items.length;
+      var label = g.p.short + " · " + (n > 1 ? t(n + " 项任务", n + " tasks") : taskName(g.items[0]));
+      var act = n > 1 ? 'data-act="sched-list" data-pid="' + esc(g.p.id) + '"' : 'data-act="sched-task" data-task="' + esc(schedKey(g.items[0])) + '"';
+      var cls = "wb-chip wb-week-bar " + schedTone(g.due) + (g.start < from ? " cut-l" : "") + (g.due > to ? " cut-r" : "") + (b - a < 2 ? " is-short" : "");
+      return '<div class="wb-week-row"><button type="button" class="' + cls + '" ' + act + ' style="grid-column:' + (a + 1) + " / " + (b + 2) + '">'
+        + "<span>" + esc(label) + '</span><em class="mono">' + schedShort(g.start) + " – " + schedShort(g.due) + "</em></button></div>";
+    }).join("");
+    return head + '<div class="wb-week-body">' + cols
+      + (bars || '<p class="empty wb-week-empty">' + t("这一周没有进行中的任务。", "No tasks in progress this week.") + "</p>") + "</div>";
+  }
+  function schedCalendar(open) {
+    var anchor = schedAnchor();
+    var view = schedView();
+    var isWeek = view === "week";
+    var shown = isWeek ? addDays(weekStart(anchor), 3) : anchor;
+    var y = shown.slice(0, 4);
+    var m = Number(shown.slice(5, 7));
+    var monthEn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1];
+    var title = (isEn() ? monthEn : m + " 月") + ' <small>' + y + "</small>";
+    var range = isWeek ? '<span class="wb-cal-range mono">' + schedShort(weekStart(anchor)) + " – " + schedShort(addDays(weekStart(anchor), 6)) + "</span>" : "";
+    var prevL = isWeek ? t("上一周", "Previous week") : t("上个月", "Previous month");
+    var nextL = isWeek ? t("下一周", "Next week") : t("下个月", "Next month");
+    function legend(tone, label) { return '<span class="wb-legend-item ' + tone + '"><i></i>' + label + "</span>"; }
+    function seg(id, label) {
+      var on = view === id;
+      return '<button type="button" class="seg-btn' + (on ? " is-on" : "") + '" data-act="sched-view" data-view="' + id + '" aria-pressed="' + on + '">' + label + "</button>";
+    }
+    return '<div class="wb-cal-bar">'
+      + '<div class="wb-cal-nav"><span class="wb-cal-step">'
+      + '<button type="button" class="is-prev" data-act="sched-step" data-dir="-1" aria-label="' + esc(prevL) + '">' + ico("chev") + "</button>"
+      + '<button type="button" data-act="sched-step" data-dir="1" aria-label="' + esc(nextL) + '">' + ico("chev") + "</button></span>"
+      + '<button type="button" class="wb-cal-today" data-act="sched-today">' + t("今天", "Today") + "</button></div>"
+      + '<h3 class="wb-cal-title">' + title + range + "</h3>"
+      + '<div class="wb-cal-tools"><span class="wb-legend">'
+      + legend("is-over", t("已超期", "Overdue")) + legend("is-near", t("临近", "Due soon")) + legend("is-far", t("还早", "On track"))
+      + '</span><span class="seg-toggle wb-cal-seg" role="group" aria-label="' + esc(t("日程视图", "Schedule view")) + '">'
+      + seg("month", t("月", "Month")) + seg("week", t("周", "Week")) + "</span></div></div>"
+      + (isWeek ? schedWeekGrid(open, anchor) : schedMonthGrid(open, anchor))
+      + '<div class="wb-day-pop" role="dialog" hidden></div>';
+  }
+  function wbKpiBtn(opts) {
+    var attrs = opts.bucket
+      ? ' data-act="wb-todo" data-bucket="' + opts.bucket + '"'
+      : ' data-act="go" data-hash="' + opts.hash + '"';
+    return '<button type="button" class="kpi kpi-' + opts.tone + '"' + attrs + ">"
+      + '<span class="kpi-ico">' + ico(opts.ico) + "</span>"
+      + '<span class="kpi-copy"><span class="mist">' + esc(opts.label) + '</span><span class="mono">' + esc(String(opts.n)) + "</span></span></button>";
+  }
   function viewHome() {
-    var stats = boardStats();
-    var pending = todoItems();
-    var unread = unreadProjects();
-    var activeN = Q.projects.filter(function (p) { return !isArchivedProject(p); }).length;
-    var open = Q.projects.filter(function (p) { return hasQuotes(p) && !quoteSettled(p); });
-    var farN = 0;
-    var nearN = 0;
-    var overN = 0;
-    open.forEach(function (p) {
-      var kind = dueKind(p.due);
-      if (kind === "over") overN += 1;
-      else if (kind === "near") nearN += 1;
-      else farN += 1;
+    if (!S.ui) S.ui = {};
+    var tab = S.ui.homeTab === "schedule" ? "schedule" : "overview";
+    var bk = workbenchBuckets();
+    var mine = Q.projects.filter(function (p) { return hasQuotes(p) && myAssigned(p); });
+    var yearNow = String(TODAY).slice(0, 4);
+    var monthNow = String(TODAY).slice(0, 7);
+    var monthN = 0;
+    var yearN = 0;
+    var openN = 0;
+    mine.forEach(function (p) {
+      var start = taskStart(p);
+      if (start.slice(0, 7) === monthNow) monthN += 1;
+      if (start.slice(0, 4) === yearNow) yearN += 1;
+      if (!quoteSettled(p) && !isArchivedProject(p)) openN += 1;
     });
-    var yearNow = parseInt(String(TODAY).slice(0, 4), 10);
-    var pipeN = 0;
-    var pipeSum = 0;
-    var yearHit = false;
-    var yearNowSum = 0;
-    var yearMap = {};
-    var byCust = {};
-    Q.projects.forEach(function (p) {
-      var vol = homeVolume(p);
-      var amt = homePipe(p);
-      if (vol) {
-        yearHit = true;
-        vol.years.forEach(function (y) {
-          yearMap[y] = (yearMap[y] || 0) + num(vol.c.revenue && vol.c.revenue[y]);
-        });
-        yearNowSum += num(vol.c.revenue && vol.c.revenue[yearNow]);
-      }
-      if (amt == null) return;
-      pipeN += 1;
-      pipeSum += amt;
-      if (!(amt > 0)) return;
-      var name = customerOf(p);
-      if (!byCust[name]) byCust[name] = { amt: 0, n: 0, internal: 0, hasInternal: false, dso: [] };
-      var row = byCust[name];
-      row.amt += amt;
-      row.n += 1;
-      if (vol) {
-        row.internal += num(vol.c.internalTotal);
-        row.hasInternal = true;
-      }
-      row.dso.push(homePrepDso(p, vol));
-    });
+    var cards = wbKpiBtn({ label: t("待办", "To do"), n: bk.open.length, tone: "amber", ico: "todo", bucket: "open" })
+      + wbKpiBtn({ label: t("已办", "Done"), n: bk.done.length, tone: "green", ico: "check", bucket: "closed" })
+      + wbKpiBtn({ label: t("未办", "Returned"), n: bk.returned.length, tone: "risk", ico: "undo", bucket: "returned" })
+      + wbKpiBtn({ label: t("即将到期", "Due soon"), n: bk.due.length, tone: "amber", ico: "clock", bucket: "due" });
+    var rt = recentTask();
+    var recentLabel = t("最近任务", "Recent task");
+    var recentIcon = '<span class="kpi-ico">' + ico("fill") + "</span>";
+    var recent;
+    if (rt) {
+      var rtName = rt.p.short + " · " + rt.name;
+      var rtState = rt.gaps ? t("还缺 " + rt.gaps + " 项", rt.gaps + " missing") : t("待推进", "Ready");
+      var rtTip = t("继续处理：", "Continue: ") + rtName + " · " + stageLabel(Q.stages[rt.stage]) + " · " + rtState + (rt.p.due ? " · " + rt.p.due : "");
+      recent = '<button type="button" class="kpi kpi-green wb-recent" data-act="resume-task" data-hash="' + esc(rt.hash) + '" data-ver="' + esc(rt.ver.id) + '" title="' + esc(rtTip) + '" aria-label="' + esc(rtTip) + '">'
+        + recentIcon + '<span class="kpi-copy"><span class="mist">' + esc(recentLabel + " · " + rtState) + '</span><span class="wb-recent-name">' + esc(rtName) + "</span></span></button>";
+    } else {
+      recent = '<div class="kpi kpi-stone wb-recent is-empty" title="' + esc(t("打开一项任务后，可以在这里接着处理。", "Open a task and you can pick it up again here.")) + '">'
+        + recentIcon + '<span class="kpi-copy"><span class="mist">' + esc(recentLabel) + '</span><span class="wb-recent-name">' + t("暂无", "None yet") + "</span></span></div>";
+    }
+    var proj = wbKpiBtn({ label: t("本月我的项目", "My projects this month"), n: monthN, tone: "stone", ico: "month", hash: "#/archive" })
+      + wbKpiBtn({ label: t("本年我的项目", "My projects this year"), n: yearN, tone: "stone", ico: "cal", hash: "#/archive" })
+      + wbKpiBtn({ label: t("当前未完项目", "My open projects"), n: openN, tone: "green", ico: "board", hash: "#/board" })
+      + recent;
+    var kpiShell = '<section class="list-shell wb-kpi-shell"><div class="kpi-row home-kpis wb-kpis" role="group" aria-label="' + esc(t("我的任务与项目", "My tasks and projects")) + '">' + cards + proj + "</div></section>";
+    var tabs = '<div class="stage-tabs" role="tablist" aria-label="' + esc(t("工作台页签", "Workbench tabs")) + '">'
+      + '<button type="button" class="stage-tab' + (tab === "overview" ? " is-on" : "") + '" data-act="home-tab" data-tab="overview" role="tab">' + t("概览", "Overview") + "</button>"
+      + '<button type="button" class="stage-tab' + (tab === "schedule" ? " is-on" : "") + '" data-act="home-tab" data-tab="schedule" role="tab">Schedule</button>'
+      + "</div>";
+    var body = "";
+    if (tab === "schedule") {
+      body = bk.open.length
+        ? '<section class="list-shell wb-schedule" aria-label="' + esc(t("未完成任务日程", "Open task schedule")) + '">' + schedCalendar(bk.open) + "</section>"
+        : '<section class="list-shell"><h3>' + t("未完成任务日程", "Open task schedule") + '</h3><p class="empty">' + t("当前没有未完成任务。", "No open tasks.") + "</p></section>";
+    } else {
+      var preview = bk.open.slice(0, 6);
+      body = '<section class="list-shell"><h3>' + t("我的待办", "My open tasks") + "</h3>"
+        + (preview.length ? '<ul class="wb-todo">' + preview.map(function (it) {
+          return '<li><button type="button" class="wb-todo-row" data-act="go" data-hash="' + esc(it.b.href) + '">'
+            + "<span><b>" + esc(it.p.short) + "</b> · " + esc(taskName(it))
+            + '<span class="mist"> · ' + esc(stageShort(Q.stages[it.stage])) + "</span></span>"
+            + dueBadge(it.p.due, true, false) + "</button></li>";
+        }).join("") + "</ul>" : '<p class="empty">' + t("当前没有待办。", "Nothing waiting.") + "</p>")
+        + '<p><button type="button" class="btn btn-sm" data-act="go" data-hash="#/todo">' + t("打开我的任务总表", "Open my task list") + "</button></p></section>";
+    }
+    return '<div class="home-root wb-root">' + kpiShell + tabs + body + "</div>";
+  }
+  function viewDash() {
+    var open = Q.projects.filter(function (p) { return hasQuotes(p) && !quoteSettled(p) && !isArchivedProject(p); });
+    var dueRisk = 0;
+    var delayN = 0;
     var belowN = 0;
-    var floor = 11;
-    var ebitRows = [];
-    var profitRisk = [];
+    var aboveN = 0;
+    var yearN = 0;
+    var yearNow = String(TODAY).slice(0, 4);
+    Q.projects.forEach(function (p) {
+      var start = taskStart(p);
+      if ((p.due && String(p.due).slice(0, 4) === yearNow) || start.slice(0, 4) === yearNow) yearN += 1;
+    });
+    open.forEach(function (p) {
+      var k = dueKind(p.due);
+      if (k === "near" || k === "over") dueRisk += 1;
+      if (k === "over") delayN += 1;
+    });
     Q.projects.forEach(function (p) {
       var pr = homeProfit(p);
       if (!pr) return;
       var fl = Number(pr.floor) || 11;
-      floor = fl;
       var ebit = num(pr.ebit);
-      var warn = ebit < fl;
-      if (warn) {
-        belowN += 1;
-        profitRisk.push({ p: p, ebit: ebit, text: String(pr.ebit) + "%" });
-      }
-      ebitRows.push({ name: p.short || p.id, ebit: ebit, warn: warn, text: String(pr.ebit) + "%" });
+      if (ebit < fl) belowN += 1;
+      else aboveN += 1;
     });
-    var pipeNote = pipeN + t(" 个项目已有量价", " projects priced");
-    var kpis = '<div class="kpi-row home-kpis" role="group" aria-label="' + esc(t("摘要", "Summary")) + '">'
-      + statKpi(t("在办项目", "Active Projects"), activeN, "stone", "")
-      + statKpi(t("当年预计收入", "Forecast This Year"), yearHit ? thou(Math.round(yearNowSum)) : "—", "green", "")
-      + statKpi(t("全周期管线", "Full Pipeline"), pipeN ? thou(Math.round(pipeSum)) : "—", "rust", "", "", pipeNote)
-      + statKpi(t("交期风险", "Due Risk"), nearN + overN, "amber", "", nearN + overN ? "is-near" : "")
-      + statKpi(t("低于盈利底线", "Below Floor"), belowN, "risk", "", belowN ? "num-risk" : "")
-      + statKpi(t("已报价", "Quoted"), stats.quotedN, "green", "")
+    var doneN = Q.projects.filter(function (p) { return quoteSettled(p) || isArchivedProject(p); }).length;
+    function kpi(label, n, tone) {
+      return '<article class="kpi kpi-' + tone + '"><div class="mist">' + esc(label) + '</div><div class="mono">' + esc(String(n)) + "</div></article>";
+    }
+    var cards = '<div class="kpi-row dash-kpis" role="group" aria-label="' + esc(t("汇总数量", "Summary counts")) + '">'
+      + kpi(t("交期风险", "Due risk"), dueRisk, "amber")
+      + kpi(t("低于利润底线", "Below floor"), belowN, "risk")
+      + kpi(t("高于利润底线", "Above floor"), aboveN, "green")
+      + kpi(t("当年全部项目", "Projects this year"), yearN, "stone")
+      + kpi(t("当前在途", "In progress"), open.length, "green")
+      + kpi(t("已办完", "Completed"), doneN, "stone")
+      + kpi(t("项目延期", "Delayed"), delayN, "risk")
       + "</div>";
-    var dueTitle = t("交期风险", "Due Risk");
-    var risk = [];
-    var seenRisk = {};
-    function addRisk(p, kind, label, rank, sub) {
-      if (!p || seenRisk[p.id]) return;
-      seenRisk[p.id] = true;
-      risk.push({ p: p, kind: kind, label: label, rank: rank, sub: sub });
-    }
-    function dueSort(due) {
-      var d = Date.parse(String(due || "") + "T00:00:00Z");
-      return isNaN(d) ? 0 : d;
-    }
-    open.forEach(function (p) {
-      var kind = dueKind(p.due);
-      if (kind !== "over" && kind !== "near") return;
-      addRisk(p, kind, p.due || "—", kind === "over" ? 0 : 1, dueSort(p.due));
+    if (!S.ui) S.ui = {};
+    var byCust = {};
+    Q.projects.forEach(function (p) {
+      var name = customerOf(p);
+      if (!byCust[name]) byCust[name] = 0;
+      byCust[name] += 1;
     });
-    profitRisk.sort(function (a, b) { return a.ebit - b.ebit; });
-    profitRisk.forEach(function (r) {
-      addRisk(r.p, "ebit", "EBIT " + r.text, 2, r.ebit);
+    var custAsc = !!S.ui.dashCustAsc;
+    var custRows = Object.keys(byCust).sort(function (a, b) {
+      if (byCust[a] !== byCust[b]) return custAsc ? byCust[a] - byCust[b] : byCust[b] - byCust[a];
+      if (a === b) return 0;
+      if (custAsc) return a > b ? -1 : 1;
+      return a < b ? -1 : 1;
     });
-    risk.sort(function (a, b) {
-      if (a.rank !== b.rank) return a.rank - b.rank;
-      return a.sub - b.sub;
+    var maxCust = custRows.reduce(function (m, k) { return Math.max(m, byCust[k]); }, 1);
+    var sortLabel = custAsc ? t("少到多", "Low to high") : t("多到少", "High to low");
+    function dashProjLine(p) {
+      var ver = latestVer(p);
+      var stage = hasQuotes(p) ? stageLabel(Q.stages[liveStage(p)]) : t("尚未建报价", "No quotation yet");
+      return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b>"
+        + '<span class="mist">' + esc((ver && ver.label) || "—") + " · " + esc(stage) + "</span></button></li>";
+    }
+    var custPick = S.ui.dashCust || "";
+    var custHtml = '<section class="list-shell dash-cust-shell"><div class="dash-cust-head"><h3>' + t("客户项目数", "Projects by customer") + "</h3>"
+      + '<button type="button" class="dash-sort" data-act="dash-cust-sort" aria-pressed="' + (custAsc ? "true" : "false") + '" title="' + esc(sortLabel) + '">'
+      + ico(custAsc ? "up" : "down") + "<span>" + esc(sortLabel) + "</span></button></div>"
+      + '<ul class="dash-cust">'
+      + custRows.map(function (name) {
+        var n = byCust[name];
+        var pct = Math.round(n / maxCust * 100);
+        var openCust = custPick === name;
+        var kids = openCust ? Q.projects.filter(function (p) { return customerOf(p) === name; }) : [];
+        return '<li class="' + (openCust ? " is-open" : "") + '"><button type="button" class="dash-cust-row" data-act="dash-cust" data-cust="' + esc(name) + '"><span>' + esc(name) + '</span><i style="width:' + pct + '%"></i><b class="mono">' + n + "</b></button>"
+          + (openCust ? '<ul class="dash-drill">' + kids.map(dashProjLine).join("") + "</ul>" : "")
+          + "</li>";
+      }).join("") + "</ul></section>";
+    var posHtml = '<section class="list-shell"><div class="dash-cust-head"><h3>' + t("报价位置", "Quote position") + "</h3></div>"
+      + '<ul class="dash-pos dash-pos-scroll">'
+      + (open.length ? open.map(function (p) {
+        return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b><span class=\"mist\">"
+          + esc(stageLabel(Q.stages[liveStage(p)])) + "</span></button></li>";
+      }).join("") : '<li class="empty">' + t("当前没有在途项目。", "No open projects.") + "</li>")
+      + "</ul></section>";
+    var won = 0;
+    var lost = 0;
+    var nom = 0;
+    var unnom = 0;
+    Q.projects.forEach(function (p) {
+      if (externalOf(p)) won += 1;
+      else lost += 1;
+      var b = bag(p.id) || {};
+      if (b.prep && b.prep.nomination) nom += 1;
+      else unnom += 1;
     });
-    var riskShow = risk.slice(0, 5);
-    var dueList = riskShow.length ? '<ol class="home-due-list">' + riskShow.map(function (r) {
-      return '<li class="is-' + r.kind + '"><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(r.p.id) + '">'
-        + '<span class="proj">' + esc(r.p.short) + '</span><span class="mono">' + esc(r.label) + "</span></button></li>";
-    }).join("") + "</ol>" : "";
-    var dueBody = "";
-    if (open.length) {
-      var dueSlices = [
-        { name: t("正常", "On track"), n: farN, color: chartMute() },
-        { name: t("7 天内临期", "Due in 7 days"), n: nearN, color: themeColor("--pending-ink", "#8A5A2B") },
-        { name: t("已过期", "Overdue"), n: overN, color: chartRisk() }
-      ].filter(function (s) { return s.n > 0; });
-      var dueStroke = chartBg();
-      var dueOpt = {
-        color: dueSlices.map(function (s) { return s.color; }),
-        title: {
-          text: String(open.length),
-          subtext: t("未结案", "Open"),
-          left: "center",
-          top: "34%",
-          textStyle: { color: chartInk(), fontSize: 26, fontFamily: monoFont(), fontWeight: 600 },
-          subtextStyle: { color: chartMist(), fontSize: 12, fontFamily: chartFont() },
-          itemGap: 2
-        },
-        tooltip: Object.assign({ trigger: "item", confine: true, formatter: countTip }, chartTip()),
-        legend: Object.assign({ selectedMode: false }, chartLegend(dueSlices.map(function (s) { return s.name; }))),
-        series: [{
-          type: "pie",
-          radius: ["52%", "74%"],
-          center: ["50%", "42%"],
-          label: { show: false },
-          itemStyle: { borderColor: dueStroke, borderWidth: 2 },
-          data: dueSlices.map(function (s) {
-            return { name: s.name, value: s.n, itemStyle: { color: s.color, borderColor: dueStroke, borderWidth: 2 } };
-          })
-        }]
-      };
-      dueBody += putChart("home-due", dueOpt, 210);
+    var resultPick = S.ui.dashResult || "";
+    function resultBtn(id, label, n, tone) {
+      return '<button type="button" class="kpi kpi-' + tone + (resultPick === id ? " is-on" : "") + '" data-act="dash-result" data-result="' + id + '"><div class="mist">' + esc(label) + '</div><div class="mono">' + esc(String(n)) + "</div></button>";
     }
-    dueBody += dueList;
-    var duePaper = dueBody
-      ? '<section class="chart-paper"><h3>' + dueTitle + "</h3>" + dueBody + "</section>"
-      : homeBlank(dueTitle);
-    var yearTitle = t("年度预计收入", "Forecast Annual Revenue");
-    var yearNote = t("按项目量价×年份汇总的预测，非账面实收", "Volume × price by year — forecast, not booked sales");
-    var yearKeys = Object.keys(yearMap).map(Number).filter(function (y) { return !isNaN(y); }).sort(function (a, b) { return a - b; });
-    var yearPaper = homeBlank(yearTitle, yearNote);
-    if (yearKeys.length) {
-      var yearOpt = {
-        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: moneyTip }, chartTip()),
-        grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true },
-        xAxis: catAxis(yearKeys.map(String)),
-        yAxis: valueAxis(t("千元", "k CNY")),
-        series: [{
-          type: "bar",
-          barMaxWidth: 32,
-          itemStyle: { color: chartBrand() },
-          data: yearKeys.map(function (y) { return pt(yearMap[y], kYuan(yearMap[y])); }),
-          label: {
-            show: true,
-            position: "top",
-            fontFamily: monoFont(),
-            fontSize: 12,
-            color: chartInk(),
-            formatter: function (p) { return p.value == null ? "" : thou(p.value); }
-          }
-        }]
-      };
-      yearPaper = chartPaper(yearTitle, "home-year", yearOpt, 280, yearNote);
+    function resultLine(p) {
+      var ver = latestVer(p);
+      var b = bag(p.id) || {};
+      var won = externalOf(p) ? t("已中标", "Won") : t("未中标", "Not won");
+      var nom = b.prep && b.prep.nomination ? t("定点", "Nominated") : t("非定点", "Not nominated");
+      var stage = hasQuotes(p) ? stageLabel(Q.stages[liveStage(p)]) : t("尚未建报价", "No quotation yet");
+      return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b>"
+        + '<span class="mist">' + esc((ver && ver.label) || "—") + " · " + esc(stage) + " · " + esc(won) + " · " + esc(nom) + "</span></button></li>";
     }
-    var custTitle = t("客户贡献", "Customer Contribution");
-    var custNote = t("按管线收入排序；含项目数、内部量纲与账期（DSO）", "Ranked by pipeline revenue; projects, internal volume, and DSO");
-    var custNames = Object.keys(byCust).sort(function (a, b) { return byCust[b].amt - byCust[a].amt; }).slice(0, 8);
-    var custPaper = homeBlank(custTitle, custNote);
-    if (custNames.length) {
-      var custOpt = {
-        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: custTip }, chartTip()),
-        grid: { left: 4, right: 108, top: 8, bottom: 8, containLabel: true },
-        xAxis: valueAxis(t("千元", "k CNY")),
-        yAxis: catAxis(custNames, { inverse: true, axisLabel: { width: 108, overflow: "truncate" } }),
-        series: [{
-          type: "bar",
-          barMaxWidth: 16,
-          itemStyle: { color: chartBrand() },
-          data: custNames.map(function (name) {
-            var row = byCust[name];
-            return pt(row.amt, kYuan(row.amt), {
-              name: name,
-              projects: row.n,
-              internalText: row.hasInternal ? thou(row.internal) : "—",
-              dsoText: homeDsoText(row.dso)
-            });
-          }),
-          label: {
-            show: true,
-            position: "right",
-            fontFamily: monoFont(),
-            fontSize: 11,
-            color: chartInk(),
-            formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; }
-          }
-        }]
-      };
-      custPaper = chartPaper(custTitle, "home-cust", custOpt, 300, custNote);
-    }
-    var loadTitle = t("人员负荷", "Workload");
-    var loadRows = homeLoadRows();
-    var loadPaper = homeBlank(loadTitle);
-    if (loadRows.length) {
-      var loadAxis = valueAxis(t("在办项目", "Open projects"));
-      loadAxis.min = 0;
-      loadAxis.minInterval = 1;
-      var loadDone = themeColor("--chart-load-done", chartBrand());
-      var loadRest = themeColor("--chart-load-rest", "#93C5FD");
-      var loadMute = chartMute();
-      function loadParts(r) {
-        if (!r.total) return { doneV: 0, openV: 0, plainV: r.n };
-        var doneV = r.n * r.done / r.total;
-        return { doneV: doneV, openV: r.n - doneV, plainV: 0 };
-      }
-      function loadPoint(r, value, tail) {
-        return pt(value, thou(r.n), {
-          name: r.name,
-          n: r.n,
-          gaps: r.gaps,
-          total: r.total,
-          done: r.done,
-          incomplete: r.incomplete,
-          tail: !!tail
-        });
-      }
-      function loadLabel() {
-        return {
-          show: true,
-          position: "right",
-          fontFamily: monoFont(),
-          fontSize: 11,
-          color: chartInk(),
-          formatter: function (p) {
-            var d = p.data || {};
-            return d.tail ? (d.tip || "") : "";
-          }
-        };
-      }
-      var loadOpt = {
-        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: loadTip }, chartTip()),
-        grid: { left: 4, right: 36, top: 8, bottom: 8, containLabel: true },
-        xAxis: loadAxis,
-        yAxis: catAxis(loadRows.map(function (r) { return r.name; }), { inverse: true, axisLabel: { width: 72, overflow: "truncate" } }),
-        series: [
-          {
-            name: t("已完成", "Done"),
-            type: "bar",
-            stack: "load",
-            barMaxWidth: 14,
-            itemStyle: { color: loadDone },
-            data: loadRows.map(function (r) {
-              var parts = loadParts(r);
-              return loadPoint(r, parts.doneV, parts.doneV > 0 && !(parts.openV > 0));
-            }),
-            label: loadLabel()
-          },
-          {
-            name: t("未完成", "Incomplete"),
-            type: "bar",
-            stack: "load",
-            barMaxWidth: 14,
-            itemStyle: { color: loadRest },
-            data: loadRows.map(function (r) {
-              var parts = loadParts(r);
-              return loadPoint(r, parts.openV, parts.openV > 0);
-            }),
-            label: loadLabel()
-          },
-          {
-            name: t("在办", "Open"),
-            type: "bar",
-            stack: "load",
-            barMaxWidth: 14,
-            itemStyle: { color: loadMute },
-            data: loadRows.map(function (r) {
-              var parts = loadParts(r);
-              return loadPoint(r, parts.plainV, parts.plainV > 0);
-            }),
-            label: loadLabel()
-          }
-        ]
-      };
-      loadPaper = chartPaper(loadTitle, "home-load", loadOpt, 280);
-    }
-    var ebitTitle = t("盈利与底线", "EBIT and Floor");
-    var ebitPaper = homeBlank(ebitTitle);
-    if (ebitRows.length) {
-      ebitRows.sort(function (a, b) { return b.ebit - a.ebit; });
-      var ebitMax = floor;
-      ebitRows.forEach(function (r) { if (r.ebit > ebitMax) ebitMax = r.ebit; });
-      var ebitAxis = valueAxis("%");
-      ebitAxis.min = 0;
-      ebitAxis.max = Math.ceil(ebitMax + 1);
-      var ebitOpt = {
-        tooltip: Object.assign({ trigger: "axis", confine: true, formatter: moneyTip }, chartTip()),
-        grid: { left: 4, right: 56, top: 16, bottom: 8, containLabel: true },
-        xAxis: ebitAxis,
-        yAxis: catAxis(ebitRows.map(function (r) { return r.name; }), { inverse: true, axisLabel: { width: 72, overflow: "truncate" } }),
-        series: [{
-          type: "bar",
-          barMaxWidth: 14,
-          data: ebitRows.map(function (r) {
-            return pt(r.ebit, r.text, { name: r.name, itemStyle: { color: r.warn ? chartRisk() : chartGreen() } });
-          }),
-          label: {
-            show: true,
-            position: "right",
-            fontFamily: monoFont(),
-            fontSize: 11,
-            color: chartInk(),
-            formatter: function (p) { return p.data && p.data.tip ? p.data.tip : ""; }
-          },
-          markLine: {
-            symbol: "none",
-            silent: true,
-            data: [{
-              xAxis: floor,
-              label: {
-                formatter: t("底线 ", "Floor ") + floor + "%",
-                color: chartMist(),
-                fontSize: 11,
-                fontFamily: chartFont()
-              },
-              lineStyle: { color: chartMute(), type: "dashed", width: 1.4 }
-            }]
-          }
-        }]
-      };
-      ebitPaper = chartPaper(ebitTitle, "home-ebit", ebitOpt, 280);
-    }
-    var footBits = [];
-    if (pending.length) {
-      footBits.push('<button type="button" class="home-foot-link" data-act="go" data-hash="#/todo">' + esc(t("待我处理 " + pending.length + " 项", pending.length + " waiting on me")) + "</button>");
-    }
-    if (unread.length) {
-      footBits.push('<button type="button" class="home-foot-link home-foot-unread" data-act="go" data-latest="1" data-hash="#/p/' + esc(unread[0].id) + '" aria-label="' + esc(t("未读 " + unread.length, unread.length + " unread")) + '"><span class="mono">' + unread.length + "</span></button>");
-    }
-    var foot = footBits.length ? '<div class="home-foot">' + footBits.join("") + "</div>" : "";
-    var bar = '<div class="home-stat">' + kpis + "</div>";
-    return '<div class="home-root">' + bar
-      + '<div class="home-dash">'
-      + '<div class="home-dash-row is-pipe">' + yearPaper + duePaper + "</div>"
-      + '<div class="home-dash-row is-full">' + custPaper + "</div>"
-      + '<div class="home-dash-row is-split">' + ebitPaper + loadPaper + "</div>"
-      + "</div>" + foot + "</div>";
+    var resultList = Q.projects.filter(function (p) {
+      if (!resultPick) return true;
+      var b = bag(p.id) || {};
+      if (resultPick === "won") return externalOf(p);
+      if (resultPick === "lost") return !externalOf(p);
+      if (resultPick === "nom") return !!(b.prep && b.prep.nomination);
+      if (resultPick === "unnom") return !(b.prep && b.prep.nomination);
+      return false;
+    });
+    var resultHtml = '<section class="list-shell dash-result-shell"><div class="dash-cust-head"><h3>' + t("结果状态", "Result status") + "</h3>"
+      + (resultPick ? '<button type="button" class="btn btn-sm" data-act="dash-result" data-result="">' + t("全部", "All") + "</button>" : "")
+      + '</div><div class="kpi-row dash-kpis">'
+      + resultBtn("won", t("已中标", "Won"), won, "green")
+      + resultBtn("lost", t("未中标", "Not won"), lost, "stone")
+      + resultBtn("nom", t("定点", "Nominated"), nom, "green")
+      + resultBtn("unnom", t("非定点", "Not nominated"), unnom, "stone")
+      + "</div><p class=\"mist\">" + t("Demo 用已对外报价表示中标，用准备页定点日期表示定点。点卡片可筛选下方明细。", "Demo uses external quote as won, and nomination date as nominated. Click a card to filter the list.") + "</p>"
+      + '<ul class="dash-drill dash-result-list">' + (resultList.length ? resultList.map(resultLine).join("") : '<li class="empty">' + t("没有对应项目。", "No matching projects.") + "</li>") + "</ul>"
+      + "</section>";
+    return '<div class="dash-root"><section class="list-shell kpi-shell">' + cards + '</section><div class="dash-grid">' + custHtml + posHtml + resultHtml + "</div></div>";
   }
   function viewArchive() {
     var active = [];
@@ -3366,10 +3495,10 @@
     if (showArchived) stack.push(archSection("archived", archived, t("还没有归档报价", "No archived quotes yet")));
     stack = stack.filter(Boolean).join("");
     if (qOn && !stack) stack = '<p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>";
-    return '<div class="arch-sticky">'
+    return '<div class="list-shell arch-shell"><div class="arch-sticky">'
       + chips
       + "</div>"
-      + '<div class="arch-stack">' + stack + "</div>";
+      + '<div class="arch-stack">' + stack + "</div></div>";
   }
 
   function ringSvg(pct, opts) {
@@ -3700,14 +3829,17 @@
       var ver = latestVer(p);
       var pct = stagePct(p.id, stage, ver && ver.id);
       var latest = ver && ver.latest ? '<span class="latest-mark">' + t("最新", "Latest") + "</span>" : "";
+      var pm = assignLabel(((bag(p.id) || {}).assign || {}).pm, "PM");
       return '<p class="cascade-kicker">' + esc(stageShort(Q.stages[stage])) + "</p>"
         + "<h2>" + esc(p.short) + "</h2>"
         + '<p class="cascade-en">' + esc(p.name) + "</p>"
         + '<p class="cascade-rfq mono">' + esc(p.code) + "</p>"
         + '<div class="cascade-meta">' + (ver ? '<span class="ver-pill">' + esc(ver.label) + "</span>" : "") + latest
         + dueBadge(p.due, false, quoteSettled(p)) + "</div>"
+        + '<p class="cascade-next">' + t("开始 ", "Start ") + '<span class="mono">' + esc(taskStart(p)) + "</span>"
+        + " · PM " + esc(pm || "—") + "</p>"
         + '<p class="cascade-next">' + esc(summaryShort(p, stage)) + "</p>"
-        + '<div class="cascade-foot">' + whoChips(ownerNames(p, stage)) + '<span class="mono">' + pct + "%</span></div>"
+        + '<div class="cascade-foot"><span class="mono">' + pct + "%</span></div>"
         + '<button type="button" class="btn btn-primary cascade-open" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>";
     }
     var lanes = Q.stages.map(function (s, stage) {
@@ -3720,8 +3852,8 @@
         var edge = kind === "over" ? " is-over" : (kind === "near" ? " is-near" : "");
         boardPreviews[p.id] = previewOf(p, stage);
         return '<button type="button" class="cascade-card' + edge + '" style="--i:' + i + ";--stage:" + stageColor(stage) + '" data-pid="' + esc(p.id) + '" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">'
-          + '<span class="cascade-head"><span class="cascade-name">' + esc(p.short) + '</span><span class="cascade-code mono">' + esc(p.code || "") + "</span></span>"
-          + '<span class="cascade-row">' + whoChips(ownerNames(p, stage)) + '<span class="cascade-pct mono">' + pct + "%</span></span>"
+          + '<span class="cascade-head"><span class="cascade-ico">' + ico("board") + '</span><span class="cascade-name">' + esc(p.short) + '</span><span class="cascade-code mono">' + esc(p.code || "") + "</span></span>"
+          + '<span class="cascade-row"><span class="cascade-pct mono">' + pct + "%</span></span>"
           + '<span class="cascade-tags">' + (ver ? '<span class="ver-pill">' + esc(ver.label) + "</span>" : "") + '<span class="cascade-pct mono">' + pct + "%</span></span>"
           + '<span class="cascade-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>'
           + '<span class="cascade-due mono">' + esc(p.due || "—") + "</span>"
@@ -3734,7 +3866,7 @@
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
       return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
-    return counts
+    return '<section class="board-panel kpi-shell">' + counts + "</section>"
       + '<div class="board-wrap">'
       + '<section class="board-panel board-lanes-panel"><div class="board-query"><ol class="board-lanes">' + lanes + "</ol></div></section>"
       + '<div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
@@ -4091,26 +4223,48 @@
     }).join("");
     return '<section class="fx-wrap"><h2>Ex-rates</h2><p class="hint">' + esc(Q.fx.caption) + '</p><div class="year-scroll"><table class="fx-table">' + head + body + "</table></div></section>";
   }
-  function startForm(p) {
-    var a = bag(p.id).assign;
+  function roleBoard(p, editing) {
+    var a = bag(p.id).assign || {};
+    var done = 0;
+    var segs = "";
+    var anyOpen = false;
     var cards = Q.roles.map(function (r) {
       var ids = assignIds(a[r.id]);
       var names = assignNames(a[r.id]);
-      var open = S.picking === r.id;
-      var cls = "role-card" + (open ? " is-editing" : "") + (names.length ? " is-set" : "");
+      var set = names.length > 0;
+      var open = editing && S.picking === r.id;
+      var name = roleName(r.id);
+      if (set) done += 1;
+      if (open) anyOpen = true;
+      segs += '<i class="' + (set ? "is-set" : "") + '" title="' + esc(name) + '"></i>';
+      var status = set ? t("已指派", "Assigned") : t("未指定", "Unassigned");
+      var head = '<span class="role-head"><span class="role-ico">' + ico("r-" + r.id) + '</span><span class="role-name">' + esc(name) + '</span><span class="role-state">' + esc(status) + "</span></span>";
+      var body = "";
+      if (set) {
+        body = '<span class="role-picked">' + names.map(function (n) { return '<span class="role-person">' + esc(n) + "</span>"; }).join("") + "</span>";
+      } else if (editing) {
+        body = '<span class="role-add">' + ico("plus") + "<span>" + t("指派人员", "Assign someone") + "</span></span>";
+      }
+      var foot = body ? '<span class="role-body">' + body + (editing ? '<span class="role-edit">' + ico(open ? "chev-up" : "fill") + "</span>" : "") + "</span>" : "";
+      var main = editing
+        ? '<button type="button" class="role-main" data-act="pick" data-role="' + r.id + '" aria-expanded="' + (open ? "true" : "false") + '">' + head + foot + "</button>"
+        : '<div class="role-main">' + head + foot + "</div>";
       var pool = "";
       if (open) {
-        pool = '<div class="chips">' + Q.people.filter(function (per) { return per.dept === r.dept; }).map(function (per) {
-          var on = ids.indexOf(per.id) >= 0 ? " is-on" : "";
-          return '<button type="button" class="chip' + on + '" data-act="assign" data-role="' + r.id + '" data-person="' + per.id + '">' + esc(per.name) + "</button>";
-        }).join("") + '<button type="button" class="chip" data-act="assign" data-role="' + r.id + '" data-person="">' + t("清空", "Clear all") + '</button></div>';
+        var opts = Q.people.filter(function (per) { return per.dept === r.dept; }).map(function (per) {
+          var on = ids.indexOf(per.id) >= 0;
+          return '<button type="button" class="role-pick-opt' + (on ? " is-on" : "") + '" data-act="assign" data-role="' + r.id + '" data-person="' + per.id + '" aria-pressed="' + (on ? "true" : "false") + '"><span class="role-box">' + (on ? ico("check") : "") + "</span>" + esc(per.name) + "</button>";
+        }).join("");
+        pool = '<div class="role-pool"><div class="role-pool-head"><span>' + t("选择人员，可多选", "Select people") + "</span>"
+          + '<button type="button" class="role-clear" data-act="assign" data-role="' + r.id + '" data-person=""' + (ids.length ? "" : " disabled") + ">" + t("全部清空", "Clear all") + "</button></div>"
+          + '<div class="role-pick-opts">' + opts + "</div></div>";
       }
-      var picked = names.length
-        ? '<div class="role-picked">' + names.map(function (n) { return '<span class="who">' + esc(n) + "</span>"; }).join("") + "</div>"
-        : '<b>' + esc(t("未指定", "Unassigned")) + "</b>";
-      return '<div class="' + cls + '"><button type="button" data-act="pick" data-role="' + r.id + '"><span class="zh">' + esc(roleName(r.id)) + "</span>" + picked + "</button>" + pool + "</div>";
+      return '<div class="role-card' + (set ? " is-set" : " is-empty") + (open ? " is-editing" : "") + '">' + main + pool + "</div>";
     }).join("");
-    return '<div class="role-grid">' + cards + "</div>";
+    var total = Q.roles.length;
+    var summary = '<div class="role-sum"><span class="role-sum-label">' + t("已指派", "Assigned") + ' <b class="mono">' + done + " / " + total + "</b></span>"
+      + '<span class="role-segs" role="img" aria-label="' + esc(t("已指派 " + done + " / " + total, done + " of " + total + " assigned")) + '">' + segs + "</span></div>";
+    return '<div class="role-board' + (editing ? " is-edit" : " is-view") + '">' + summary + '<div class="role-grid' + (anyOpen ? " has-open" : "") + '">' + cards + "</div></div>";
   }
 
   function yCells(years, map, path, ro, label) {
@@ -4278,7 +4432,8 @@
   }
 
   function foldOpen(key) {
-    if (String(key || "").indexOf("mat:") === 0) return !!(S.ui && S.ui[key] === true);
+    key = String(key || "");
+    if (key.indexOf("mat:") === 0 || key.indexOf("pmx:") === 0) return !!(S.ui && S.ui[key] === true);
     return !S.ui || S.ui[key] !== false;
   }
   function foldHead(key, inner) {
@@ -4395,39 +4550,61 @@
       invOther: { tool: invAll.tool - invClass.tool, gage: invAll.gage - invClass.gage, pack: invAll.pack - invClass.pack, test: invAll.test - invClass.test, other: invAll.other - invClass.other }
     };
   }
+  function matZero(n) {
+    return !(Number(n) > 0);
+  }
+  function matNumCell(n, zero) {
+    return '<td class="num ro' + (zero ? " is-zero" : "") + '">' + money2(n) + "</td>";
+  }
   function materialSummary(rows) {
     var roll = materialRollup(rows);
     var classes = (Q.weightClasses || []).concat(["Other (not in any groups above)"]);
     function gkg(n) { return money2(n) + " g / " + (Math.round(n) / 1000).toFixed(3) + " kg"; }
     var weightRows = classes.map(function (c) {
       var n = c.indexOf("Other") === 0 ? roll.otherW : roll.weight[c];
-      return "<tr><th class=\"sticky\">" + esc(c) + "</th><td class=\"num ro\">" + esc(gkg(n || 0)) + "</td></tr>";
+      return "<tr><th class=\"sticky\">" + esc(c) + '</th><td class="num ro' + (matZero(n) ? " is-zero" : "") + '">' + esc(gkg(n || 0)) + "</td></tr>";
     }).join("");
     var costHead = "<tr><th class=\"sticky\">" + t("分类", "Category") + "</th><th>Should Costs</th><th>BOM</th><th>Inbound Freight</th><th>Import duty</th><th>Landed Cost</th></tr>";
     function costCells(src) {
-      return "<td class=\"num ro\">" + money2(src.should) + "</td><td class=\"num ro\">" + money2(src.bom) + "</td><td class=\"num ro\">" + money2(src.freight) + "</td><td class=\"num ro\">" + money2(src.duty) + "</td><td class=\"num ro\">" + money2(src.landed) + "</td>";
+      return matNumCell(src.should, matZero(src.should)) + matNumCell(src.bom, matZero(src.bom)) + matNumCell(src.freight, matZero(src.freight)) + matNumCell(src.duty, matZero(src.duty)) + matNumCell(src.landed, matZero(src.landed));
     }
     var costRows = '<tr><th class="sticky">' + t("合计", "Total") + "</th>" + costCells(roll.costAll) + "</tr>" + (Q.weightClasses || []).map(function (c) {
       return "<tr><th class=\"sticky\">" + esc(c) + "</th>" + costCells(roll.cost[c]) + "</tr>";
     }).join("") + '<tr><th class="sticky">Other (not in any groups above)</th>' + costCells(roll.costOther) + "</tr>";
     var invHead = "<tr><th class=\"sticky\">" + t("分类", "Category") + "</th><th>Tooling Investment</th><th>Supplier Gage Cost</th><th>Packaging Cost</th><th>Test cost</th><th>Other cost</th></tr>";
     function invCells(src) {
-      return "<td class=\"num ro\">" + money2(src.tool) + "</td><td class=\"num ro\">" + money2(src.gage) + "</td><td class=\"num ro\">" + money2(src.pack) + "</td><td class=\"num ro\">" + money2(src.test) + "</td><td class=\"num ro\">" + money2(src.other) + "</td>";
+      return matNumCell(src.tool, matZero(src.tool)) + matNumCell(src.gage, matZero(src.gage)) + matNumCell(src.pack, matZero(src.pack)) + matNumCell(src.test, matZero(src.test)) + matNumCell(src.other, matZero(src.other));
     }
     var invRows = '<tr><th class="sticky">' + t("合计", "Total") + "</th>" + invCells(roll.invAll) + "</tr>" + (Q.weightClasses || []).map(function (c) {
       return "<tr><th class=\"sticky\">" + esc(c) + "</th>" + invCells(roll.inv[c]) + "</tr>";
     }).join("") + '<tr><th class="sticky">Other (not in any groups above)</th>' + invCells(roll.invOther) + "</tr>";
     var sumHead = '<tr><th class="sticky">Summary</th><th>Cash Investment</th><th>Amortization</th><th>Cash out <span class="pending-tag">' + t("待确认", "TBD") + '</span></th></tr>';
     function sumRow(name, cash, amt) {
-      return "<tr><th class=\"sticky\">" + esc(name) + "</th><td class=\"num ro\">" + money2(cash) + "</td><td class=\"num ro\">" + money2(amt) + "</td><td class=\"num ro\">" + money2(cash) + "</td></tr>";
+      return "<tr><th class=\"sticky\">" + esc(name) + "</th>" + matNumCell(cash, matZero(cash)) + matNumCell(amt, matZero(amt)) + matNumCell(cash, matZero(cash)) + "</tr>";
     }
     var sumRows = sumRow("Tooling", roll.invAll.tool, roll.invAll.toolAmt) + sumRow("Supplier Gage", roll.invAll.gage, roll.invAll.gageAmt) + sumRow("Packaging", roll.invAll.pack, roll.invAll.packAmt) + sumRow("Test", roll.invAll.test, roll.invAll.testAmt) + sumRow("Other Costs", roll.invAll.other, roll.invAll.otherAmt);
-    return sectionTabs("mat-sum", [
-      { id: "weight", label: "Total Roof Weight", html: '<section class="zone zone-calc"><p class="mono">' + esc(gkg(roll.totalW)) + '</p><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("分类", "Category") + "</th><th>Weight</th></tr>" + weightRows + "</table></div></section>" },
+    return matInlineTabs("mat-sum", [
+      { id: "weight", label: "Total Roof Weight", html: '<section class="zone zone-calc"><p class="mono' + (matZero(roll.totalW) ? " is-zero" : "") + '">' + esc(gkg(roll.totalW)) + '</p><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("分类", "Category") + "</th><th>Weight</th></tr>" + weightRows + "</table></div></section>" },
       { id: "cost", label: t("分类成本", "Cost by Category"), html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + costHead + costRows + "</table></div></section>" },
       { id: "inv", label: t("分类投资", "Investment by Category"), html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + invHead + invRows + "</table></div></section>" },
       { id: "summary", label: "Summary", html: '<section class="zone zone-calc"><div class="year-scroll"><table class="sheet-table">' + sumHead + sumRows + "</table></div></section>" }
     ]);
+  }
+  function matInlineTabs(storeKey, tabs) {
+    var map = (S.ui && S.ui.sectionTab) || {};
+    var cur = map[storeKey] || "";
+    if (!tabs.some(function (tab) { return tab.id === cur; })) cur = tabs[0].id;
+    var btns = tabs.map(function (tab) {
+      var on = tab.id === cur;
+      return '<button type="button" class="stage-tab' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" data-act="section-tab" data-key="' + esc(storeKey) + '" data-tab="' + esc(tab.id) + '">' + esc(tab.label) + "</button>";
+    }).join("");
+    var panel = "";
+    for (var i = 0; i < tabs.length; i++) {
+      if (tabs[i].id === cur) { panel = tabs[i].html || ""; break; }
+    }
+    return '<div class="mat-sum"><div class="mat-sum-head"><h3>' + t("分类汇总", "Category summary") + '</h3><p class="mist">' + t("只读，由零件行算出", "Read only, calculated from the part rows") + "</p></div>"
+      + '<div class="stage-tabs mat-sum-tabs" role="tablist">' + btns + "</div>"
+      + '<div class="mat-sum-panel">' + panel + "</div></div>";
   }
   function lineLanded(r) {
     var unit = blank(r.should) ? num(r.quote) : num(r.should);
@@ -4436,111 +4613,184 @@
     var duty = should * num(r.dutyPct) / 100;
     return { should: should, freight: freight, duty: duty, landed: should + freight + duty };
   }
+  function matViewId() {
+    var map = (S.ui && S.ui.sectionTab) || {};
+    var cur = map["mat-view"] || "parts";
+    if (cur !== "parts" && cur !== "cash" && cur !== "amort" && cur !== "freight") cur = "parts";
+    return cur;
+  }
+  function matCashOf(r) {
+    return num(r.toolCash) + num(r.gageCash) + num(r.packCash) + num(r.testCash) + num(r.otherCash);
+  }
+  function matIn(path, value, label, req) {
+    var miss = req && blank(value) ? ' <i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "";
+    return '<td class="mat-in"><input' + (req ? "" : "") + ' data-bind="' + path + '" data-focus="' + path + '" value="' + esc(value || "") + '" aria-label="' + esc(label) + '" />' + miss + "</td>";
+  }
+  function matPartHead(r, i, p, editable) {
+    var key = "mat:" + p.id + ":" + i;
+    var open = foldOpen(key);
+    var btn = '<button type="button" class="mat-exp' + (open ? " is-open" : "") + '" data-act="toggle" data-key="' + esc(key) + '" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + esc(t("展开零件", "Expand part")) + '"><i class="caret" aria-hidden="true"></i></button>';
+    var body;
+    if (!editable) {
+      body = btn + '<span class="mat-id-text"><b>' + esc(r.pn || t("新零件", "New part")) + "</b><span>" + esc(r.desc || t("未命名", "Unnamed")) + "</span></span>";
+    } else {
+      var miss = blank(r.pn) ? '<i class="mark" title="' + t("缺输入", "Missing") + '"></i>' : "";
+      body = btn
+        + '<span class="mat-id-edit"><span class="mat-pn"><input data-bind="material.rows.' + i + '.pn" data-focus="material.rows.' + i + '.pn" value="' + esc(r.pn || "") + '" aria-label="Part Number" />' + miss + "</span>"
+        + '<input class="mat-desc" data-bind="material.rows.' + i + '.desc" data-focus="material.rows.' + i + '.desc" value="' + esc(r.desc || "") + '" aria-label="Description" /></span>';
+    }
+    return '<th class="sticky mat-id"><span class="mat-id-box">' + body + "</span></th>";
+  }
+  function matDetail(p, r, i) {
+    var base = "material.rows." + i;
+    var lc = lineLanded(r);
+    function investRow(name, enCash, enAmt, cash, type, amt, cashKey, typeKey, amtKey) {
+      var cashEdit = cashKey === "toolCash"
+        ? '<td class="num ro">' + esc(cash || "—") + "</td>"
+        : '<td><input data-bind="' + base + "." + cashKey + '" data-focus="' + base + "." + cashKey + '" value="' + esc(cash || "") + '" aria-label="' + esc(enCash) + '" /></td>';
+      return '<tr><th class="sticky">' + esc(name) + '</th><td class="num ro">' + esc(cash || "0") + ' <span class="calc-tag">' + t("合计待确认", "Total TBD") + "</span></td>"
+        + cashEdit
+        + '<td><input data-bind="' + base + "." + typeKey + '" data-focus="' + base + "." + typeKey + '" value="' + esc(type || "") + '" aria-label="' + esc(name + " Amortization type") + '" /></td>'
+        + '<td><input data-bind="' + base + "." + amtKey + '" data-focus="' + base + "." + amtKey + '" value="' + esc(amt || "") + '" aria-label="' + esc(enAmt) + '" /></td></tr>';
+    }
+    return '<div class="mat-open">'
+      + '<section class="mat-group"><h4>' + t("身份与属性", "Identity") + '</h4><div class="field-grid">'
+      + textField(base + ".level", r.level, "Level", "层级")
+      + textField(base + ".revision", r.revision, "Revision", "版本")
+      + textField(base + ".findNo", r.findNo, "Find Number", "查找号")
+      + textField(base + ".commodity", r.commodity, "Commodity", "商品类别")
+      + "</div></section>"
+      + '<section class="mat-group"><h4>' + t("尺寸与重量", "Dimensions and weight") + '</h4><div class="field-grid">'
+      + textField(base + ".dimProduct", r.dimProduct, "Dimensions Product", "成品尺寸")
+      + textField(base + ".dimRaw", r.dimRaw, "Dimensions RawMaterial", "原材料尺寸")
+      + textField(base + ".finish", r.finish, "Finish", "表面处理")
+      + textField(base + ".colour", r.colour, "Colour", "颜色")
+      + textField(base + ".weightRaw", r.weightRaw, "Weight Rawmaterial", "原材料重量")
+      + textField(base + ".weightAssy", r.weightAssy, "Weight Assy", "总成重量")
+      + "</div></section>"
+      + '<section class="mat-group"><h4>' + t("供应商", "Supplier") + '</h4><div class="field-grid">'
+      + textField(base + ".country", r.country, "Country of Manufacturing", "制造国")
+      + textField(base + ".shipFrom", r.shipFrom, "Ship From Location", "发运地")
+      + textField(base + ".currency", r.currency, "Currency of Purchase", "采购币种")
+      + "</div></section>"
+      + '<section class="mat-group"><h4>' + t("到岸成本", "Landed cost") + '</h4><div class="field-grid">'
+      + textField(base + ".should", r.should, "Should Costs (to be multiplied by Qty)", "应该成本（要乘数量）", { span: 2 })
+      + textField(base + ".freight", r.freight, "Inbound freight cost (VALUE) @SOP Year", "SOP 年进项运费", { span: 2 })
+      + textField(base + ".dutyPct", r.dutyPct, "Import duty cost (%) @SOP Year", "SOP 年进口关税率")
+      + '<p class="hint span-full">Should Costs × ' + t("数量", "Qty") + " " + money2(lc.should) + " → Inbound freight " + money2(lc.freight) + " → Import duty " + money2(lc.duty) + " → Total Landed cost (L/C) " + money2(lc.landed) + "</p>"
+      + "</div></section>"
+      + '<section class="mat-group"><h4>' + t("供应商投资", "Supplier investment") + '</h4><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("投资", "Investment") + "</th><th>" + t("合计", "Total") + "</th><th>" + t("现金投入", "Cash investment") + "</th><th>Amortization type</th><th>" + t("摊销金额", "Amortization amount") + "</th></tr>"
+      + investRow("Tooling", "Tooling cash investment amount", "Tooling Amortization Amount", r.toolCash, r.toolType, r.toolAmt, "toolCash", "toolType", "toolAmt")
+      + investRow("Supplier Gage", "Supplier Gage cash investment amount", "Supplier Gage Amortization Amount", r.gageCash, r.gageType, r.gageAmt, "gageCash", "gageType", "gageAmt")
+      + investRow("Packaging", "Packaging cash investment amount", "Packaging Amortization Amount", r.packCash, r.packType, r.packAmt, "packCash", "packType", "packAmt")
+      + investRow("Test", "Test cash investment amount", "Test Amortization Amount", r.testCash, r.testType, r.testAmt, "testCash", "testType", "testAmt")
+      + investRow("Other", "Other cash investment amount", "Other Amortization Amount", r.otherCash, r.otherType, r.otherAmt, "otherCash", "otherType", "otherAmt")
+      + "</table></div>"
+      + (isPastView(p) ? "" : '<p class="hint">' + t("工装现金投入在零件表里填写。", "Tooling cash is entered on the part row.") + "</p>")
+      + "</section>"
+      + '<section class="mat-group"><h4>' + t("工装信息", "Tooling data") + '</h4><div class="field-grid">'
+      + textField(base + ".toolDesc", r.toolDesc, "Tool description", "工装描述", { area: true, span: "full" })
+      + textField(base + ".toolYearCap", r.toolYearCap, "Tool capacity Yearly", "年产能")
+      + textField(base + ".toolLifeCap", r.toolLifeCap, "Tool capacity Lifetime", "寿命产能")
+      + textField(base + ".toolMaker", r.toolMaker, "Toolmaker location", "模具厂地点")
+      + textField(base + ".toolDest", r.toolDest, "Tool final destination", "工装最终去向")
+      + textField(base + ".toolRemark", r.toolRemark, "Purchasing Remarks", "采购备注", { area: true, span: "full" })
+      + textField(base + ".giveback", r.giveback, "Supplier Giveback %", "供应商返还比例")
+      + "</div></section>"
+      + (isPastView(p) ? "" : '<div class="mat-del">' + delBtn(base) + "</div>")
+      + "</div>";
+  }
   function materialForm(p) {
-    var f = bag(p.id).material;
+    var f = bag(p.id).material || { rows: [] };
     var years = yearsOf(p);
+    var past = isPastView(p);
+    var list = f.rows && f.rows.length ? f.rows : (past ? [] : [Q.blanks.part()]);
     var total = 0;
     var any = false;
-    var list = f.rows.length ? f.rows : (isPastView(p) ? [] : [Q.blanks.part()]);
+    var landed = 0;
+    var cash = 0;
+    var weight = 0;
     list.forEach(function (r) {
       var u = materialUnit(r);
-      if (u == null) return;
-      total += u;
-      any = true;
+      if (u != null) { total += u; any = true; }
+      landed += lineLanded(r).landed;
+      cash += matCashOf(r);
+      weight += num(r.qty) * num(r.weight);
     });
-    var yearHead = years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("");
-    var yearTabs = "";
-    if (f.rows.length) {
-      function matYearTable(field, en, zh) {
-        var body = f.rows.map(function (r, i) {
-          var map = r[field] || {};
-          var label = (r.pn || t("新零件", "New part")) + " · " + (r.desc || t("未命名", "Unnamed"));
-          return "<tr>" + sticky(label, "", false) + yCells(years, map, "material.rows." + i + "." + field, false, en) + "</tr>";
-        }).join("");
-        var totals = {};
-        years.forEach(function (y) {
-          var s = 0;
-          var hit = false;
-          f.rows.forEach(function (r) {
-            var map = r[field] || {};
-            if (!blank(map[y])) { s += num(map[y]); hit = true; }
-          });
-          totals[y] = hit ? money2(s) : "";
-        });
-        body += '<tr class="is-calc">' + stickyCalc(t("合计", "Total"), zh) + yCells(years, totals, "", true, en + " Total") + "</tr>";
-        return '<section class="zone"><div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("零件", "Part") + "</th>" + yearHead + "</tr>" + body + "</table></div></section>";
-      }
-      yearTabs = sectionTabs("mat-year", [
-        { id: "cash", label: t("现金投入", "Cash Investment"), html: matYearTable("yearCash", "Cash Investment", "按年现金相加") },
-        { id: "amort", label: t("摊销", "Amortization"), html: matYearTable("yearAmort", "Amortization", "按年摊销相加") },
-        { id: "freight", label: t("进项运费关税", "Inbound Freight & Duty"), html: matYearTable("yearFreight", "Inbound Freight", "按年运费关税相加") }
-      ]);
+    var view = matViewId();
+    var yearField = view === "cash" ? "yearCash" : view === "amort" ? "yearAmort" : view === "freight" ? "yearFreight" : "";
+    var yearLabel = view === "cash" ? "Cash Investment" : view === "amort" ? "Amortization" : "Inbound Freight";
+    var views = [
+      ["parts", t("零件与价格", "Parts & price")],
+      ["cash", t("分年现金投入", "Cash by year")],
+      ["amort", t("分年摊销", "Amortization by year")],
+      ["freight", t("分年运费关税", "Freight & duty by year")]
+    ];
+    var switcher = '<div class="seg-toggle mat-view" role="tablist" aria-label="' + esc(t("零件表视图", "Part table view")) + '">'
+      + views.map(function (item) {
+        return '<button type="button" class="seg-btn' + (view === item[0] ? " is-on" : "") + '" role="tab" aria-selected="' + (view === item[0] ? "true" : "false") + '" data-act="section-tab" data-key="mat-view" data-tab="' + item[0] + '">' + esc(item[1]) + "</button>";
+      }).join("") + "</div>";
+    var cols = view === "parts" ? 10 : 3 + years.length;
+    var head = view === "parts"
+      ? '<tr><th class="sticky">' + t("零件", "Part") + '</th><th class="num">Bom Quantity</th><th class="num">Weight part</th><th>Supplier Name</th><th class="num">Final Quoted Price</th><th>Type of packaging</th><th class="num">Tooling cash investment amount</th><th class="num">' + t("单件合计", "Unit Total") + '</th><th class="num">Landed Cost</th><th></th></tr>'
+      : '<tr><th class="sticky">' + t("零件", "Part") + '</th><th class="num">' + t("单件合计", "Unit Total") + "</th>" + years.map(function (y) { return '<th class="num">' + y + "</th>"; }).join("") + "<th></th></tr>";
+    var body = "";
+    if (!list.length) {
+      body = '<tr><td class="mat-empty" colspan="' + cols + '">' + t("还没有零件。", "No parts yet.") + "</td></tr>";
     }
-    var rows = list.map(function (r, i) {
-      var open = foldOpen("mat:" + p.id + ":" + i);
+    list.forEach(function (r, i) {
       var base = "material.rows." + i;
       var unit = materialUnit(r);
       var unitText = unit == null ? "—" : money2(unit);
       var lc = lineLanded(r);
-      var investRow = function (enCash, enType, enAmt, cash, type, amt, cashKey, typeKey, amtKey) {
-        return "<tr><th class=\"sticky\">" + esc(enCash.replace(" cash investment amount", "").replace(" cash investment amount", "")) + '</th><td class="num ro">' + esc(cash || "0") + " <span class=\"calc-tag\">" + t("合计待确认", "Total TBD") + "</span></td>"
-          + '<td><input data-bind="' + base + "." + cashKey + '" data-focus="' + base + "." + cashKey + '" value="' + esc(cash || "") + '" aria-label="' + esc(enCash) + '" /></td>'
-          + '<td><input data-bind="' + base + "." + typeKey + '" data-focus="' + base + "." + typeKey + '" value="' + esc(type || "") + '" aria-label="' + esc(enType) + '" /></td>'
-          + '<td><input data-bind="' + base + "." + amtKey + '" data-focus="' + base + "." + amtKey + '" value="' + esc(amt || "") + '" aria-label="' + esc(enAmt) + '" /></td></tr>';
-      };
-      var detail = open ? '<div class="mat-open">'
-        + '<div class="field-grid">'
-        + textField(base + ".level", r.level, "Level", "层级")
-        + textField(base + ".pn", r.pn, "Part Number", "零件号")
-        + textField(base + ".revision", r.revision, "Revision", "版本")
-        + textField(base + ".findNo", r.findNo, "Find Number", "查找号")
-        + textField(base + ".desc", r.desc, "Description", "描述", { area: true, span: "full" })
-        + "</div>"
-        + '<div class="field-grid">'
-        + textField(base + ".commodity", r.commodity, "Commodity", "商品类别")
-        + textField(base + ".qty", r.qty, "Bom Quantity", "BOM 数量")
-        + textField(base + ".dimProduct", r.dimProduct, "Dimensions Product", "成品尺寸")
-        + textField(base + ".dimRaw", r.dimRaw, "Dimensions RawMaterial", "原材料尺寸")
-        + textField(base + ".finish", r.finish, "Finish", "表面处理")
-        + textField(base + ".colour", r.colour, "Colour", "颜色")
-        + textField(base + ".weightRaw", r.weightRaw, "Weight Rawmaterial", "原材料重量")
-        + textField(base + ".weightAssy", r.weightAssy, "Weight Assy", "总成重量")
-        + textField(base + ".weight", r.weight, "Weight part", "零件重量")
-        + "</div>"
-        + '<div class="field-grid">'
-        + textField(base + ".supplier", r.supplier, "Supplier Name", "供应商名称")
-        + textField(base + ".country", r.country, "Country of Manufacturing", "制造国")
-        + textField(base + ".shipFrom", r.shipFrom, "Ship From Location", "发运地")
-        + textField(base + ".currency", r.currency, "Currency of Purchase", "采购币种")
-        + "</div>"
-        + '<div class="field-grid">'
-        + textField(base + ".should", r.should, "Should Costs (to be multiplied by Qty)", "应该成本（要乘数量）", { span: 2 })
-        + textField(base + ".quote", r.quote, "Final Quoted Price", "最终报价")
-        + textField(base + ".pack", r.pack, "Type of packaging", "包装类型")
-        + textField(base + ".freight", r.freight, "Inbound freight cost (VALUE) @SOP Year", "SOP 年进项运费", { span: 2 })
-        + textField(base + ".dutyPct", r.dutyPct, "Import duty cost (%) @SOP Year", "SOP 年进口关税率")
-        + '<p class="hint span-full">Should Costs × ' + t("数量", "Qty") + " " + money2(lc.should) + " → Inbound freight " + money2(lc.freight) + " → Import duty " + money2(lc.duty) + " → Total Landed cost (L/C) " + money2(lc.landed) + "</p>"
-        + "</div>"
-        + '<div class="year-scroll"><table class="sheet-table"><tr><th class="sticky">' + t("投资", "Investment") + "</th><th>" + t("合计", "Total") + "</th><th>" + t("现金投入", "Cash investment") + "</th><th>Amortization type</th><th>" + t("摊销金额", "Amortization amount") + "</th></tr>"
-        + investRow("Tooling cash investment amount", "Amortization type", "Tooling Amortization Amount", r.toolCash, r.toolType, r.toolAmt, "toolCash", "toolType", "toolAmt")
-        + investRow("Supplier Gage cash investment amount", "Amortization type", "Supplier Gage Amortization Amount", r.gageCash, r.gageType, r.gageAmt, "gageCash", "gageType", "gageAmt")
-        + investRow("Packaging cash investment amount", "Amortization type", "Packaging Amortization Amount", r.packCash, r.packType, r.packAmt, "packCash", "packType", "packAmt")
-        + investRow("Test cash investment amount", "Amortization type", "Test Amortization Amount", r.testCash, r.testType, r.testAmt, "testCash", "testType", "testAmt")
-        + investRow("Other cash investment amount", "Amortization type", "Other Amortization Amount", r.otherCash, r.otherType, r.otherAmt, "otherCash", "otherType", "otherAmt")
-        + "</table></div>"
-        + '<div class="field-grid">'
-        + textField(base + ".toolDesc", r.toolDesc, "Tool description", "工装描述", { area: true, span: "full" })
-        + textField(base + ".toolYearCap", r.toolYearCap, "Tool capacity Yearly", "年产能")
-        + textField(base + ".toolLifeCap", r.toolLifeCap, "Tool capacity Lifetime", "寿命产能")
-        + textField(base + ".toolMaker", r.toolMaker, "Toolmaker location", "模具厂地点")
-        + textField(base + ".toolDest", r.toolDest, "Tool final destination", "工装最终去向")
-        + textField(base + ".toolRemark", r.toolRemark, "Purchasing Remarks", "采购备注", { area: true, span: "full" })
-        + textField(base + ".giveback", r.giveback, "Supplier Giveback %", "供应商返还比例")
-        + "</div>"
-        + delBtn(base) + "</div>" : "";
-      return '<article class="sheet fold' + (open ? "" : " is-shut") + '">' + foldHead("mat:" + p.id + ":" + i, esc(r.pn || t("新零件", "New part")) + " · " + esc(r.desc || t("未命名", "Unnamed")) + " · " + esc(unitText)) + detail + "</article>";
-    }).join("");
-    return volStrip(p) + materialSummary(f.rows) + yearTabs + '<p class="mono">' + t("单件合计 ", "Unit Total ") + '<span data-calc="mat-total">' + esc(any ? money2(total) : "—") + "</span></p>" + rows + addBtn("material");
+      var open = foldOpen("mat:" + p.id + ":" + i);
+      var cells;
+      if (view === "parts") {
+        cells = past
+          ? '<td class="num ro">' + esc(r.qty || "—") + '</td><td class="num ro">' + esc(r.weight || "—") + '</td><td class="ro">' + esc(r.supplier || "—") + '</td><td class="num ro">' + esc(r.quote || "—") + '</td><td class="ro">' + esc(r.pack || "—") + '</td><td class="num ro">' + esc(r.toolCash || "—") + "</td>"
+          : matIn(base + ".qty", r.qty, "Bom Quantity", true) + matIn(base + ".weight", r.weight, "Weight part", false) + matIn(base + ".supplier", r.supplier, "Supplier Name", false) + matIn(base + ".quote", r.quote, "Final Quoted Price", false) + matIn(base + ".pack", r.pack, "Type of packaging", true) + matIn(base + ".toolCash", r.toolCash, "Tooling cash investment amount", true);
+        cells += '<td class="num ro is-calc">' + esc(unitText) + '</td><td class="num ro is-calc">' + money2(lc.landed) + "</td>";
+      } else {
+        var map = r[yearField] || {};
+        cells = '<td class="num ro is-calc">' + esc(unitText) + "</td>" + (past ? yCells(years, map, "", true, yearLabel) : yCells(years, map, base + "." + yearField, false, yearLabel));
+      }
+      var expand = '<td class="mat-more"><button type="button" class="btn btn-sm mat-exp-text" data-act="toggle" data-key="mat:' + p.id + ":" + i + '">' + (open ? t("收起", "Close") : t("明细", "Details")) + "</button></td>";
+      body += '<tr class="mat-row' + (open ? " is-open" : "") + '">' + matPartHead(r, i, p, !past && view === "parts") + cells + expand + "</tr>";
+      if (open) body += '<tr class="mat-detail"><td colspan="' + cols + '">' + matDetail(p, r, i) + "</td></tr>";
+    });
+    if (list.length) {
+      if (view === "parts") {
+        body += '<tr class="is-result"><th class="sticky">' + t("合计", "Total") + '</th><td class="num" colspan="6"></td><td class="num">' + esc(any ? money2(total) : "—") + '</td><td class="num">' + money2(landed) + "</td><td></td></tr>";
+      } else {
+        var totals = {};
+        years.forEach(function (y) {
+          var s = 0;
+          var hit = false;
+          list.forEach(function (r) {
+            var map = r[yearField] || {};
+            if (!blank(map[y])) { s += num(map[y]); hit = true; }
+          });
+          totals[y] = hit ? money2(s) : "";
+        });
+        body += '<tr class="is-result"><th class="sticky">' + t("合计", "Total") + '</th><td class="num">' + esc(any ? money2(total) : "—") + "</td>" + yCells(years, totals, "", true, yearLabel + " Total") + "<td></td></tr>";
+      }
+    }
+    function kpi(zh, en, val, attr) {
+      return '<div class="mat-kpi"><span class="mist">' + esc(t(zh, en)) + '</span><b class="mono"' + (attr ? ' data-calc="' + attr + '"' : "") + ">" + esc(val) + "</b></div>";
+    }
+    var kpis = '<div class="mat-kpis">'
+      + kpi("单件合计", "Unit Total", any ? money2(total) : "—", "mat-total")
+      + kpi("到岸成本", "Landed Cost", list.length ? money2(landed) : "—")
+      + kpi("整车重量", "Total Roof Weight", money2(weight) + " g")
+      + kpi("现金投入", "Cash Investment", list.length ? money2(cash) : "—")
+      + "</div>";
+    return volStrip(p) + kpis
+      + '<div class="mat-parts"><div class="mat-parts-bar"><div><h3>' + t("零件", "Parts") + '</h3><p class="mist">' + t("一行一个零件。价格和分年数据用右侧切换。", "One row per part. Switch the columns for price or yearly values.") + "</p></div>" + switcher + "</div>"
+      + '<div class="year-scroll mat-sheet"><div class="mat-scroll"><table class="sheet-table mat-table' + (view === "parts" ? "" : " is-years") + '">' + head + body + "</table></div>"
+      + '<div class="mat-hbar" hidden><i class="mat-hbar-thumb"></i></div></div>'
+      + (past ? "" : '<div class="mat-add">' + addBtn("material") + "</div>")
+      + "</div>"
+      + materialSummary(f.rows || []);
   }
   function textField(path, value, en, zh, opts) {
     opts = opts || {};
@@ -7197,16 +7447,8 @@
     var tab = activeTab(stage);
     if (stage === 0) return editing ? prepForm(p, tab) : prepLookTab(p, tab);
     if (stage === 1) {
-      if (editing) return startForm(p);
-      var assigned = bag(p.id).assign;
-      var roleCards = Q.roles.map(function (r) {
-        var names = assignNames(assigned[r.id]);
-        var body = names.length
-          ? '<div class="role-picked">' + names.map(function (n) { return '<span class="who">' + esc(n) + "</span>"; }).join("") + "</div>"
-          : "<b>" + esc(t("未指定", "Unassigned")) + "</b>";
-        return '<div class="role-card' + (names.length ? " is-set" : "") + '"><span class="zh">' + esc(roleName(r.id)) + "</span>" + body + "</div>";
-      }).join("");
-      return '<article class="sheet look-card">' + lookHead(p, 1, tab, t("角色指派", "Roles")) + '<div class="role-grid">' + roleCards + "</div></article>";
+      if (editing) return roleBoard(p, stageOf(p) <= 1);
+      return '<article class="sheet look-card">' + lookHead(p, 1, tab, t("角色指派", "Roles")) + roleBoard(p, false) + "</article>";
     }
     if (stage === 2) return editing ? volumeForm(p, tab) : volumeLookTab(p, tab);
     if (stage === 3) return pmEditor(p, "pm1");
@@ -7292,8 +7534,9 @@
       + '<span class="due-line">' + t("截止 ", "Due ") + dueBadge(p.due, false, quoteSettled(p) || stage >= 7) + '</span><span class="in-stage">' + esc(stageLabel(Q.stages[stage])) + '</span><div class="actions">' + actions + "</div></div>"
       + '<div class="inws-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + t("本阶段完成度", "Stage completion") + '"><span class="in-pct mono">' + pct + '%</span><span class="in-bar"><i style="width:' + pct + '%"></i></span></div>'
       + gapRow + "</header>";
-    var volSticky = stage === 4 && !past ? volStickyHtml(p) : "";
-    var volFold = stage === 4 && !past ? volFoldHtml(p) : "";
+    var volSticky = stage === 4 && !past
+      ? '<div class="vol-sticky">' + volCardsHtml(p) + volFoldHtml(p) + "</div>"
+      : "";
     var prev = idx > 0 ? list[idx - 1] : null;
     var next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
     function nav(lf, dir) {
@@ -7308,7 +7551,7 @@
       + '<div class="dock-confirm">' + dockConfirm(p, stage) + "</div></div></footer>";
     var tabsHtml = hasStageTabs ? tabBar(p, stage) : "";
     var leafTitle = hasStageTabs ? "" : '<h2 class="leaf-title">' + esc(title) + "</h2>";
-    return '<div class="inws">' + head + volSticky + volFold + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '">' + leafTitle + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
+    return '<div class="inws">' + head + volSticky + '<div class="inws-cols"><section class="main inws-main' + reveal + (past ? " is-readonly" : "") + '" aria-label="' + esc(title) + '">' + leafTitle + tabsHtml + '<div class="inws-scroll">' + inner + "</div></section></div>" + dock + "</div>";
   }
   function viewInput() {
     if (S._inEmpty) return '<div class="todo-list"><p class="empty">' + t("这一身份此刻没有任务。", "No pending tasks for this role.") + "</p></div>";
@@ -7400,9 +7643,18 @@
       irr: unlocked && pr ? pr.irr : "—"
     };
   }
+  function scaleLines(lines, factor) {
+    if (!factor || Math.abs(factor - 1) < 1e-9) return lines;
+    return (lines || []).map(function (l) {
+      var n = parseFloat(l.value);
+      if (isNaN(n) || /Quantity|OEE|op ·/.test(String(l.name) + " " + String(l.value))) return l;
+      return { name: l.name, value: money2(n * factor) };
+    });
+  }
   function sideModule(side, id) {
     if (!side || !side.p || !side.v) return null;
-    if (side.v.modules && side.v.modules[id] && side.v.modules[id].total != null) return side.v.modules[id];
+    var snap = side.v.modules && side.v.modules[id] && side.v.modules[id].total != null ? side.v.modules[id] : null;
+    if (snap && id !== "material" && id !== "labor") return snap;
     var b = bag(side.p.id, side.v.id) || {};
     if (id === "price") {
       var v = b.volume || {};
@@ -7424,14 +7676,21 @@
     var mlines = [];
     if (id === "material") {
       (f.rows || []).forEach(function (r) {
+        var key = r.pn || r.desc || "Part";
+        mlines.push({ name: key + " · Bom Quantity", value: blank(r.qty) ? "—" : r.qty });
+        mlines.push({ name: key + " · Quoted price", value: blank(r.quote) ? "—" : r.quote });
         var u = materialUnit(r);
-        mlines.push({ name: (r.pn || r.desc || "Part"), value: u == null ? "—" : money2(u) });
+        mlines.push({ name: key + " · Unit cost", value: u == null ? "—" : money2(u) });
       });
     } else if (id === "labor") {
       (f.ops || []).forEach(function (o) {
-        var mins = laborMinutes(o);
-        mlines.push({ name: o.name || "Operation", value: mins == null ? "—" : money2(mins) });
+        mlines.push({
+          name: o.name || "Labor Operation",
+          value: (blank(o.operators) ? "—" : o.operators) + " op · " + (blank(o.seconds) ? "—" : o.seconds) + " s"
+        });
       });
+      var laborAvg = laborWeightedAvg(f, side.p, side.v.id);
+      if (laborAvg != null) mlines.push({ name: "Total Assembly Cost · Avg. / (weighted)", value: money2(laborAvg) });
       if (!blank(f.oee)) mlines.push({ name: "OEE %", value: f.oee });
     } else if (id === "capex") {
       Q.capexGroups.forEach(function (g) {
@@ -7459,8 +7718,15 @@
         if (!blank(l.value)) mlines.push({ name: l.name, value: l.value });
       });
     }
-    if (total == null && !mlines.length) return null;
-    return { total: total == null ? null : money2(total), lines: mlines };
+    if (snap && (id === "material" || id === "labor")) {
+      var bagTotal = total;
+      var snapTotal = parseFloat(snap.total);
+      var factor = (!isNaN(snapTotal) && bagTotal) ? snapTotal / bagTotal : 1;
+      if (!mlines.length && snap.lines) return snap;
+      return { total: snap.total, lines: scaleLines(mlines, factor) };
+    }
+    if (total == null && !mlines.length) return snap;
+    return { total: total == null ? (snap && snap.total) : money2(total), lines: mlines.length ? mlines : ((snap && snap.lines) || []) };
   }
   function alignedTable(a, b) {
     var names = [];
@@ -7481,7 +7747,171 @@
       var rv = val(b, name);
       return '<tr><th class="sticky">' + esc(name) + '</th><td class="align-left">' + alignCell(lv, "align-fade") + '</td><td class="align-right">' + alignCell(rv, "align-now") + '</td><td>' + diffPill(lv, rv) + "</td></tr>";
     }).join("");
-    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + '</th><th class="align-left">' + t("基准", "Base") + '</th><th class="align-right">' + t("当前", "Current") + '</th><th>' + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
+    return '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("明细账对比", "Ledger compare") + '</th><th class="align-left">' + t("基准", "Base") + '</th><th class="align-right">' + t("当前", "Current") + '</th><th>' + t("差额", "Diff") + "</th></tr>" + body + "</table></div>";
+  }
+  function yearMapOf(side, id) {
+    if (!side || !side.p || !side.v) return { years: [], map: {} };
+    var b = bag(side.p.id, side.v.id) || {};
+    var years = yearsFromBag(b);
+    var map = {};
+    if (id === "labor") map = Object.assign({}, (b.labor && b.labor.totalAssembly) || {});
+    else if (id === "price") {
+      var c = volumeCalc(Object.assign({}, b.volume || {}, { years: years }));
+      years.forEach(function (y) { if (c.net && !blank(c.net[y])) map[y] = c.net[y]; });
+    } else if (id === "material") {
+      years.forEach(function (y) {
+        var sum = 0;
+        var any = false;
+        ((b.material && b.material.rows) || []).forEach(function (r) {
+          if (r.year && !blank(r.year[y])) { sum += num(r.year[y]); any = true; }
+          else {
+            var u = materialUnit(r);
+            if (u != null) { sum += u; any = true; }
+          }
+        });
+        if (any) map[y] = money2(sum);
+      });
+    } else {
+      var meta = Q.costModules.filter(function (m) { return m.id === id; })[0];
+      var total = meta ? moduleMoney(side.p, meta, side.v.id) : null;
+      years.forEach(function (y) { if (total != null) map[y] = money2(total); });
+    }
+    var snap = side.v.modules && side.v.modules[id];
+    var bagTotal = id === "labor" ? laborWeightedAvg(b.labor || {}, side.p, side.v.id) : moduleMoney(side.p, { id: id }, side.v.id);
+    if (snap && snap.total != null && bagTotal) {
+      var factor = parseFloat(snap.total) / bagTotal;
+      if (!isNaN(factor) && Math.abs(factor - 1) > 1e-6) {
+        Object.keys(map).forEach(function (y) {
+          if (!blank(map[y])) map[y] = money2(num(map[y]) * factor);
+        });
+      }
+    }
+    return { years: years, map: map };
+  }
+  function yearFactor(side, id) {
+    if (!side || !side.p || !side.v) return 1;
+    var snap = side.v.modules && side.v.modules[id];
+    var b = bag(side.p.id, side.v.id) || {};
+    var bagTotal = id === "labor" ? laborWeightedAvg(b.labor || {}, side.p, side.v.id) : moduleMoney(side.p, { id: id }, side.v.id);
+    if (snap && snap.total != null && bagTotal) {
+      var factor = parseFloat(snap.total) / bagTotal;
+      if (!isNaN(factor) && factor > 0) return factor;
+    }
+    return 1;
+  }
+  function yearCell(map, year, factor) {
+    if (!map || blank(map[year])) return "—";
+    var n = parseFloat(map[year]);
+    if (isNaN(n)) return String(map[year]);
+    return money2(n * (factor || 1));
+  }
+  function yearDetailLines(side, id, year) {
+    if (!side || !side.p || !side.v) return [];
+    var b = bag(side.p.id, side.v.id) || {};
+    var factor = yearFactor(side, id);
+    var lines = [];
+    function add(name, value) {
+      lines.push({ name: name, value: value == null || value === "" ? "—" : String(value) });
+    }
+    if (id === "material") {
+      var mat = b.material || {};
+      (mat.rows || []).forEach(function (r) {
+        var key = (r.pn || r.desc || "Part") + (r.desc && r.pn ? " · " + r.desc : "");
+        var raw = r.year && !blank(r.year[year]) ? r.year[year] : materialUnit(r);
+        add(key, raw == null || raw === "" ? "—" : money2(num(raw) * factor));
+      });
+      var buy = mat.purchaseByYear || {};
+      add(t("外购 BOM", "Purchased BOM"), yearCell(buy.purchased, year, factor));
+      add(t("自制 BOM", "Manufactured BOM"), yearCell(buy.manufactured, year, factor));
+      add(t("工程 BOM", "Engineering BOM"), yearCell(buy.engineering, year, factor));
+      add(t("制造辅料", "Manufacturing consumables"), yearCell(buy.consumables, year, factor));
+      add(t("进项运费", "Inbound Freight & duty"), yearCell(mat.inboundByYear, year, factor));
+    } else if (id === "labor") {
+      var labor = b.labor || {};
+      (labor.ops || []).forEach(function (o) {
+        if (!o || blank(o.name)) return;
+        add(o.name, yearCell(o.year, year, factor));
+      });
+      add(t("净额合计", "Sum netto BOL cost"), yearCell(labor.sumNetto, year, factor));
+      add(t("工厂上浮 %", "Plant Uplift %"), yearCell(labor.uplift, year, 1));
+      add(t("含上浮的 BOL", "BOL Cost including Uplift"), yearCell(labor.bolUplift, year, factor));
+      add(t("外协单件", "Outsourced assembly cost per piece"), yearCell(labor.outsourcePiece, year, factor));
+      add(t("装配成本合计", "Total Assembly Cost"), yearCell(labor.totalAssembly, year, factor));
+      add(t("节拍（秒）", "Takt time per year (in seconds)"), yearCell(labor.takt, year, 1));
+    } else if (id === "price") {
+      var years = yearsFromBag(b);
+      var c = volumeCalc(Object.assign({}, b.volume || {}, { years: years }));
+      add(t("客户量纲", "Customer volume"), c.customer && !blank(c.customer[year]) ? c.customer[year] : ((b.volume && b.volume.customer && b.volume.customer[year]) || "—"));
+      add(t("内部量纲", "Internal volume"), c.internal && !blank(c.internal[year]) ? c.internal[year] : "—");
+      add(t("年降后基价", "Base Price (including LTA)"), yearCell(c.baseAfter, year, 1));
+      add(t("净报价", "Net Quoted Sales Price"), yearCell(c.net, year, 1));
+    } else if (id === "capex") {
+      var cap = b.capex || {};
+      var yearsC = yearsFromBag(b);
+      add(t("通用", "Total Program Generic"), yearCell(capexGroupMap(cap, "generic", yearsC), year, factor));
+      add(t("专用", "Total Program Specific"), yearCell(capexGroupMap(cap, "specific", yearsC), year, factor));
+      add(t("闲置", "Total Idle Equipment"), yearCell(capexGroupMap(cap, "idle", yearsC), year, factor));
+    } else if (id === "dev") {
+      var dev = b.dev || {};
+      DEV_ROLE_NAMES.forEach(function (name) {
+        add(name, yearCell(namedYear(dev.costByRole, name), year, factor));
+      });
+    } else if (id === "ship") {
+      var scm = (b.ship && b.ship.scm) || {};
+      add(t("进项运费", "Inbound Freight & duty per year"), yearCell(scm.inbound, year, factor));
+      add(t("出项物流单件", "Outbound logistics cost per unit"), yearCell(scm.outbound, year, factor));
+      add(t("翻包单件", "Repackaging cost per unit"), yearCell(scm.repack, year, factor));
+      add(t("仓库服务单件", "Warehouse services per unit"), yearCell(scm.warehouse, year, factor));
+      add(t("出货料架摊销", "Amortization of Outbound Racks"), yearCell(scm.rackAmort, year, factor));
+    } else {
+      var block = sideModule(side, id);
+      (block && block.lines || []).forEach(function (l) { add(l.name, l.value); });
+    }
+    return lines;
+  }
+  function yearDrillHtml(left, right, id, year) {
+    var a = yearDetailLines(left, id, year);
+    var b = yearDetailLines(right, id, year);
+    var names = [];
+    a.concat(b).forEach(function (l) { if (names.indexOf(l.name) < 0) names.push(l.name); });
+    if (!names.length) return '<p class="mist">' + t("这一年没有可下钻的明细。", "No drill-down lines for this year.") + "</p>";
+    function val(list, name) {
+      var hit = list.filter(function (l) { return l.name === name; })[0];
+      return hit ? hit.value : "—";
+    }
+    var body = names.map(function (name) {
+      var lv = val(a, name);
+      var rv = val(b, name);
+      return '<tr><th class="sticky">' + esc(name) + '</th><td class="align-left">' + alignCell(lv, "align-fade") + '</td><td class="align-right">' + alignCell(rv, "align-now") + '</td><td>' + diffPill(lv, rv) + "</td></tr>";
+    }).join("");
+    return '<div class="cmp-year-drill"><h4>' + esc(String(year)) + " · " + t("各项明细", "Line detail") + "</h4>"
+      + '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("行名", "Item") + '</th><th class="align-left">' + t("基准", "Base") + '</th><th class="align-right">' + t("当前", "Current") + '</th><th>' + t("差额", "Diff") + "</th></tr>"
+      + body + "</table></div></div>";
+  }
+  function yearCompareHtml(left, right, id) {
+    var a = yearMapOf(left, id);
+    var b = yearMapOf(right, id);
+    var years = a.years.slice();
+    b.years.forEach(function (y) { if (years.indexOf(y) < 0) years.push(y); });
+    years.sort();
+    if (!years.length) return "";
+    var pick = S.ui && S.ui.compareYearCell;
+    var body = years.map(function (y) {
+      var lv = a.map[y];
+      var rv = b.map[y];
+      var ln = lv == null || blank(lv) ? NaN : parseFloat(lv);
+      var rn = rv == null || blank(rv) ? NaN : parseFloat(rv);
+      var diff = (!isNaN(ln) && !isNaN(rn)) ? money2(rn - ln) : "—";
+      var on = pick && String(pick.year) === String(y) ? " is-on" : "";
+      return '<tr><th class="sticky">' + esc(String(y)) + "</th>"
+        + '<td class="num"><button type="button" class="cmp-year-cell' + on + '" data-act="compare-year-cell" data-year="' + esc(String(y)) + '">' + esc(lv == null || blank(lv) ? "—" : String(lv)) + "</button></td>"
+        + '<td class="num"><button type="button" class="cmp-year-cell' + on + '" data-act="compare-year-cell" data-year="' + esc(String(y)) + '">' + esc(rv == null || blank(rv) ? "—" : String(rv)) + "</button></td>"
+        + '<td class="num mono">' + esc(String(diff)) + "</td></tr>";
+    }).join("");
+    var note = '<p class="cmp-year-note mist">' + t("点某一年的基准或当前，弹出该年各项明细。", "Click Base or Current in a year to open that year's line detail.") + "</p>";
+    return '<h3 class="cmp-year-title">' + t("按年看变化", "Change by year") + "</h3>"
+      + '<div class="year-scroll"><table class="sheet-table align-table"><tr><th class="sticky">' + t("年份", "Year") + '</th><th class="num">' + t("基准", "Base") + '</th><th class="num">' + t("当前", "Current") + '</th><th class="num">Δ</th></tr>'
+      + body + "</table></div>" + note;
   }
   function comparePop() {
     if (S.view !== "compare" || !S.compare.open) return "";
@@ -7539,8 +7969,18 @@
     return '<div class="overlay" data-act="close-compare"><div class="overlay-card pop-detail" role="dialog" aria-modal="true" aria-label="' + popTitle + '" data-stop="1">'
       + '<div class="pop-head"><h2>' + popTitle + '</h2>'
       + '<button type="button" class="btn btn-sm" data-act="close-compare" aria-label="' + esc(t("关闭", "Close")) + '">×</button></div>'
-      + popChart + alignedTable(a, b)
+      + popChart + alignedTable(a, b) + yearCompareHtml(left, right, id)
       + '<p class="pop-foot mist">' + t("差额 = 当前 − 基准；红=当前更高，绿=当前更低。", "Diff = Current − Base; red = Current higher, green = Current lower.") + "</p>"
+      + "</div></div>" + yearDrillPop(left, right, id);
+  }
+  function yearDrillPop(left, right, id) {
+    var pick = S.ui && S.ui.compareYearCell;
+    if (!pick || !pick.year) return "";
+    var title = esc(String(pick.year)) + " · " + t("各项明细", "Line detail");
+    return '<div class="overlay cmp-year-overlay" data-act="close-year-drill"><div class="overlay-card pop-detail cmp-year-pop" role="dialog" aria-modal="true" aria-label="' + title + '" data-stop="1">'
+      + '<div class="pop-head"><h2>' + title + '</h2>'
+      + '<button type="button" class="btn btn-sm" data-act="close-year-drill" aria-label="' + esc(t("关闭", "Close")) + '">×</button></div>'
+      + yearDrillHtml(left, right, id, pick.year)
       + "</div></div>";
   }
   function cmpSplit(leftSide, rightSide, av, bv, leftText, rightText) {
@@ -7628,6 +8068,8 @@
         key: d[0],
         name: d[1],
         changed: changed,
+        av: av,
+        bv: bv,
         leftText: fmtMetric(d[0], a),
         rightText: fmtMetric(d[0], b),
         absText: absText,
@@ -7639,6 +8081,30 @@
     var onlyChanged = !!S.ui.compareMetricsChanged;
     var shown = onlyChanged ? rows.filter(function (r) { return r.changed; }) : rows;
     var changeN = rows.filter(function (r) { return r.changed; }).length;
+    function tally(list, upIf) {
+      var up = 0;
+      var down = 0;
+      var same = 0;
+      list.forEach(function (r) {
+        var av = r.av;
+        var bv = r.bv;
+        if (av == null) {
+          av = parseFloat(String(r.leftText || "").replace(/[^\d.-]/g, ""));
+          bv = parseFloat(String(r.rightText || "").replace(/[^\d.-]/g, ""));
+        }
+        if (isNaN(av) || isNaN(bv) || Math.abs(av - bv) < 1e-9) { same += 1; return; }
+        if (upIf ? upIf(av, bv) : bv > av) up += 1;
+        else down += 1;
+      });
+      return { n: list.length, up: up, down: down, same: same };
+    }
+    var l1Tally = tally(rows);
+    function tallyHtml(x) {
+      return '<p class="cmp-tally">' + t("一共 ", "Total ") + x.n
+        + " · " + t("上升 ", "Up ") + x.up
+        + " · " + t("下降 ", "Down ") + x.down
+        + " · " + t("无变化 ", "Unchanged ") + x.same + "</p>";
+    }
     var metricRowsHtml = shown.map(function (r) {
       return "<tr>"
         + '<th class="sticky">' + esc(r.name) + "</th>"
@@ -7677,6 +8143,16 @@
         rightText: isNaN(bv) ? "—" : cmpYen(bv)
       };
     });
+    modRows.sort(function (a, b) {
+      var da = (!isNaN(a.av) && !isNaN(a.bv)) ? Math.abs(a.bv - a.av) : -1;
+      var db = (!isNaN(b.av) && !isNaN(b.bv)) ? Math.abs(b.bv - b.av) : -1;
+      if (da < 1e-9) da = 0;
+      if (db < 1e-9) db = 0;
+      if (da === 0 && db !== 0) return 1;
+      if (db === 0 && da !== 0) return -1;
+      return db - da;
+    });
+    var l2Tally = tally(modRows);
     function costSeries(which) {
       return modRows.map(function (r) {
         var n = which === "left" ? r.av : r.bv;
@@ -7799,6 +8275,7 @@
       + "</div></section>";
     var level1Shell = '<section class="cmp-shell cmp-shell-l1">'
       + '<div class="cmp-shell-head"><h3>' + t("第一级 · 项目级指标", "Level 1 · Project metrics") + "</h3>" + legendHtml + "</div>"
+      + tallyHtml(l1Tally)
       + '<div class="cmp-metric-grid">' + metricCards + "</div>"
       + '<div class="cmp-l1-profit">' + profitInner + "</div>"
       + '<details class="cmp-diff-fold"><summary>' + t("差异明细", "Difference detail")
@@ -7806,6 +8283,8 @@
       + metricHtml + "</details></section>";
     var level2Shell = '<section class="cmp-shell cmp-shell-l2">'
       + '<div class="cmp-shell-head"><h3>' + t("第二级 · 成本模块", "Level 2 · Cost modules") + "</h3>" + legendHtml + "</div>"
+      + '<p class="cmp-sort-note mist">' + t("按差异从大到小", "Sorted by difference, largest first") + "</p>"
+      + tallyHtml(l2Tally)
       + costToggle + costBody + "</section>";
     return picksShell
       + '<div class="cmp-stack">' + level1Shell + level2Shell + "</div>"
@@ -8015,6 +8494,9 @@
         if (active.selectionStart != null) caret = { start: active.selectionStart, end: active.selectionEnd };
       } catch (err) { /* number inputs */ }
     }
+    var matX = 0;
+    var matScroll = document.querySelector(".mat-scroll");
+    if (matScroll) matX = matScroll.scrollLeft;
     disposeCharts();
     panel.innerHTML = stageBody(p, stage, true);
     restoreFocus(focus, caret);
@@ -8022,6 +8504,71 @@
     hoistInputTabs();
     mountCharts();
     syncStickyOffset();
+    restoreMatScroll(matX);
+    requestAnimationFrame(function () { restoreMatScroll(matX); });
+  }
+  function restoreMatScroll(matX) {
+    var matScroll = document.querySelector(".mat-scroll");
+    if (matScroll) matScroll.scrollLeft = matX || 0;
+    bindMatHbar();
+  }
+  function syncMatHbar() {
+    var sc = document.querySelector(".mat-scroll");
+    var bar = document.querySelector(".mat-hbar");
+    if (!sc || !bar) return;
+    var max = sc.scrollWidth - sc.clientWidth;
+    if (max <= 1) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    var thumb = bar.querySelector(".mat-hbar-thumb");
+    if (!thumb) return;
+    var track = bar.clientWidth;
+    var tw = Math.max(36, Math.round(track * (sc.clientWidth / sc.scrollWidth)));
+    var left = Math.round((track - tw) * (sc.scrollLeft / max));
+    thumb.style.width = tw + "px";
+    thumb.style.transform = "translateX(" + left + "px)";
+  }
+  function bindMatHbar() {
+    var sc = document.querySelector(".mat-scroll");
+    var bar = document.querySelector(".mat-hbar");
+    if (!sc || !bar) return;
+    syncMatHbar();
+    if (sc._matHbarBound) return;
+    sc._matHbarBound = true;
+    sc.addEventListener("scroll", syncMatHbar, { passive: true });
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(syncMatHbar);
+      ro.observe(sc);
+      var table = sc.querySelector("table");
+      if (table) ro.observe(table);
+      sc._matHbarRo = ro;
+    }
+    var thumb = bar.querySelector(".mat-hbar-thumb");
+    var drag = null;
+    bar.addEventListener("pointerdown", function (e) {
+      var max = sc.scrollWidth - sc.clientWidth;
+      if (max <= 0 || !thumb) return;
+      var rect = bar.getBoundingClientRect();
+      var tw = thumb.offsetWidth;
+      if (e.target !== thumb) {
+        var ratio = (e.clientX - rect.left - tw / 2) / Math.max(1, rect.width - tw);
+        sc.scrollLeft = Math.max(0, Math.min(max, ratio * max));
+      }
+      drag = { x: e.clientX, left: sc.scrollLeft };
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* capture optional */ }
+      e.preventDefault();
+    });
+    bar.addEventListener("pointermove", function (e) {
+      if (!drag || !thumb) return;
+      var max = sc.scrollWidth - sc.clientWidth;
+      var travel = Math.max(1, bar.clientWidth - thumb.offsetWidth);
+      sc.scrollLeft = drag.left + (e.clientX - drag.x) * (max / travel);
+    });
+    function endDrag() { drag = null; }
+    bar.addEventListener("pointerup", endDrag);
+    bar.addEventListener("pointercancel", endDrag);
   }
   function scheduleCalcRefresh() {
     if (calcTimer) clearTimeout(calcTimer);
@@ -8343,6 +8890,7 @@
       railClosed = true;
     }
     var el = e.target.closest("[data-act]");
+    if (schedPop.anchor && !e.target.closest(".wb-day-pop, .wb-chip, [data-act=\"sched-list\"]")) hideSchedPop();
     if (S._roleOpen && !e.target.closest(".role-ctl")) closeRoleMenu(!el);
     if (S.ui && S.ui.listSearchOpen && !(e.target.closest && e.target.closest(".search-ctl"))) closeListSearch(false);
     if (S.ui && S.ui.todoColPop && !(e.target.closest && e.target.closest(".todo-col-h"))) {
@@ -8412,7 +8960,21 @@
       var gp = project(pid);
       var gl = gp && curLeaf(gp);
       var gg = gl && gl.gaps[Number(el.dataset.i)];
-      if (gg) focusGap(gg);
+      if (gg && S.view === "input" && S.inputKind === "s2" && S.tab === "material" && matViewId() !== "parts") {
+        if (!S.ui) S.ui = {};
+        if (!S.ui.sectionTab) S.ui.sectionTab = {};
+        S.ui.sectionTab["mat-view"] = "parts";
+        S.focus = null;
+        save();
+        render();
+      }
+      if (gg) {
+        focusGap(gg);
+        var hit = document.activeElement;
+        if (hit && hit.closest && hit.closest(".mat-scroll")) {
+          hit.scrollIntoView({ inline: "nearest", block: "nearest" });
+        }
+      }
       return;
     }
     if (act === "rollback-to") {
@@ -8429,6 +8991,13 @@
       S.look = target;
       save();
       render();
+      return;
+    }
+    if (act === "resume-task") {
+      var resumeHash = el.dataset.hash || "";
+      var resumeId = (resumeHash.match(/^#\/p\/([^/]+)/) || [])[1];
+      if (resumeId && el.dataset.ver) S.ver[resumeId] = el.dataset.ver;
+      go(resumeHash);
       return;
     }
     if (act === "go") {
@@ -8664,6 +9233,71 @@
       render();
       return;
     }
+    if (act === "wb-todo") {
+      if (!S.ui) S.ui = {};
+      S.ui.todoFilter = el.dataset.bucket || "";
+      S.ui.todoPage = 1;
+      go("#/todo");
+      return;
+    }
+    if (act === "home-tab") {
+      if (!S.ui) S.ui = {};
+      S.ui.homeTab = el.dataset.tab === "schedule" ? "schedule" : "overview";
+      render();
+      return;
+    }
+    if (act === "sched-step") {
+      if (!S.ui) S.ui = {};
+      var curDay = schedAnchor();
+      var step = parseInt(el.getAttribute("data-dir"), 10) || 0;
+      if (schedView() === "week") S.ui.schedAnchor = addDays(curDay, step * 7);
+      else {
+        var nextYm = shiftMonth(parseInt(curDay.slice(0, 4), 10), parseInt(curDay.slice(5, 7), 10), step);
+        S.ui.schedAnchor = nextYm === TODAY.slice(0, 7) ? TODAY : nextYm + "-01";
+      }
+      render();
+      return;
+    }
+    if (act === "sched-today") {
+      if (!S.ui) S.ui = {};
+      S.ui.schedAnchor = TODAY;
+      render();
+      return;
+    }
+    if (act === "sched-view") {
+      if (!S.ui) S.ui = {};
+      S.ui.schedView = el.dataset.view === "week" ? "week" : "month";
+      render();
+      return;
+    }
+    if (act === "sched-task" || act === "sched-list") {
+      openSchedPop(el, true);
+      return;
+    }
+    if (act === "sched-close") {
+      hideSchedPop();
+      return;
+    }
+    if (act === "dash-cust-sort") {
+      if (!S.ui) S.ui = {};
+      S.ui.dashCustAsc = !S.ui.dashCustAsc;
+      render();
+      return;
+    }
+    if (act === "dash-cust") {
+      if (!S.ui) S.ui = {};
+      var custName = el.dataset.cust || "";
+      S.ui.dashCust = S.ui.dashCust === custName ? "" : custName;
+      render();
+      return;
+    }
+    if (act === "dash-result") {
+      if (!S.ui) S.ui = {};
+      var rid = el.dataset.result || "";
+      S.ui.dashResult = S.ui.dashResult === rid ? "" : rid;
+      render();
+      return;
+    }
     if (act === "todo-page") {
       if (el.disabled) return;
       if (!S.ui) S.ui = {};
@@ -8800,10 +9434,20 @@
       render();
       return;
     }
+    if (act === "close-year-drill") {
+      var yearBackdrop = el.classList.contains("overlay") && e.target === el;
+      var yearCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
+      if (!yearBackdrop && !yearCloseBtn) return;
+      if (!S.ui) S.ui = {};
+      S.ui.compareYearCell = null;
+      render();
+      return;
+    }
     if (act === "close-compare") {
       var cmpBackdrop = el.classList.contains("overlay") && e.target === el;
       var cmpCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
       if (!cmpBackdrop && !cmpCloseBtn) return;
+      if (S.ui) S.ui.compareYearCell = null;
       S.compare.open = "";
       go("#/compare/" + S.compare.left + "/" + S.compare.right);
       return;
@@ -8899,7 +9543,8 @@
     }
     if (act === "toggle") {
       var key = el.dataset.key;
-      var wasOpen = String(key).indexOf("pmx:") === 0 ? S.ui[key] === true : S.ui[key] !== false;
+      if (!S.ui) S.ui = {};
+      var wasOpen = foldOpen(key);
       S.ui[key] = !wasOpen;
       if (!wasOpen) S._animDrawer = key;
       render();
@@ -8937,15 +9582,33 @@
     if (act === "add") {
       var kind = el.dataset.add;
       var f = bag(pid);
-      if (kind === "material") f.material.rows.push(Q.blanks.part());
-      else if (kind === "labor") f.labor.ops.push(Q.blanks.op());
+      if (kind === "material") {
+        if (!f.material) f.material = { rows: [] };
+        if (!f.material.rows) f.material.rows = [];
+        f.material.rows.push(Q.blanks.part());
+        if (!S.ui) S.ui = {};
+        if (!S.ui.sectionTab) S.ui.sectionTab = {};
+        S.ui.sectionTab["mat-view"] = "parts";
+        S.focus = "material.rows." + (f.material.rows.length - 1) + ".pn";
+      } else if (kind === "labor") f.labor.ops.push(Q.blanks.op());
       else if (kind === "cons") f.cons.rows.push(Q.blanks.cons());
       else if (kind === "capex") f.capex.groups[el.dataset.group].push(Q.blanks.equip());
       save();
       render();
       return;
     }
-    if (act === "del") { delPath(bag(pid), el.dataset.path); save(); render(); return; }
+    if (act === "del") {
+      var delPathName = el.dataset.path || "";
+      delPath(bag(pid), delPathName);
+      if (delPathName.indexOf("material.rows.") === 0 && S.ui) {
+        Object.keys(S.ui).forEach(function (k) {
+          if (k.indexOf("mat:" + pid + ":") === 0) delete S.ui[k];
+        });
+      }
+      save();
+      render();
+      return;
+    }
     if (act === "approve-pass") {
       var ap = project(pid);
       if (!ap || isPastView(ap)) return;
@@ -9010,6 +9673,14 @@
       S.compare.left = S.compare.right;
       S.compare.right = tmp;
       go("#/compare/" + S.compare.left + "/" + S.compare.right + (S.compare.open ? "/" + S.compare.open : ""));
+      return;
+    }
+    if (act === "compare-year-cell") {
+      if (!S.ui) S.ui = {};
+      var y = el.dataset.year || "";
+      if (S.ui.compareYearCell && String(S.ui.compareYearCell.year) === String(y)) S.ui.compareYearCell = null;
+      else S.ui.compareYearCell = { year: y };
+      render();
       return;
     }
     if (act === "compare-open") {
@@ -9090,10 +9761,14 @@
     } else if (_renderedView === key) {
       pos = captureScroll();
     }
+    var matX = 0;
+    var matBefore = document.querySelector(".mat-scroll");
+    if (matBefore) matX = matBefore.scrollLeft;
     var focus = S.focus;
     var caret = S._caret;
     var inner = S.view === "home" ? viewHome()
-      : S.view === "board" ? viewBoard()
+      : S.view === "dash" ? viewDash()
+        : S.view === "board" ? viewBoard()
         : S.view === "archive" ? viewArchive()
           : S.view === "compare" ? viewCompare()
             : S.view === "profit" ? viewProfit()
@@ -9108,6 +9783,7 @@
     renderSide();
     hoistInputTabs();
     restoreFocus(focus, caret);
+    restoreMatScroll(matX);
     document.querySelectorAll(".main.is-readonly input, .main.is-readonly select, .main.is-readonly textarea").forEach(function (node) {
       node.disabled = true;
     });
@@ -9126,8 +9802,10 @@
       S._boardJump = null;
     }
     restoreScroll(pos);
+    restoreMatScroll(matX);
     requestAnimationFrame(function () {
       restoreScroll(pos);
+      restoreMatScroll(matX);
       if (boardJump != null) flashBoardLane(boardJump);
       syncPpSticky();
       syncPpBackTop();
@@ -9139,6 +9817,7 @@
     if (!pageEl || pageEl._ppStickyBound) return;
     pageEl._ppStickyBound = true;
     pageEl.addEventListener("scroll", function () {
+      if (schedPop.anchor) hideSchedPop();
       syncPpSticky();
       syncPpBackTop();
     }, { passive: true });
@@ -9224,8 +9903,103 @@
     S._animDrawer = "";
     mountCharts();
     bindCascade();
+    bindSchedPop();
     syncRoleMenu();
     focusOverlay();
+  }
+  var schedPop = { anchor: null, pinned: false, show: 0, hide: 0 };
+  function hideSchedPop() {
+    clearTimeout(schedPop.show);
+    clearTimeout(schedPop.hide);
+    schedPop.anchor = null;
+    schedPop.pinned = false;
+    var pop = document.querySelector(".wb-day-pop");
+    if (!pop) return;
+    pop.classList.remove("is-open");
+    pop.hidden = true;
+    pop.innerHTML = "";
+  }
+  function placeSchedPop(anchor, pop) {
+    var r = anchor.getBoundingClientRect();
+    var w = pop.offsetWidth || 320;
+    var h = pop.offsetHeight || 160;
+    var left = Math.min(r.left, window.innerWidth - 8 - w);
+    left = Math.max(8, left);
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - 6 - h);
+    pop.style.left = left + "px";
+    pop.style.top = top + "px";
+  }
+  function schedClose() {
+    return '<button type="button" class="wb-pop-close" data-act="sched-close" aria-label="' + esc(t("关闭", "Close")) + '">×</button>';
+  }
+  function schedPreview(it) {
+    var role = it.b.role;
+    var who = assignLabel(((bag(it.p.id) || {}).assign || {})[role], roleName(role));
+    var gaps = it.b.gaps && it.b.gaps.length ? gapPhrase(it.b.gaps) : t("待处理", "Open");
+    var kind = dueKind(it.p.due);
+    var word = kind === "over" ? t("已超期", "Overdue") : kind === "near" ? t("临近", "Due Soon") : t("还早", "On Track");
+    function line(icon, html) { return '<div class="wb-pop-line">' + ico(icon) + "<span>" + html + "</span></div>"; }
+    return '<div class="wb-pop-head ' + schedTone(it.p.due) + '"><i></i><h4>' + esc(it.p.short) + " · " + esc(taskName(it)) + "</h4>" + schedClose() + "</div>"
+      + line("cal", '<span class="mono">' + esc(taskStart(it.p)) + " → " + esc(it.p.due || "—") + '</span> <span class="due-badge is-' + kind + '">' + word + "</span>")
+      + line("board", esc(stageLabel(Q.stages[it.stage])) + " · " + esc(who || "—"))
+      + line("todo", esc(gaps))
+      + '<div class="wb-pop-foot"><button type="button" class="btn btn-sm btn-primary" data-act="go" data-latest="1" data-hash="' + esc(it.b.href) + '">' + t("去处理", "Open task") + "</button></div>";
+  }
+  function openSchedPop(el, pin) {
+    var pop = document.querySelector(".wb-day-pop");
+    if (!pop || !el) return;
+    clearTimeout(schedPop.show);
+    clearTimeout(schedPop.hide);
+    var open = todoItems();
+    var html = "";
+    if (el.dataset.act === "sched-task") {
+      var it = open.filter(function (x) { return schedKey(x) === el.dataset.task; })[0];
+      if (it) html = schedPreview(it);
+    } else {
+      var day = el.dataset.day || "";
+      var pid = el.dataset.pid || "";
+      var items = open.filter(function (x) { return pid ? x.p.id === pid : x.p.due === day; });
+      if (items.length) {
+        var head = pid ? items[0].p.short + " · " + t(items.length + " 项任务", items.length + " tasks") : day + " · " + items.length + t(" 条到期", " due");
+        html = '<div class="wb-pop-head"><h4>' + esc(head) + "</h4>" + schedClose() + '</div><div class="wb-pop-list">' + items.map(schedChip).join("") + "</div>";
+      }
+    }
+    if (!html) { hideSchedPop(); return; }
+    var anchor = pop.contains(el) && schedPop.anchor ? schedPop.anchor : el;
+    pop.innerHTML = html;
+    pop.hidden = false;
+    pop.classList.add("is-open");
+    schedPop.anchor = anchor;
+    schedPop.pinned = !!pin;
+    placeSchedPop(anchor, pop);
+  }
+  function bindSchedPop() {
+    schedPop.anchor = null;
+    schedPop.pinned = false;
+    clearTimeout(schedPop.show);
+    clearTimeout(schedPop.hide);
+    var root = document.querySelector(".wb-schedule");
+    var pop = root && root.querySelector(".wb-day-pop");
+    if (!pop || root._schedPopBound) return;
+    root._schedPopBound = true;
+    function laterHide() {
+      clearTimeout(schedPop.show);
+      clearTimeout(schedPop.hide);
+      if (!schedPop.pinned) schedPop.hide = setTimeout(hideSchedPop, 220);
+    }
+    root.addEventListener("mouseover", function (e) {
+      if (schedPop.pinned || !e.target.closest) return;
+      if (pop.contains(e.target)) { clearTimeout(schedPop.hide); return; }
+      var chip = e.target.closest(".wb-chip");
+      if (!chip) { if (!pop.hidden) laterHide(); else clearTimeout(schedPop.show); return; }
+      clearTimeout(schedPop.hide);
+      if (chip === schedPop.anchor) return;
+      clearTimeout(schedPop.show);
+      schedPop.show = setTimeout(function () { if (!schedPop.pinned && chip.isConnected) openSchedPop(chip, false); }, 180);
+    });
+    root.addEventListener("mouseleave", laterHide);
+    pop.addEventListener("pointerdown", function () { schedPop.pinned = true; clearTimeout(schedPop.hide); });
   }
 
   applyTheme(loadTheme());
@@ -9277,6 +10051,12 @@
       return;
     }
     if (e.key !== "Escape") return;
+    if (schedPop.anchor) {
+      var back = schedPop.anchor;
+      hideSchedPop();
+      if (back.isConnected) back.focus({ preventScroll: true });
+      return;
+    }
     if (S._roleOpen) { closeRoleMenu(true); return; }
     if (S.ui && S.ui.listSearchOpen) { closeListSearch(true); return; }
     if (flyKey) { closeFly(); return; }
