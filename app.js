@@ -91,6 +91,8 @@
   function chartBg() { return themeColor("--paper", "#F7F8F6"); }
   function chartLine() { return themeColor("--line", "rgba(28,36,33,0.12)"); }
   function chartRisk() { return themeColor("--higher", "#C2473A"); }
+  function chartWarn() { return themeColor("--warning", "#C4A035"); }
+  function chartWarnInk() { return themeColor("--pending-ink", "#8A6A12"); }
   var SIDE_KEY = "qws-web-side-v1";
   var SIDE_MIN = 200;
   var SIDE_MAX = 360;
@@ -906,6 +908,24 @@
           if (isNaN(i) || i < 0 || i > 7) return;
           S._boardJump = i;
           go("#/board");
+        });
+      }
+      if (key === "dash-cust") {
+        inst.on("click", function (params) {
+          var ck = params && params.data && params.data.custKey;
+          if (!ck) return;
+          if (!S.ui) S.ui = {};
+          S.ui.dashCust = S.ui.dashCust === ck ? "" : ck;
+          render();
+        });
+      }
+      if (key === "dash-pos") {
+        inst.on("click", function (params) {
+          var idx = params && params.dataIndex;
+          if (typeof idx !== "number" || idx < 0 || idx > 6) return;
+          if (!S.ui) S.ui = {};
+          S.ui.dashStage = S.ui.dashStage === idx ? null : idx;
+          render();
         });
       }
       chartInst.push(inst);
@@ -3292,48 +3312,281 @@
       + kpi(t("项目延期", "Delayed"), delayN, "risk")
       + "</div>";
     if (!S.ui) S.ui = {};
+    var totalProj = Q.projects.length || 1;
     var byCust = {};
     Q.projects.forEach(function (p) {
       var name = customerOf(p);
       if (!byCust[name]) byCust[name] = 0;
       byCust[name] += 1;
     });
+    var custSortedDesc = Object.keys(byCust).sort(function (a, b) {
+      if (byCust[a] !== byCust[b]) return byCust[b] - byCust[a];
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+    var CUST_TOP_N = 10;
+    var topCustNames = custSortedDesc.slice(0, CUST_TOP_N);
+    var otherCustNames = custSortedDesc.slice(CUST_TOP_N);
+    var otherCustSet = {};
+    var otherProjCount = 0;
+    otherCustNames.forEach(function (n) {
+      otherCustSet[n] = true;
+      otherProjCount += byCust[n];
+    });
     var custAsc = !!S.ui.dashCustAsc;
-    var custRows = Object.keys(byCust).sort(function (a, b) {
+    var orderedTopCusts = topCustNames.slice().sort(function (a, b) {
       if (byCust[a] !== byCust[b]) return custAsc ? byCust[a] - byCust[b] : byCust[b] - byCust[a];
       if (a === b) return 0;
-      if (custAsc) return a > b ? -1 : 1;
-      return a < b ? -1 : 1;
+      return custAsc ? (a > b ? -1 : 1) : (a < b ? -1 : 1);
     });
-    var maxCust = custRows.reduce(function (m, k) { return Math.max(m, byCust[k]); }, 1);
-    var sortLabel = custAsc ? t("少到多", "Low to high") : t("多到少", "High to low");
-    function dashProjLine(p) {
-      var ver = latestVer(p);
-      var stage = hasQuotes(p) ? stageLabel(Q.stages[liveStage(p)]) : t("尚未建报价", "No quotation yet");
-      return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b>"
-        + '<span class="mist">' + esc((ver && ver.label) || "—") + " · " + esc(stage) + "</span></button></li>";
+    var OTHER_KEY = "__other__";
+    var OTHER_LABEL = t("其他 (" + otherCustNames.length + ")", "Other (" + otherCustNames.length + ")");
+    var custChartEntries = orderedTopCusts.map(function (name) {
+      return { key: name, label: name, count: byCust[name], custCount: 1 };
+    });
+    if (otherCustNames.length) {
+      custChartEntries.push({ key: OTHER_KEY, label: OTHER_LABEL, count: otherProjCount, custCount: otherCustNames.length });
     }
     var custPick = S.ui.dashCust || "";
+    if (custPick && custPick !== OTHER_KEY && !byCust[custPick]) custPick = "";
+    if (custPick === OTHER_KEY && !otherCustNames.length) custPick = "";
+    var sortLabel = custAsc ? t("少到多", "Low to high") : t("多到少", "High to low");
+    var custOpt = {
+      tooltip: Object.assign({
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: function (params) {
+          var item = Array.isArray(params) ? params[0] : params;
+          var d = item && item.data;
+          if (!d) return "";
+          var share = (d.value / totalProj * 100).toFixed(1) + "%";
+          var title = d.custKey === OTHER_KEY
+            ? t("其他（" + d.custCount + " 个客户）", "Other (" + d.custCount + " customers)")
+            : d.custLabel;
+          return '<div style="font-weight:600;margin-bottom:4px">' + esc(title) + "</div>"
+            + '<div style="display:flex;justify-content:space-between;gap:20px;margin:2px 0"><span>' + esc(t("项目数", "Projects")) + '</span><span style="font-family:' + monoFont() + ';font-weight:600">' + d.value + "</span></div>"
+            + '<div style="display:flex;justify-content:space-between;gap:20px;margin:2px 0"><span>' + esc(t("占比", "Share")) + '</span><span style="font-family:' + monoFont() + ';font-weight:600">' + share + "</span></div>";
+        }
+      }, chartTip()),
+      grid: { left: 10, right: 34, top: 8, bottom: 10, containLabel: true },
+      xAxis: {
+        type: "value",
+        minInterval: 1,
+        axisLabel: { show: false },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: chartLine(), type: "dashed" } }
+      },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: custChartEntries.map(function (e) { return e.label; }),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: chartInk(),
+          fontFamily: chartFont(),
+          fontSize: 12,
+          width: 128,
+          overflow: "truncate"
+        }
+      },
+      series: [{
+        name: t("项目数", "Projects"),
+        type: "bar",
+        barMaxWidth: 16,
+        cursor: "pointer",
+        label: {
+          show: true,
+          position: "right",
+          color: chartInk(),
+          fontFamily: monoFont(),
+          fontSize: 11,
+          fontWeight: 600
+        },
+        data: custChartEntries.map(function (e) {
+          var active = !custPick || custPick === e.key;
+          var isOther = e.key === OTHER_KEY;
+          return {
+            value: e.count,
+            custKey: e.key,
+            custLabel: e.label,
+            custCount: e.custCount,
+            itemStyle: {
+              color: isOther ? chartMute() : chartBrand(),
+              opacity: active ? 1 : 0.3,
+              borderRadius: [0, 4, 4, 0]
+            },
+            label: { opacity: active ? 1 : 0.45 }
+          };
+        })
+      }]
+    };
+    var custFiltered = Q.projects.filter(function (p) {
+      if (!custPick) return true;
+      var cname = customerOf(p);
+      if (custPick === OTHER_KEY) return !!otherCustSet[cname];
+      return cname === custPick;
+    }).sort(function (a, b) {
+      var ca = customerOf(a);
+      var cb = customerOf(b);
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      return liveStage(b) - liveStage(a);
+    });
+    function dashCustProjLine(p) {
+      var ver = latestVer(p);
+      var cname = customerOf(p);
+      var stage = hasQuotes(p) ? stageShort(Q.stages[liveStage(p)]) : t("未建报价", "No quote");
+      var meta = (!custPick || custPick === OTHER_KEY ? cname + " · " : "") + ((ver && ver.label) || "—") + " · " + stage;
+      return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b>"
+        + '<span class="mist">' + esc(meta) + "</span></button></li>";
+    }
+    var custFilterText = !custPick
+      ? t("全部客户 · " + custFiltered.length + " 项", "All customers · " + custFiltered.length)
+      : (custPick === OTHER_KEY
+        ? t("其他 (" + otherCustNames.length + " 个客户) · " + custFiltered.length + " 项", "Other (" + otherCustNames.length + " customers) · " + custFiltered.length)
+        : t(custPick + " · " + custFiltered.length + " 项", custPick + " · " + custFiltered.length));
     var custHtml = '<section class="list-shell dash-cust-shell"><div class="dash-cust-head"><h3>' + t("客户项目数", "Projects by customer") + "</h3>"
+      + '<div class="dash-card-head-acts">'
+      + (custPick ? '<button type="button" class="btn btn-sm" data-act="dash-cust" data-cust="">' + t("全部", "All") + "</button>" : "")
       + '<button type="button" class="dash-sort" data-act="dash-cust-sort" aria-pressed="' + (custAsc ? "true" : "false") + '" title="' + esc(sortLabel) + '">'
-      + ico(custAsc ? "up" : "down") + "<span>" + esc(sortLabel) + "</span></button></div>"
-      + '<ul class="dash-cust">'
-      + custRows.map(function (name) {
-        var n = byCust[name];
-        var pct = Math.round(n / maxCust * 100);
-        var openCust = custPick === name;
-        var kids = openCust ? Q.projects.filter(function (p) { return customerOf(p) === name; }) : [];
-        return '<li class="' + (openCust ? " is-open" : "") + '"><button type="button" class="dash-cust-row" data-act="dash-cust" data-cust="' + esc(name) + '"><span>' + esc(name) + '</span><i style="width:' + pct + '%"></i><b class="mono">' + n + "</b></button>"
-          + (openCust ? '<ul class="dash-drill">' + kids.map(dashProjLine).join("") + "</ul>" : "")
-          + "</li>";
-      }).join("") + "</ul></section>";
-    var posHtml = '<section class="list-shell"><div class="dash-cust-head"><h3>' + t("报价位置", "Quote position") + "</h3></div>"
-      + '<ul class="dash-pos dash-pos-scroll">'
-      + (open.length ? open.map(function (p) {
-        return '<li><button type="button" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '"><b>' + esc(p.short) + "</b><span class=\"mist\">"
-          + esc(stageLabel(Q.stages[liveStage(p)])) + "</span></button></li>";
-      }).join("") : '<li class="empty">' + t("当前没有在途项目。", "No open projects.") + "</li>")
-      + "</ul></section>";
+      + ico(custAsc ? "up" : "down") + "<span>" + esc(sortLabel) + "</span></button></div></div>"
+      + '<div class="dash-chart-wrap">' + putChart("dash-cust", custOpt, 276) + "</div>"
+      + '<div class="dash-card-filter"><span>' + esc(custFilterText) + '</span><span class="mist">' + t("点击柱条筛选", "Click a bar to filter") + "</span></div>"
+      + '<ul class="dash-drill dash-card-list">' + (custFiltered.length ? custFiltered.map(dashCustProjLine).join("") : '<li class="empty">' + t("没有对应项目。", "No matching projects.") + "</li>") + "</ul></section>";
+
+    var openStages = Q.stages.slice(0, 7);
+    var posFar = [0, 0, 0, 0, 0, 0, 0];
+    var posNear = [0, 0, 0, 0, 0, 0, 0];
+    var posOver = [0, 0, 0, 0, 0, 0, 0];
+    var posTotals = [0, 0, 0, 0, 0, 0, 0];
+    open.forEach(function (p) {
+      var st = liveStage(p);
+      if (st < 0 || st > 6) return;
+      var k = dueKind(p.due);
+      if (k === "over") posOver[st] += 1;
+      else if (k === "near") posNear[st] += 1;
+      else posFar[st] += 1;
+      posTotals[st] += 1;
+    });
+    var stagePick = (typeof S.ui.dashStage === "number" && S.ui.dashStage >= 0 && S.ui.dashStage <= 6) ? S.ui.dashStage : null;
+    var farName = t("还早", "On Track");
+    var nearName = t("临近", "Due Soon");
+    var overName = t("已超期", "Overdue");
+    var maxPos = posTotals.reduce(function (m, n) { return Math.max(m, n); }, 1);
+    function posBarData(arr, color, isTop) {
+      return arr.map(function (v, idx) {
+        var active = stagePick === null || stagePick === idx;
+        return {
+          value: v,
+          stageIdx: idx,
+          itemStyle: {
+            color: color,
+            opacity: active ? 1 : 0.28,
+            borderRadius: isTop ? [3, 3, 0, 0] : [0, 0, 0, 0]
+          }
+        };
+      });
+    }
+    var posOpt = {
+      color: [chartGreen(), chartWarn(), chartRisk()],
+      tooltip: Object.assign({
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: function (params) {
+          var list = (Array.isArray(params) ? params : [params]).filter(function (p) {
+            return p.seriesName && p.seriesName !== "__total";
+          });
+          if (!list.length) return "";
+          var idx = list[0].dataIndex;
+          var title = openStages[idx] ? stageLabel(openStages[idx]) : "";
+          var rows = list.map(function (p) {
+            var val = p.data && typeof p.data.value === "number" ? p.data.value : (Number(p.value) || 0);
+            return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin:2px 0;min-width:140px">'
+              + "<span>" + (p.marker || "") + esc(p.seriesName) + "</span>"
+              + '<span style="font-family:' + monoFont() + ';font-weight:600">' + val + "</span></div>";
+          }).join("");
+          return '<div style="display:flex;justify-content:space-between;gap:16px;font-weight:600;margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid ' + chartLine() + '"><span>' + esc(title) + '</span><span style="font-family:' + monoFont() + '">' + posTotals[idx] + "</span></div>" + rows;
+        }
+      }, chartTip()),
+      legend: Object.assign(chartLegend([farName, nearName, overName]), { selectedMode: false }),
+      grid: { left: 10, right: 14, top: 24, bottom: 32, containLabel: true },
+      xAxis: catAxis(openStages.map(function (s) {
+        var shortMap = isEn()
+          ? { prep: "Prep", start: "Kick-off", s1: "Phase 1", pm1: "PM ①", s2: "Phase 2", pm2: "PM ②", profit: "Margin" }
+          : { prep: "准备", start: "启动", s1: "一阶段", pm1: "PM ①", s2: "二阶段", pm2: "PM ②", profit: "盈利分析" };
+        return shortMap[s.id] || stageShort(s);
+      }), {
+        axisLabel: {
+          color: chartInk(),
+          fontFamily: chartFont(),
+          fontSize: 11.5,
+          interval: 0
+        }
+      }),
+      yAxis: {
+        type: "value",
+        minInterval: 1,
+        max: Math.max(maxPos + 1, 2),
+        axisLabel: { color: chartMist(), fontFamily: monoFont(), fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: chartLine(), type: "dashed" } }
+      },
+      series: [
+        { name: farName, type: "bar", stack: "pos", barMaxWidth: 32, cursor: "pointer", data: posBarData(posFar, chartGreen(), false) },
+        { name: nearName, type: "bar", stack: "pos", barMaxWidth: 32, cursor: "pointer", data: posBarData(posNear, chartWarn(), false) },
+        { name: overName, type: "bar", stack: "pos", barMaxWidth: 32, cursor: "pointer", data: posBarData(posOver, chartRisk(), true) },
+        {
+          name: "__total",
+          type: "bar",
+          stack: "pos",
+          barMaxWidth: 32,
+          silent: true,
+          tooltip: { show: false },
+          itemStyle: { color: "transparent" },
+          label: {
+            show: true,
+            position: "top",
+            distance: 4,
+            color: chartInk(),
+            fontFamily: monoFont(),
+            fontSize: 11,
+            fontWeight: 600,
+            formatter: function (p) {
+              var tot = p && p.data ? p.data.total : 0;
+              return tot ? String(tot) : "";
+            }
+          },
+          data: posTotals.map(function (n, idx) {
+            return { value: 0, total: n, label: { opacity: (stagePick === null || stagePick === idx) ? 1 : 0.45 } };
+          })
+        }
+      ]
+    };
+    var posFiltered = open.filter(function (p) {
+      return stagePick === null || liveStage(p) === stagePick;
+    }).sort(function (a, b) {
+      var rank = { over: 0, near: 1, far: 2 };
+      var da = rank[dueKind(a.due)];
+      var db = rank[dueKind(b.due)];
+      if (da !== db) return da - db;
+      return String(a.due || "9999-99-99").localeCompare(String(b.due || "9999-99-99"));
+    });
+    function dashPosProjLine(p) {
+      return '<li><button type="button" class="dash-pos-row" data-act="go" data-latest="1" data-hash="#/p/' + esc(p.id) + '">'
+        + '<span class="dash-pos-copy"><b>' + esc(p.short) + '</b><span class="mist">' + esc(stageShort(Q.stages[liveStage(p)])) + "</span></span>"
+        + dueBadge(p.due, true, false) + "</button></li>";
+    }
+    var posFilterText = stagePick === null
+      ? t("全部在途阶段 · " + posFiltered.length + " 项", "All in-progress stages · " + posFiltered.length)
+      : t(stageLabel(openStages[stagePick]) + " · " + posFiltered.length + " 项", stageLabel(openStages[stagePick]) + " · " + posFiltered.length);
+    var posHtml = '<section class="list-shell dash-pos-shell"><div class="dash-cust-head"><h3>' + t("报价位置", "Quote position") + "</h3>"
+      + '<div class="dash-card-head-acts">'
+      + (stagePick !== null ? '<button type="button" class="btn btn-sm" data-act="dash-stage" data-stage="">' + t("全部", "All") + "</button>" : "")
+      + '<span class="mist dash-pos-sub">' + t("仅在途 (阶段 1–7)", "In progress only") + "</span></div></div>"
+      + '<div class="dash-chart-wrap">' + putChart("dash-pos", posOpt, 276) + "</div>"
+      + '<div class="dash-card-filter"><span>' + esc(posFilterText) + '</span><span class="mist">' + t("点击柱条筛选", "Click a bar to filter") + "</span></div>"
+      + '<ul class="dash-drill dash-card-list">' + (posFiltered.length ? posFiltered.map(dashPosProjLine).join("") : '<li class="empty">' + t("当前没有在途项目。", "No open projects.") + "</li>") + "</ul></section>";
     var won = 0;
     var lost = 0;
     var nom = 0;
@@ -9017,7 +9270,15 @@
     if (act === "dash-cust") {
       if (!S.ui) S.ui = {};
       var custName = el.dataset.cust || "";
-      S.ui.dashCust = S.ui.dashCust === custName ? "" : custName;
+      S.ui.dashCust = (!custName || S.ui.dashCust === custName) ? "" : custName;
+      render();
+      return;
+    }
+    if (act === "dash-stage") {
+      if (!S.ui) S.ui = {};
+      var stRaw = el.dataset.stage;
+      var stVal = stRaw === "" || stRaw == null ? null : parseInt(stRaw, 10);
+      S.ui.dashStage = (stVal === null || isNaN(stVal) || S.ui.dashStage === stVal) ? null : stVal;
       render();
       return;
     }

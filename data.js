@@ -1951,6 +1951,294 @@
         cons: doneCons("0.13"),
         ship: shipBag("3.20", shipLines("0.90", "1.70", "0.35", "0.25"))
       }))
+    },
+    /* Extra light demo projects for customer concentration & stage/risk charts */
+    {
+      id: "byd-seal", code: "BYD-RMQ-0951", short: "比亚迪海豹", name: "比亚迪 · 海豹全景天幕", due: "2026-12-09", currentStage: 0,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "BYD", irs: "BYD-RMQ-0951", vehicle: "海豹全景天幕", modelYear: "2028",
+          roof: "Panorama", plant: "Shenzhen", sop: "01/06/2028", eop: "31/05/2034", life: "6 years",
+          kickoff: "20/11/2026", quoteDue: "09/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "xiaoli" }),
+        volume: volumeBag([2028, 2029], {}),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "geely-e5", code: "GEELY-RMQ-0952", short: "吉利银河E5", name: "吉利 · 银河E5遮阳帘", due: "2027-01-18", currentStage: 0,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Geely", irs: "GEELY-RMQ-0952", vehicle: "银河E5遮阳帘", modelYear: "2028",
+          roof: "Rollo", plant: "Ningbo", sop: "01/08/2028", eop: "31/07/2034", life: "6 years",
+          kickoff: "22/12/2026", quoteDue: "18/01/2027"
+        }),
+        assign: crew({ sales: "lilei", pm: "xiaoli" }),
+        volume: volumeBag([2028, 2029], {}),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "faw-id6", code: "FAW-RMQ-0953", short: "一汽ID.6", name: "一汽-大众 · ID.6天窗框架", due: "2026-12-10", currentStage: 1,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "FAW-Volkswagen", irs: "FAW-RMQ-0953", vehicle: "ID.6天窗框架", modelYear: "2027",
+          roof: "Frame", plant: "Foshan", sop: "01/10/2027", eop: "30/09/2034", life: "7 years",
+          kickoff: "18/11/2026", quoteDue: "10/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "wangmin", rd: "", ame: "", ops: "wanglei" }),
+        volume: volumeBag([2027, 2028, 2029], { customer: [40, 68] }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "byd-song", code: "BYD-RMQ-0954", short: "比亚迪宋L", name: "比亚迪 · 宋L天窗导轨", due: "2027-01-22", currentStage: 1,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "BYD", irs: "BYD-RMQ-0954", vehicle: "宋L天窗导轨", modelYear: "2028",
+          roof: "Rail", plant: "Hefei", sop: "01/09/2028", eop: "31/08/2034", life: "6 years",
+          kickoff: "26/12/2026", quoteDue: "22/01/2027"
+        }),
+        assign: crew({ sales: "lilei", pm: "xiaoli", buy: "lixue", rd: "", ame: "", ops: "zhaoqian" }),
+        volume: volumeBag([2028, 2029], { customer: [55, 80] }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "bmw-ix3", code: "BMW-RMQ-0955", short: "宝马iX3", name: "宝马 · iX3全景天窗", due: "2026-12-01", currentStage: 2,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "BMW", irs: "BMW-RMQ-0955", vehicle: "iX3全景天窗", modelYear: "2027",
+          roof: "Panorama", plant: "Shenyang", sop: "01/07/2027", eop: "30/06/2034", life: "7 years",
+          kickoff: "05/11/2026", quoteDue: "01/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenxiao", ame: "", ops: "wanglei" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [32, 52, 48], basePrice: "156.00" }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "chery-t9", code: "CHERY-RMQ-0956", short: "奇瑞风云T9", name: "奇瑞 · 风云T9天幕骨架", due: "2026-12-28", currentStage: 2,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Chery", irs: "CHERY-RMQ-0956", vehicle: "风云T9天幕骨架", modelYear: "2028",
+          roof: "Frame", plant: "Wuhu", sop: "01/03/2028", eop: "28/02/2034", life: "6 years",
+          kickoff: "01/12/2026", quoteDue: "28/12/2026"
+        }),
+        assign: crew({ sales: "lilei", pm: "xiaoli", buy: "wangmin", rd: "chenchen", ame: "", ops: "zhaoqian" }),
+        volume: volumeDone([2028, 2029, 2030], { customer: [45, 72, 66], basePrice: "92.00" }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "geely-l7", code: "GEELY-RMQ-0957", short: "吉利银河L7", name: "吉利 · 银河L7尾门撑杆", due: "2027-01-12", currentStage: 2,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "Geely", irs: "GEELY-RMQ-0957", vehicle: "银河L7尾门撑杆", modelYear: "2028",
+          roof: "Tailgate", plant: "Ningbo", sop: "01/05/2028", eop: "30/04/2034", life: "6 years",
+          kickoff: "10/12/2026", quoteDue: "12/01/2027"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenxiao", ame: "", ops: "wanglei" }),
+        volume: volumeDone([2028, 2029, 2030], { customer: [30, 54, 50], basePrice: "108.00" }),
+        pm1: flags(false)
+      }, emptyMods))
+    },
+    {
+      id: "byd-han", code: "BYD-RMQ-0958", short: "比亚迪汉EV", name: "比亚迪 · 汉EV全景天窗", due: "2026-12-08", currentStage: 3,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "BYD", irs: "BYD-RMQ-0958", vehicle: "汉EV全景天窗", modelYear: "2027",
+          roof: "Panorama", plant: "Shenzhen", sop: "01/09/2027", eop: "31/08/2033", life: "6 years",
+          kickoff: "12/11/2026", quoteDue: "08/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenchen", ame: "machao", ops: "zhaoqian" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [42, 70, 62], basePrice: "132.00" }),
+        pm1: { info: true, volc: true, voli: true, price: false, draw: false }
+      }, emptyMods))
+    },
+    {
+      id: "faw-mag", code: "FAW-RMQ-0959", short: "一汽迈腾", name: "一汽-大众 · 迈腾天窗总成", due: "2026-12-25", currentStage: 3,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({
+        prep: prepDone({
+          customerName: "FAW-Volkswagen", irs: "FAW-RMQ-0959", vehicle: "迈腾天窗总成", modelYear: "2027",
+          roof: "Panorama", plant: "Changchun", sop: "01/11/2027", eop: "31/10/2034", life: "7 years",
+          kickoff: "25/11/2026", quoteDue: "25/12/2026"
+        }),
+        assign: crew({ sales: "lilei", pm: "xiaoli", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "wanglei" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [36, 58, 52], basePrice: "145.00" }),
+        pm1: { info: true, volc: true, voli: false, price: true, draw: false }
+      }, emptyMods))
+    },
+    {
+      id: "benz-glc", code: "BB-RMQ-0960", short: "奔驰GLC", name: "北京奔驰 · GLC遮阳帘总成", due: "2026-12-02", currentStage: 4,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "Beijing Benz", irs: "BB-RMQ-0960", vehicle: "GLC遮阳帘总成", modelYear: "2027",
+          roof: "Rollo", plant: "Yizhuang", sop: "01/08/2027", eop: "31/07/2034", life: "7 years",
+          kickoff: "04/11/2026", quoteDue: "02/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenxiao", ame: "machao", ops: "wanglei" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [28, 46, 44], basePrice: "118.00" }),
+        pm1: flags(true),
+        material: doneMaterial("31.40", { pn: "P-9601", desc: "遮阳帘布料", qty: "1", quote: "31.40", pack: "箱", toolCash: "8", toolType: "件价", toolAmt: "0.14" }, "Textiles"),
+        labor: doneLabor("8.20"),
+        capex: doneCapex("3.10"),
+        ship: shipBag("2.90", shipLines("0.85", "1.55", "0.30", "0.20"))
+      }))
+    },
+    {
+      id: "nio-et5", code: "NIO-RMQ-0961", short: "蔚来ET5T", name: "蔚来 · ET5T全景天幕", due: "2026-12-20", currentStage: 4,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "NIO", irs: "NIO-RMQ-0961", vehicle: "ET5T全景天幕", modelYear: "2027",
+          roof: "Panorama", plant: "Hefei", sop: "01/10/2027", eop: "30/09/2033", life: "6 years",
+          kickoff: "18/11/2026", quoteDue: "20/12/2026"
+        }),
+        assign: crew({ sales: "lilei", pm: "xiaoli", buy: "wangmin", rd: "chenchen", ame: "machao", ops: "zhaoqian" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [24, 42, 38], basePrice: "148.00" }),
+        pm1: flags(true),
+        material: doneMaterial("46.50", { pn: "P-9611", desc: "天幕玻璃", qty: "1", quote: "46.50", pack: "箱", toolCash: "10", toolType: "件价", toolAmt: "0.18" }, "Glass"),
+        labor: doneLabor("9.80"),
+        capex: doneCapex("3.40"),
+        ship: shipBag("3.50", shipLines("1.00", "1.80", "0.40", "0.30"))
+      }))
+    },
+    {
+      id: "geely-m9", code: "GEELY-RMQ-0962", short: "吉利星越L", name: "吉利 · 星越L天窗导轨", due: "2026-12-07", currentStage: 5,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "Geely", irs: "GEELY-RMQ-0962", vehicle: "星越L天窗导轨", modelYear: "2027",
+          roof: "Rail", plant: "Ningbo", sop: "01/06/2027", eop: "31/05/2033", life: "6 years",
+          kickoff: "10/11/2026", quoteDue: "07/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenchen" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [36, 60, 54], basePrice: "72.00" }),
+        pm1: flags(true),
+        pm2: { material: true, labor: true, capex: true, dev: true, reimb: true, pre: false, cons: true, ship: false },
+        material: doneMaterial("22.40", { pn: "P-9621", desc: "铝导轨", qty: "2", quote: "11.20", pack: "箱", toolCash: "6", toolType: "件价", toolAmt: "0.08" }, "Guides / Aluminium Extrusions"),
+        labor: doneLabor("6.90"),
+        capex: doneCapex("2.40"),
+        dev: doneDev("2.10"),
+        reimb: reimbBag("0.35", true, { years: [2027, 2028, 2029], pieces: "135000" }),
+        pre: preBag("0.55", true),
+        cons: doneCons("0.10")
+      }))
+    },
+    {
+      id: "bmw-x5", code: "BMW-RMQ-0963", short: "宝马X5", name: "宝马 · X5全景天窗框架", due: "2026-12-11", currentStage: 5,
+      versions: [{ id: "v1", label: "V1", latest: true, hasProfit: false }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "BMW", irs: "BMW-RMQ-0963", vehicle: "X5全景天窗框架", modelYear: "2027",
+          roof: "Frame", plant: "Shenyang", sop: "01/07/2027", eop: "30/06/2034", life: "7 years",
+          kickoff: "14/11/2026", quoteDue: "11/12/2026"
+        }),
+        assign: crew({ sales: "lilei", pm: "zhulin", buy: "wangmin", rd: "chenxiao" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [22, 38, 36], basePrice: "162.00" }),
+        pm1: flags(true),
+        pm2: { material: true, labor: true, capex: false, dev: true, reimb: true, pre: true, cons: true, ship: false },
+        material: doneMaterial("58.00", { pn: "P-9631", desc: "压铸框架", qty: "1", quote: "58.00", pack: "箱", toolCash: "15", toolType: "件价", toolAmt: "0.24" }, "Metal Formed Parts"),
+        labor: doneLabor("13.20"),
+        dev: doneDev("3.40"),
+        reimb: reimbBag("0.70", true, { years: [2027, 2028, 2029], pieces: "92000" }),
+        pre: preBag("1.02", true),
+        cons: doneCons("0.16")
+      }))
+    },
+    {
+      id: "byd-yuan", code: "BYD-RMQ-0964", short: "比亚迪元UP", name: "比亚迪 · 元UP天窗总成", due: "2026-11-29", currentStage: 6,
+      versions: [{
+        id: "v1", label: "V1", latest: true, hasProfit: true,
+        metrics: { vol: 190, price: 112, cm: 19.2, ebit: 8.8, npv: 245, pb: 3.1, bep: 71, irr: 16.4 },
+        profit: profit("19.2", "8.8", "245", "16.4", "3.1", "71", false, [
+          { y: 2027, vol: 50, price: 112, std: 86, mat: 48, labor: 11, vari: 7.5, cm: 35.5, cmPct: 19.2, da: 3.8, oh: 4.6, war: 1.8, ebit: 8.8, ebitPct: 10.6, profitK: 440 },
+          { y: 2028, vol: 75, price: 109, std: 86.5, mat: 48.3, labor: 11.1, vari: 7.5, cm: 32.1, cmPct: 18.0, da: 3.8, oh: 4.6, war: 1.8, ebit: 6.9, ebitPct: 8.5, profitK: 518 },
+          { y: 2029, vol: 65, price: 107, std: 87, mat: 48.6, labor: 11.2, vari: 7.5, cm: 29.7, cmPct: 17.1, da: 3.8, oh: 4.6, war: 1.8, ebit: 5.5, ebitPct: 7.0, profitK: 358 }
+        ], [
+          { name: "净报价", v: 112, kind: "up" },
+          { name: "材料", v: -48, kind: "drop" },
+          { name: "直接人工", v: -11, kind: "drop" },
+          { name: "其他变动", v: -7.5, kind: "drop" },
+          { name: "边际贡献", v: 35.5, kind: "cm" },
+          { name: "折旧摊销", v: -3.8, kind: "drop" },
+          { name: "间接费用", v: -4.6, kind: "drop" },
+          { name: "质保等", v: -1.8, kind: "drop" },
+          { name: "EBIT", v: 8.8, kind: "ebit" }
+        ])
+      }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "BYD", irs: "BYD-RMQ-0964", vehicle: "元UP天窗总成", modelYear: "2027",
+          roof: "Panorama", plant: "Shenzhen", sop: "01/05/2027", eop: "30/04/2033", life: "6 years",
+          kickoff: "02/11/2026", quoteDue: "29/11/2026"
+        }),
+        assign: crew({ sales: "lilei", pm: "zhulin", buy: "wangmin", rd: "chenxiao", ame: "machao", ops: "zhaoqian" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [50, 75, 65], basePrice: "112.00" }),
+        pm1: flags(true),
+        pm2: pm2(true),
+        material: doneMaterial("48.00", { pn: "P-9641", desc: "天窗总成", qty: "1", quote: "48.00", pack: "箱", toolCash: "12", toolType: "件价", toolAmt: "0.20" }, "Glass"),
+        labor: doneLabor("11.00"),
+        capex: doneCapex("3.20"),
+        dev: doneDev("2.80"),
+        reimb: reimbBag("0.60", true, { years: [2027, 2028, 2029], pieces: "180000" }),
+        pre: preBag("0.88", true),
+        cons: doneCons("0.14"),
+        ship: shipBag("3.40", shipLines("1.00", "1.80", "0.35", "0.25"))
+      }))
+    },
+    {
+      id: "faw-tay", code: "FAW-RMQ-0965", short: "一汽探岳L", name: "一汽-大众 · 探岳L全景天窗", due: "2026-12-18", currentStage: 6,
+      versions: [{
+        id: "v1", label: "V1", latest: true, hasProfit: true,
+        metrics: { vol: 175, price: 138, cm: 22.8, ebit: 11.8, npv: 365, pb: 2.6, bep: 62, irr: 20.1 },
+        profit: profit("22.8", "11.8", "365", "20.1", "2.6", "62", false, [
+          { y: 2027, vol: 45, price: 138, std: 98, mat: 55, labor: 13, vari: 8.2, cm: 46.8, cmPct: 22.8, da: 4.2, oh: 5.2, war: 2.0, ebit: 11.8, ebitPct: 12.6, profitK: 531 },
+          { y: 2028, vol: 70, price: 135, std: 98.5, mat: 55.3, labor: 13.1, vari: 8.2, cm: 43.4, cmPct: 21.6, da: 4.2, oh: 5.2, war: 2.0, ebit: 10.1, ebitPct: 10.9, profitK: 707 },
+          { y: 2029, vol: 60, price: 132, std: 99, mat: 55.6, labor: 13.2, vari: 8.2, cm: 40.0, cmPct: 20.4, da: 4.2, oh: 5.2, war: 2.0, ebit: 8.4, ebitPct: 9.2, profitK: 504 }
+        ], [
+          { name: "净报价", v: 138, kind: "up" },
+          { name: "材料", v: -55, kind: "drop" },
+          { name: "直接人工", v: -13, kind: "drop" },
+          { name: "其他变动", v: -8.2, kind: "drop" },
+          { name: "边际贡献", v: 46.8, kind: "cm" },
+          { name: "折旧摊销", v: -4.2, kind: "drop" },
+          { name: "间接费用", v: -5.2, kind: "drop" },
+          { name: "质保等", v: -2.0, kind: "drop" },
+          { name: "EBIT", v: 11.8, kind: "ebit" }
+        ])
+      }],
+      forms: forms(Object.assign({}, emptyMods, {
+        prep: prepDone({
+          customerName: "FAW-Volkswagen", irs: "FAW-RMQ-0965", vehicle: "探岳L全景天窗", modelYear: "2027",
+          roof: "Panorama", plant: "Changchun", sop: "01/08/2027", eop: "31/07/2034", life: "7 years",
+          kickoff: "20/11/2026", quoteDue: "18/12/2026"
+        }),
+        assign: crew({ sales: "zhangmin", pm: "zhulin", buy: "lixue", rd: "chenxiao", ame: "machao", ops: "wanglei" }),
+        volume: volumeDone([2027, 2028, 2029], { customer: [45, 70, 60], basePrice: "138.00" }),
+        pm1: flags(true),
+        pm2: pm2(true),
+        material: doneMaterial("55.00", { pn: "P-9651", desc: "天窗总成", qty: "1", quote: "55.00", pack: "箱", toolCash: "14", toolType: "件价", toolAmt: "0.22" }, "Glass"),
+        labor: doneLabor("13.00"),
+        capex: doneCapex("3.60"),
+        dev: doneDev("3.20"),
+        reimb: reimbBag("0.68", true, { years: [2027, 2028, 2029], pieces: "165000" }),
+        pre: preBag("0.98", true),
+        cons: doneCons("0.15"),
+        ship: shipBag("3.90", shipLines("1.15", "2.05", "0.40", "0.30"))
+      }))
     }
   ];
 

@@ -6193,7 +6193,7 @@ html[data-theme] .wb-cal-seg .seg-btn.is-on { background: var(--primary); color:
 .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
 .dash-result-shell { grid-column: 1 / -1; }
 .dash-grid > .list-shell { margin-bottom: 0; }
-.dash-cust-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.dash-cust-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin: 0 0 8px; }
 .dash-cust-head h3 { margin: 0; }
 .dash-sort {
   display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px;
@@ -6215,6 +6215,22 @@ html[data-theme] .wb-cal-seg .seg-btn.is-on { background: var(--primary); color:
 }
 .dash-pos-scroll, .dash-result-list { max-height: 280px; overflow: auto; }
 .dash-result-list { max-height: 320px; }
+.dash-card-head-acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dash-pos-sub { font-size: 12px; white-space: nowrap; }
+.dash-chart-wrap { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.dash-card-filter {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.dash-card-filter .mist { font-weight: 400; }
+.dash-card-list { max-height: 220px; overflow: auto; margin: 0; padding: 0 4px 0 0; }
+.dash-card-list li:first-child { border-top: 0; }
+.dash-card-list button:hover b { color: var(--primary); }
+.dash-pos-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dash-pos-copy { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; }
+.dash-pos-copy b { flex: none; }
+.dash-pos-copy .mist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-pos-row .due-badge { flex: none; }
 .dash-kpis .kpi.is-on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, #fff); }
 .wb-scope {
   display: flex;
