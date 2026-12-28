@@ -1,26 +1,5 @@
 /* QWS demo seed. Profit figures stay on each version and are never written by inputs. */
 (function (root) {
-  function L(name, value, note, count) {
-    return { name: name, value: String(value), note: note || "", count: count !== false };
-  }
-  function pack(lines) {
-    var n = 0;
-    var any = false;
-    lines.forEach(function (l) {
-      if (l.count === false) return;
-      var v = parseFloat(l.value);
-      if (!isNaN(v)) { n += v; any = true; }
-    });
-    return { total: any ? Math.round(n * 100) / 100 : null, lines: lines };
-  }
-  function bump(lines, factor) {
-    return lines.map(function (l) {
-      if (l.count === false) return L(l.name, l.value, l.note, false);
-      var v = parseFloat(l.value);
-      if (isNaN(v)) return L(l.name, l.value, l.note, true);
-      return L(l.name, (v * factor).toFixed(2), l.note, true);
-    });
-  }
   function mapArr(years, arr) {
     var o = {};
     years.forEach(function (y, i) { o[y] = arr && arr[i] != null ? String(arr[i]) : ""; });
@@ -155,7 +134,7 @@
 
   function part(o) {
     return Object.assign({
-      pn: "", desc: "", qty: "", weight: "", supplier: "", currency: "CNY", quote: "",
+      pn: "", desc: "", type: "", qty: "", weight: "", supplier: "", currency: "CNY", quote: "",
       pack: "", toolCash: "", toolType: "", toolAmt: "", year: {},
       level: "", revision: "", findNo: "", commodity: "",
       dimProduct: "", dimRaw: "", finish: "", colour: "",
@@ -182,7 +161,7 @@
           level: "1", revision: "A", findNo: "10", commodity: "Guides / Aluminium Extrusions",
           dimProduct: "420 x 40 x 30", dimRaw: "450 x 50 x 35", finish: "anodized", colour: "black",
           weightRaw: "900", weightAssy: "800", country: "CN", shipFrom: "Foshan",
-          should: "12.40", freight: "0.80", dutyPct: "5",
+          should: "12.40", freight: "0.50", dutyPct: "2",
           gageCash: "10", gageType: "件价", gageAmt: "0.05",
           packCash: "4", packType: "现金", packAmt: "0",
           testCash: "6", testType: "件价", testAmt: "0.02",
@@ -196,7 +175,7 @@
           level: "1", revision: "B", findNo: "20", commodity: "Motors",
           dimProduct: "80 x 80 x 60", dimRaw: "—", finish: "painted", colour: "black",
           weightRaw: "420", weightAssy: "400", country: "DE", shipFrom: "Hamburg",
-          should: "18.20", freight: "1.50", dutyPct: "8",
+          should: "18.20", freight: "0.60", dutyPct: "3",
           gageCash: "3", gageType: "现金", gageAmt: "0",
           packCash: "1", packType: "现金", packAmt: "0",
           testCash: "2", testType: "现金", testAmt: "0",
@@ -233,7 +212,7 @@
   }
   function laborBag(total, ops, oee) {
     return {
-      sampleTotal: total, oee: oee == null ? "" : oee, ops: ops || [],
+      sampleTotal: total, oee: oee == null ? "" : oee, ops: ops || [], rate: "", upliftPct: "",
       eff: {}, outsource: {}, factor: {}, fte: {}, onsiteRo: {},
       which: "", where: "", comment: "",
       shifts: "", prodLine: ""
@@ -454,7 +433,6 @@
       q1: filled ? "No" : "",
       q2: filled ? "No" : ""
     };
-    if (filled) fillReimbYears(bag, years);
     return bag;
   }
 
@@ -598,460 +576,703 @@
     });
     return o;
   }
-  function yearMapHas(map) {
-    if (!map) return false;
-    return Object.keys(map).some(function (k) {
-      return map[k] != null && String(map[k]).trim() !== "";
-    });
+  /* ---- QWS workbook calculation, shared by seed calibration and the app ---- */
+  var AMORT_KEYS = ["tooling", "rest", "engineering", "racks", "prelaunch", "specific", "generic"];
+  var INVEST_KEYS = [["tool", "Tooling"], ["gage", "Supplier Gage"], ["pack", "Packaging"], ["test", "Test"], ["other", "Other Costs"]];
+  var SCM_CAPEX = ["Outbound Racks", "Reused Racks for outbound", "In-House Racks", "Reused Racks for In-house", "DOLLY", "EPPs", "EPP mold", "Other Capex"];
+  var REIMB_TYPES = ["cash", "piece price increase", "cash and piece price", "not reimbursed"];
+  var DEV_RATE = 0.45;
+  var MACHINE_RATE = 0.3;
+  var LABOR_RATE = 150;
+
+  function has(v) {
+    if (v == null) return false;
+    var s = String(v).trim();
+    return s !== "" && s !== "—" && !isNaN(parseFloat(s));
   }
-  function sumPart(rows, key) {
-    var n = 0;
-    var any = false;
-    (rows || []).forEach(function (r) {
-      if (!r || r[key] == null || String(r[key]).trim() === "") return;
-      var v = parseFloat(r[key]);
-      if (isNaN(v)) return;
-      n += v;
-      any = true;
-    });
-    return any ? quoteNum(n) : "";
+  function n0(v) { return has(v) ? parseFloat(v) : 0; }
+  function r2(v) { var x = Math.round(v * 100) / 100; return x === 0 ? 0 : x; }
+  function at(map, y) { return map ? map[y] : undefined; }
+  function filledMap(map) {
+    return !!map && Object.keys(map).some(function (k) { return has(map[k]); });
   }
-  function investRowsFor(rows) {
-    var toolC = sumPart(rows, "toolCash");
-    var toolN = parseFloat(toolC);
-    var base = toolN > 0 ? toolN : 8;
-    function pick(sum, fallback) { return sum === "" ? quoteNum(fallback) : sum; }
-    return [
-      { name: "Tooling", cash: pick(toolC, base), amort: pick(sumPart(rows, "toolAmt"), 0.12) },
-      { name: "Supplier Gage", cash: pick(sumPart(rows, "gageCash"), base * 0.15), amort: pick(sumPart(rows, "gageAmt"), 0.02) },
-      { name: "Packaging", cash: pick(sumPart(rows, "packCash"), base * 0.08), amort: pick(sumPart(rows, "packAmt"), 0.01) },
-      { name: "Test", cash: pick(sumPart(rows, "testCash"), base * 0.1), amort: pick(sumPart(rows, "testAmt"), 0.02) },
-      { name: "Other Costs", cash: pick(sumPart(rows, "otherCash"), base * 0.05), amort: pick(sumPart(rows, "otherAmt"), 0.01) }
-    ];
+  function pickMap(years, map) {
+    var o = {};
+    years.forEach(function (y) { if (has(at(map, y))) o[y] = r2(n0(map[y])); });
+    return o;
   }
-  function consPiece(cons) {
-    var rows = (cons && cons.rows) || [];
-    var s = 0;
-    var hit = false;
-    rows.forEach(function (r) {
-      if (!r) return;
-      if (r.lineTotal != null && String(r.lineTotal).trim() !== "" && r.lineTotal !== "—") {
-        var t = parseFloat(r.lineTotal);
-        if (!isNaN(t)) { s += t; hit = true; return; }
-      }
-      if (r.qty == null || String(r.qty).trim() === "" || r.price == null || String(r.price).trim() === "") return;
-      var q = parseFloat(r.qty);
-      var p = parseFloat(r.price);
-      if (isNaN(q) || isNaN(p)) return;
-      s += q * p;
-      hit = true;
-    });
-    return hit ? Math.round(s * 100) / 100 : null;
-  }
-  function fillCons(cons) {
-    if (!cons || !cons.rows) return;
-    cons.rows.forEach(function (r) {
-      if (!r) return;
-      if (r.lineTotal != null && String(r.lineTotal).trim() !== "" && r.lineTotal !== "—") return;
-      if (r.qty == null || String(r.qty).trim() === "" || r.price == null || String(r.price).trim() === "") return;
-      var q = parseFloat(r.qty);
-      var p = parseFloat(r.price);
-      if (isNaN(q) || isNaN(p)) return;
-      r.lineTotal = quoteNum(q * p);
-    });
-  }
-  function materialFilled(mat) {
-    return !!(mat && mat.sampleTotal && mat.sampleTotal !== "—" && mat.rows && mat.rows.length);
-  }
-  function fillMaterial(mat, years, volYears, cons) {
-    if (!materialFilled(mat) || !years.length) return;
-    var total = parseFloat(mat.sampleTotal);
-    if (!(total > 0)) total = 20;
-    var piece = consPiece(cons);
-    var consVal = piece == null ? 0.18 : piece;
-    var consumables = {};
-    (volYears || []).forEach(function (y) { consumables[y] = quoteNum(consVal); });
-    mat.purchaseByYear = {
-      consumables: consumables,
-      engineering: declineMap(years, total * 0.22, 0.985),
-      purchased: declineMap(years, total * 0.56, 0.985),
-      manufactured: declineMap(years, total * 0.15, 0.985)
-    };
-    var freight = sumPart(mat.rows, "freight");
-    var inboundStart = freight === "" ? Math.max(0.35, total * 0.035) : parseFloat(freight) * 0.92;
-    mat.inboundByYear = declineMap(years, inboundStart, 0.99);
-    mat.investRows = investRowsFor(mat.rows);
-  }
-  function laborFilled(labor) {
-    if (!labor || !labor.sampleTotal || labor.sampleTotal === "—") return false;
-    return (labor.ops || []).some(function (op) { return op && op.name; });
-  }
-  function fillLabor(labor, years) {
-    if (!laborFilled(labor) || !years.length) return;
-    var total = parseFloat(labor.sampleTotal);
-    if (!(total > 0)) total = 6;
-    var named = [];
-    (labor.ops || []).forEach(function (op) { if (op && op.name) named.push(op); });
-    named.forEach(function (op, i) {
-      if (yearMapHas(op.year)) return;
-      var share = 0.72 - i * 0.12;
-      if (share < 0.18) share = 0.18;
-      op.year = declineMap(years, total * share, 0.985);
-    });
-    var upliftPct = total >= 12 ? 15 : (total < 8 ? 10 : 12);
-    var outStart = Math.max(0.3, total * 0.08);
-    var takt0 = 48;
-    named.forEach(function (op) {
-      var sec = parseFloat(op.seconds);
-      if (!isNaN(sec) && sec + 6 > takt0) takt0 = sec + 6;
-    });
-    var netto = {};
-    var uplift = {};
-    var bol = {};
-    var outP = {};
-    var totalA = {};
-    var takt = {};
-    years.forEach(function (y, i) {
+  function sumMaps(years, maps) {
+    var o = {};
+    years.forEach(function (y) {
       var s = 0;
-      var any = false;
-      named.forEach(function (op) {
-        var raw = op.year && op.year[y];
-        if (raw == null || String(raw).trim() === "") return;
-        var v = parseFloat(raw);
-        if (isNaN(v)) return;
-        s += v;
-        any = true;
+      var hit = false;
+      maps.forEach(function (m) {
+        if (m && m[y] != null) { s += m[y]; hit = true; }
       });
-      if (!any) return;
-      var net = quoteNum(s);
-      var b = quoteNum(parseFloat(net) * (1 + upliftPct / 100));
-      var out = quoteNum(outStart * Math.pow(0.97, i));
-      netto[y] = net;
-      uplift[y] = quoteNum(upliftPct);
-      bol[y] = b;
-      outP[y] = out;
-      totalA[y] = quoteNum(parseFloat(b) + parseFloat(out));
-      var tk = takt0 - i * 0.4;
-      if (tk < 30) tk = 30;
-      takt[y] = quoteNum(tk);
+      if (hit) o[y] = r2(s);
     });
-    labor.sumNetto = netto;
-    labor.uplift = uplift;
-    labor.bolUplift = bol;
-    labor.outsourcePiece = outP;
-    labor.totalAssembly = totalA;
-    labor.takt = takt;
+    return o;
   }
-  function capexFilled(capex) {
-    if (!capex || !capex.sampleTotal || capex.sampleTotal === "—") return false;
-    var groups = capex.groups || {};
-    return Object.keys(groups).some(function (id) {
-      return (groups[id] || []).some(function (eq) { return eq && eq.desc; });
+  function totalOf(map) {
+    var s = 0;
+    Object.keys(map || {}).forEach(function (k) { s += map[k]; });
+    return r2(s);
+  }
+  function wavg(years, map, weight) {
+    var acc = 0;
+    var w = 0;
+    var plain = 0;
+    var cnt = 0;
+    years.forEach(function (y) {
+      var wt = weight[y] || 0;
+      if (wt > 0) w += wt;
+      if (!map || map[y] == null) return;
+      plain += map[y];
+      cnt += 1;
+      if (wt > 0) acc += map[y] * wt;
     });
+    if (!cnt) return null;
+    return r2(w > 0 ? acc / w : plain / cnt);
   }
-  function spreadCapexAmount(amount, years) {
-    var n = Math.min(4, years.length);
+  function reimbType(t) {
+    var s = String(t == null ? "" : t).trim().toLowerCase();
+    if (!s) return "";
+    if (REIMB_TYPES.indexOf(s) >= 0) return s;
+    if (s.indexOf("件价") >= 0 || s.indexOf("piece") >= 0) return s.indexOf("cash") >= 0 || s.indexOf("现金") >= 0 ? "cash and piece price" : "piece price increase";
+    if (s.indexOf("现金") >= 0) return "cash";
+    if (s.indexOf("not") >= 0 || s.indexOf("不") >= 0) return "not reimbursed";
+    return "";
+  }
+  function isReuse(gid, eq) {
+    if (gid === "reuse") return true;
+    var s = String(eq.reuse == null ? "" : eq.reuse).trim().toLowerCase();
+    return s === "yes" || s === "y" || s === "是" || n0(s) > 0;
+  }
+  function partType(r) {
+    return /manuf|自制/i.test(String(r.type || "")) ? "Manufactured" : "Purchased";
+  }
+  function partCost(r) {
+    var ext = n0(r.qty) * n0(r.quote);
+    var freight = n0(r.freight);
+    var duty = (ext + freight) * n0(r.dutyPct) / 100;
+    return { ext: r2(ext), freight: r2(freight), duty: r2(duty), landed: r2(r2(ext) + r2(freight) + r2(duty)) };
+  }
+  function equipCost(eq) {
+    if (!has(eq.qty) || !has(eq.piece)) return null;
+    return r2(n0(eq.qty) * n0(eq.piece));
+  }
+
+  function calcVolume(v, years) {
+    v = v || {};
+    var o = { customer: {}, internal: {}, cumulative: {}, maxCap: {}, pct: {}, customerTotal: 0, internalTotal: 0, maxTotal: 0 };
+    var run = 0;
+    years.forEach(function (y) {
+      var cust = n0(at(v.customer, y));
+      var pct = has(at(v.internalPct, y)) ? n0(v.internalPct[y]) : n0(v.internalPctDefault);
+      var inn = Math.round(cust * pct / 100);
+      var cap = has(at(v.capWeek, y)) ? n0(v.capWeek[y]) : n0(v.capWeekDefault);
+      var wk = has(at(v.weeks, y)) ? n0(v.weeks[y]) : n0(v.weeksDefault);
+      var mx = Math.round(cap * wk / 1000);
+      run += inn;
+      o.customer[y] = cust;
+      o.pct[y] = pct;
+      o.internal[y] = inn;
+      o.cumulative[y] = run;
+      o.maxCap[y] = mx;
+      o.customerTotal += cust;
+      o.internalTotal += inn;
+      o.maxTotal += mx;
+    });
+    return o;
+  }
+
+  function calcPrice(v, years, vol, amort) {
+    v = v || {};
+    var o = { base: {}, ltaBase: {}, effect: {}, piece: {}, net: {}, ltaNet: {}, revenue: {}, baseRev: {}, ltaRev: {}, effectRev: {}, amortRev: {}, amort: {} };
+    AMORT_KEYS.forEach(function (k) {
+      o.amort[k] = (amort && amort[k]) || {};
+      o.amortRev[k] = {};
+    });
+    var start = n0(v.basePrice);
+    var prevBase = start;
+    var prevNet = 0;
+    var carry = 0;
+    var started = false;
+    years.forEach(function (y) {
+      var inn = vol.internal[y] || 0;
+      if (!inn) return;
+      var cutB = started ? r2(-prevBase * n0(at(v.ltaBase, y)) / 100) : 0;
+      var base = started ? r2(prevBase + cutB) : r2(start);
+      var piece = 0;
+      AMORT_KEYS.forEach(function (k) {
+        var a = o.amort[k][y];
+        if (a != null) { piece += a; o.amortRev[k][y] = r2(a * inn); }
+      });
+      piece = r2(piece);
+      var cutN = started ? r2(-prevNet * n0(at(v.ltaNet, y)) / 100) : 0;
+      carry = r2(carry + cutN);
+      var net = r2(base + piece + carry);
+      o.base[y] = base;
+      o.ltaBase[y] = cutB;
+      o.effect[y] = carry;
+      o.piece[y] = piece;
+      o.net[y] = net;
+      o.ltaNet[y] = cutN;
+      o.revenue[y] = Math.round(net * inn);
+      o.baseRev[y] = r2(base * inn);
+      o.ltaRev[y] = r2(cutB * inn);
+      o.effectRev[y] = r2(carry * inn);
+      prevBase = base;
+      prevNet = net;
+      started = true;
+    });
+    return o;
+  }
+
+  function calcModel(b) {
+    b = b || {};
+    var prep = b.prep || {};
+    var years = yearsFromPrep(prep, b.volume);
+    var vol = calcVolume(b.volume, years);
+    var live = years.filter(function (y) { return vol.internal[y] > 0; });
+    var span = live.length ? live : years;
+    var life = vol.internalTotal;
+    function perUnit(total) { return life > 0 ? r2(total / life) : null; }
+    function avg(map) { return wavg(span, map, vol.internal); }
+    var M = { years: years, span: span, vol: vol, life: life };
+
+    /* Manufacturing consumables */
+    var consRows = ((b.cons && b.cons.rows) || []).map(function (r, i) {
+      var ok = has(r.qty) || has(r.price);
+      return { i: i, r: r, total: ok ? r2(n0(r.qty) * n0(r.price)) : null };
+    });
+    var consOk = consRows.some(function (x) { return x.total != null; });
+    var consTotal = r2(consRows.reduce(function (s, x) { return s + (x.total || 0); }, 0));
+    M.cons = { ok: consOk, rows: consRows, total: consTotal, card: consOk ? consTotal : null };
+
+    /* Material */
+    var matRows = ((b.material && b.material.rows) || []).map(function (r, i) {
+      var c = partCost(r);
+      var ok = has(r.qty) || has(r.quote);
+      var buy = {};
+      var inb = {};
+      var gb = n0(r.giveback) / 100;
+      span.forEach(function (y, k) {
+        if (ok) buy[y] = r2(c.ext * Math.pow(1 - gb, k));
+        var fy = at(r.yearFreight, y);
+        if (has(fy)) inb[y] = r2(n0(fy));
+        else if (has(r.freight) || has(r.dutyPct)) inb[y] = r2(c.freight + c.duty);
+      });
+      return { i: i, r: r, ok: ok, type: partType(r), cost: c, buy: buy, inb: inb };
+    });
+    var matOk = matRows.some(function (x) { return x.ok; });
+    var eng = sumMaps(span, matRows.map(function (x) { return x.buy; }));
+    var consY = {};
+    if (matOk && consOk) span.forEach(function (y) { consY[y] = consTotal; });
+    var purchase = sumMaps(span, [consY, eng]);
+    var inbound = sumMaps(span, matRows.map(function (x) { return x.inb; }));
+    var invest = INVEST_KEYS.map(function (pair) {
+      var cash = 0;
+      var am = 0;
+      matRows.forEach(function (x) { cash += n0(x.r[pair[0] + "Cash"]); am += n0(x.r[pair[0] + "Amt"]); });
+      return { key: pair[0], name: pair[1], cash: r2(cash), amort: r2(am) };
+    });
+    M.material = {
+      ok: matOk, rows: matRows, cons: consY, eng: eng, purchase: purchase, inbound: inbound, invest: invest,
+      purchased: sumMaps(span, matRows.filter(function (x) { return x.type === "Purchased"; }).map(function (x) { return x.buy; })),
+      manufactured: sumMaps(span, matRows.filter(function (x) { return x.type === "Manufactured"; }).map(function (x) { return x.buy; })),
+      card: matOk ? avg(purchase) : null
+    };
+
+    /* Labor_and_Onsite_Service */
+    var lab = b.labor || {};
+    var rate = has(lab.rate) ? n0(lab.rate) : LABOR_RATE;
+    var uplift = has(lab.upliftPct) ? n0(lab.upliftPct) : 12;
+    var oee = n0(lab.oee) > 0 ? n0(lab.oee) : 85;
+    var effRun = {};
+    var effAcc = 1;
+    span.forEach(function (y) { effAcc *= 1 - n0(at(lab.eff, y)) / 100; effRun[y] = effAcc; });
+    var ops = (lab.ops || []).map(function (o, i) {
+      var ok = has(o.operators) && has(o.seconds);
+      var m = {};
+      if (ok) span.forEach(function (y) { m[y] = r2(n0(o.operators) * n0(o.seconds) * effRun[y] * rate / 3600); });
+      return { i: i, o: o, ok: ok, map: m, minutes: ok ? n0(o.operators) * n0(o.seconds) / 60 : null };
+    });
+    var labOk = ops.some(function (x) { return x.ok; });
+    var netto = sumMaps(span, ops.map(function (x) { return x.map; }));
+    var bol = {};
+    var out = {};
+    var takt = {};
+    var onsite = {};
+    var shifts = n0(lab.shifts) > 0 ? n0(lab.shifts) : 2;
+    span.forEach(function (y) {
+      var inn = vol.internal[y] || 0;
+      if (netto[y] != null) {
+        bol[y] = r2(netto[y] * (1 + uplift / 100) / (oee / 100));
+        if (has(at(lab.outsource, y))) out[y] = r2(n0(lab.outsource[y]));
+        if (inn > 0) takt[y] = r2(450 * 60 * shifts * 240 / (inn * 1000));
+      }
+      if (inn > 0 && (has(at(lab.factor, y)) || has(at(lab.fte, y)))) onsite[y] = r2(n0(at(lab.factor, y)) * n0(at(lab.fte, y)) / (inn * 1000));
+    });
+    var assembly = sumMaps(span, [bol, out]);
+    M.labor = {
+      ok: labOk, ops: ops, rate: rate, uplift: uplift, oee: oee, eff: pickMap(span, lab.eff),
+      netto: netto, bol: bol, out: out, total: assembly, takt: takt, onsite: onsite,
+      card: labOk ? avg(assembly) : null
+    };
+
+    /* CAPEX */
+    var cap = b.capex || {};
+    var groups = {};
+    ["reuse", "generic", "specific", "idle"].forEach(function (gid) {
+      var list = ((cap.groups && cap.groups[gid]) || []).map(function (eq, i) {
+        var total = equipCost(eq);
+        var reuse = isReuse(gid, eq);
+        var m = {};
+        if (total != null && !reuse) {
+          m = pickMap(years, eq.years);
+          if (!Object.keys(m).length && years.length && total) m[years[0]] = total;
+        }
+        return { i: i, gid: gid, eq: eq, total: total, reuse: reuse, map: m };
+      });
+      groups[gid] = list;
+    });
+    function capSum(list) {
+      var total = 0;
+      var reuse = 0;
+      list.forEach(function (x) {
+        if (x.total == null) return;
+        total += x.total;
+        if (x.reuse) reuse += x.total;
+      });
+      return { list: list, total: r2(total), reuse: r2(reuse), map: sumMaps(years, list.map(function (x) { return x.map; })) };
+    }
+    var capG = capSum(groups.reuse.concat(groups.generic));
+    var capS = capSum(groups.specific);
+    var capI = capSum(groups.idle);
+    var capAll = capSum(capG.list.concat(capS.list, capI.list));
+    var capOk = capAll.list.some(function (x) { return x.total != null; });
+    M.capex = { ok: capOk, groups: groups, generic: capG, specific: capS, idle: capI, all: capAll, total: capAll.total, card: capOk ? perUnit(capAll.total) : null };
+
+    /* Development */
+    var dev = b.dev || {};
+    var devRate = has(dev.rate) ? n0(dev.rate) : DEV_RATE;
+    var locs = dev.locations || [];
+    var after = {};
+    var roles = (dev.roles || []).map(function (role, ri) {
+      var hours = {};
+      locs.forEach(function (loc) {
+        var src = (loc.hours && loc.hours[ri]) || {};
+        years.forEach(function (y) {
+          if (!has(src[y])) return;
+          if (loc.name === "RD support after SOP") after[y] = r2((after[y] || 0) + n0(src[y]) * devRate);
+          else hours[y] = (hours[y] || 0) + n0(src[y]);
+        });
+      });
+      var cost = {};
+      Object.keys(hours).forEach(function (y) { cost[y] = r2(hours[y] * devRate); });
+      return { name: role.name, code: role.code, hours: hours, cost: cost };
+    });
+    var machineCost = {};
+    years.forEach(function (y) {
+      var h = 0;
+      var hit = false;
+      (dev.machines || []).forEach(function (mc) { if (has(at(mc.year, y))) { h += n0(mc.year[y]); hit = true; } });
+      var extra = 0;
+      [dev.matInv, dev.extTest].forEach(function (m) { if (has(at(m, y))) { extra += n0(m[y]); hit = true; } });
+      if (hit) machineCost[y] = r2(h * MACHINE_RATE + extra);
+    });
+    var direct = (dev.direct || []).map(function (row) {
+      var cost = row.calc ? machineCost : pickMap(years, row.year);
+      var hours = {};
+      if (!row.calc) Object.keys(cost).forEach(function (y) { hours[y] = Math.round(cost[y] / devRate); });
+      return { name: row.name, calc: !!row.calc, cost: cost, hours: hours };
+    });
+    var devAll = roles.concat(direct);
+    var devCost = sumMaps(years, devAll.map(function (x) { return x.cost; }));
+    var devHours = sumMaps(years, devAll.map(function (x) { return x.hours; }));
+    var devOk = Object.keys(devCost).length > 0;
+    var devTotal = totalOf(devCost);
+    M.dev = { ok: devOk, roles: roles, direct: direct, cost: devCost, hours: devHours, machine: machineCost, after: after, total: devTotal, card: devOk ? perUnit(devTotal) : null };
+
+    /* Pre-Launch Costs */
+    var pre = b.pre || {};
+    var preOk = !!(pre.launchClass && String(pre.launchClass).trim());
+    var k = has(pre.scale) ? n0(pre.scale) : 1;
+    var bom = matOk ? (avg(eng) || 0) : 20;
+    var scrap = (n0(pre.prePpap) * (has(pre.ppapBom) ? n0(pre.ppapBom) : 1) + n0(pre.ppap)) * bom / 10;
+    var raw = [
+      n0(pre.operators) * (has(pre.trainMonths) ? n0(pre.trainMonths) : 1) * 4,
+      scrap,
+      scrap * n0(pre.freightPct) / 100,
+      n0(pre.serviceEng) * 40,
+      n0(pre.rework) * 80,
+      n0(pre.extTrain) * 20 + n0(pre.travel) * 15
+    ];
+    var months = sopMonthList(prep.sop);
+    var preYears = [];
+    months.forEach(function (m) { var y = Number(m.slice(0, 4)); if (preYears.indexOf(y) < 0) preYears.push(y); });
+    var capShare = [0.8, 0.7, 0.7, 1, 0, 0.6];
+    var monthCap = {};
+    var monthPnl = {};
+    var accounts = (pre.accounts || []).filter(function (a) { return !/total/i.test(a.name); }).map(function (a, i) {
+      var lump = preOk ? r2((raw[i] || 0) * k) : 0;
+      var cx = r2(lump * (capShare[i] || 0));
+      var pl = r2(lump - cx);
+      var ym = {};
+      function spread(amount, from, to, sink) {
+        if (!amount || !months.length) return;
+        var ws = [];
+        var wsum = 0;
+        var j;
+        for (j = from; j < to; j++) { var w = 1 + (from === 0 ? j : to - j); ws.push(w); wsum += w; }
+        var acc = 0;
+        for (j = from; j < to; j++) {
+          var val = j === to - 1 ? r2(amount - acc) : r2(amount * ws[j - from] / wsum);
+          acc = r2(acc + val);
+          sink[months[j]] = r2((sink[months[j]] || 0) + val);
+          var yy = Number(months[j].slice(0, 4));
+          ym[yy] = r2((ym[yy] || 0) + val);
+        }
+      }
+      spread(cx, 0, 12, monthCap);
+      spread(pl, 12, months.length, monthPnl);
+      return { name: a.name, lump: lump, capex: cx, pnl: pl, map: ym };
+    });
+    var preTotal = r2(accounts.reduce(function (s, a) { return s + a.lump; }, 0));
+    M.pre = {
+      ok: preOk && preTotal > 0, accounts: accounts, total: preTotal, years: preYears, months: months, monthCap: monthCap, monthPnl: monthPnl,
+      capex: r2(accounts.reduce(function (s, a) { return s + a.capex; }, 0)),
+      pnl: r2(accounts.reduce(function (s, a) { return s + a.pnl; }, 0)),
+      map: sumMaps(preYears, accounts.map(function (a) { return a.map; })),
+      card: preOk && preTotal > 0 ? perUnit(preTotal) : null
+    };
+
+    /* SCM inputs */
+    var scm = (b.ship && b.ship.scm) || {};
+    var outbound = pickMap(span, scm.outbound);
+    var repack = pickMap(span, scm.repack);
+    var warehouse = pickMap(span, scm.warehouse);
+    var scmCap = SCM_CAPEX.map(function (name) { return { name: name, map: pickMap(years, scm.capex && scm.capex[name]) }; });
+    var scmCapMap = sumMaps(years, scmCap.map(function (x) { return x.map; }));
+    var scmCapTotal = totalOf(scmCapMap);
+    var shipOk = filledMap(scm.outbound) || filledMap(scm.repack) || filledMap(scm.warehouse) || scmCapTotal > 0;
+
+    /* Cost & Reimbursement */
+    var rb = b.reimb || {};
+    var rbOk = (rb.cats || []).some(function (c) { return reimbType(c.type); });
+    var sources = [
+      invest[0].cash + invest[0].amort,
+      invest.slice(1).reduce(function (s, x) { return s + x.cash + x.amort; }, 0),
+      devTotal,
+      scmCapTotal,
+      preTotal,
+      capS.total,
+      capAll.total - capS.total
+    ];
+    var lifePcs = life * 1000;
+    var amort = {};
+    var cats = CATS.map(function (name, i) {
+      var c = (rb.cats || [])[i] || {};
+      var type = reimbType(c.type);
+      var cost = r2(sources[i]);
+      var cashMap = pickMap(years, (rb.cash || [])[i]);
+      var cash = type === "cash" || type === "cash and piece price" ? Math.abs(totalOf(cashMap)) : 0;
+      var pieces = n0(c.pieces);
+      var piece = 0;
+      if ((type === "piece price increase" || type === "cash and piece price") && pieces > 0) piece = r2(Math.max(0, cost - cash) * 1000 / pieces);
+      var total = r2(cash + piece * pieces / 1000);
+      var am = {};
+      if (piece > 0) {
+        var used = 0;
+        span.forEach(function (y) {
+          var inn = (vol.internal[y] || 0) * 1000;
+          var covered = Math.max(0, Math.min(inn, pieces - used));
+          used += inn;
+          am[y] = inn > 0 ? r2(piece * covered / inn) : 0;
+        });
+      }
+      amort[AMORT_KEYS[i]] = am;
+      return { name: c.name || name, type: type, raw: c.type || "", cost: cost, cash: r2(cash), cashMap: cashMap, piece: piece, pieces: pieces, notReimb: Math.max(0, lifePcs - pieces), total: total, covered: r2(total - cost) };
+    });
+    var rbTotal = r2(cats.reduce(function (s, c) { return s + c.total; }, 0));
+
+    /* Volume & Price */
+    var v = b.volume || {};
+    var price = calcPrice(v, years, vol, amort);
+    var priceOk = n0(v.basePrice) > 0;
+    M.price = price;
+    M.price.ok = priceOk;
+    M.price.card = priceOk ? (avg(price.net) != null ? avg(price.net) : r2(n0(v.basePrice))) : null;
+
+    var vaveUnit = {};
+    var vaveYear = {};
+    var vaveCarry = {};
+    var vaveRun = 0;
+    span.forEach(function (y) {
+      var inn = vol.internal[y] || 0;
+      if (has(at(rb.vave, y))) {
+        vaveUnit[y] = n0(rb.vave[y]) / 100 * (price.net[y] || 0);
+        vaveYear[y] = r2(vaveUnit[y] * inn);
+      }
+      vaveRun += vaveUnit[y] || 0;
+      if (vaveRun) vaveCarry[y] = r2(vaveRun * inn);
+    });
+    var qsCust = pickMap(years, rb.qsCust);
+    var qsSup = pickMap(years, rb.qsSup);
+    M.reimb = {
+      ok: rbOk, cats: cats, total: rbTotal, cost: r2(cats.reduce(function (s, c) { return s + c.cost; }, 0)),
+      qsCust: qsCust, qsSup: qsSup, vave: pickMap(years, rb.vave), vaveYear: vaveYear, vaveCarry: vaveCarry,
+      summary: sumMaps(years, [qsCust, qsSup, vaveCarry]),
+      card: rbOk ? perUnit(rbTotal) : null
+    };
+    M.price.tto = sumMaps(years, [price.revenue].concat(cats.slice(0, 6).map(function (c) { return c.cashMap; })));
+
+    /* SCM */
+    var outYear = sumMaps(span, [outbound, repack, warehouse]);
+    var rack = amort.racks;
+    var markup = n0(scm.markup) / 100;
+    var qaf = {};
+    span.forEach(function (y) {
+      if (outYear[y] == null && rack[y] == null) return;
+      qaf[y] = r2((outYear[y] || 0) * (1 + markup) + (rack[y] || 0));
+    });
+    var freight = sumMaps(span, [inbound, outYear]);
+    M.ship = {
+      ok: shipOk, inbound: inbound, outYear: outYear, outbound: outbound, repack: repack, warehouse: warehouse, rack: rack, qaf: qaf,
+      capex: scmCap, capexMap: scmCapMap, capexTotal: scmCapTotal, freight: freight,
+      card: shipOk ? avg(freight) : null
+    };
+    M.avg = avg;
+    M.totalOf = totalOf;
+    return M;
+  }
+
+  function lifeOf(vol) {
+    var years = (vol && vol.years) || [];
+    return calcVolume(vol, years).internalTotal || 100;
+  }
+  function spreadMap(amount, years, count) {
+    var n = Math.min(count || 3, years.length);
     var o = {};
     if (!n || !(amount > 0)) return o;
-    var weights = [];
-    var wsum = 0;
-    var i;
-    for (i = 0; i < n; i++) { weights.push(n - i); wsum += n - i; }
+    var wsum = n * (n + 1) / 2;
     var acc = 0;
-    for (i = 0; i < n; i++) {
-      var v = i === n - 1 ? Math.round((amount - acc) * 100) / 100 : Math.round(amount * weights[i] / wsum * 100) / 100;
-      acc = Math.round((acc + v) * 100) / 100;
-      if (v !== 0) o[years[i]] = quoteNum(v);
+    for (var i = 0; i < n; i++) {
+      var v = i === n - 1 ? r2(amount - acc) : r2(amount * (n - i) / wsum);
+      acc = r2(acc + v);
+      o[years[i]] = quoteNum(v);
     }
     return o;
   }
-  function fillCapex(capex, years) {
-    if (!capexFilled(capex) || !years.length) return;
-    var groups = capex.groups || {};
-    Object.keys(groups).forEach(function (gid) {
-      if (gid === "reuse") return;
-      (groups[gid] || []).forEach(function (eq) {
-        if (!eq) return;
-        var src = eq.years || {};
-        var keys = Object.keys(src).filter(function (k) {
-          return src[k] != null && String(src[k]).trim() !== "";
-        });
-        if (keys.length !== 1) return;
-        var amount = parseFloat(src[keys[0]]);
-        if (!(amount > 0)) return;
-        eq.years = spreadCapexAmount(amount, years);
+  function scaleMap(map, f) {
+    var o = {};
+    Object.keys(map || {}).forEach(function (y) { if (has(map[y])) o[y] = quoteNum(n0(map[y]) * f); });
+    return o;
+  }
+  function target(f, fallback) {
+    var n = parseFloat(f && f.sampleTotal);
+    return n > 0 ? n : fallback;
+  }
+
+  function fillCons(cons) {
+    if (!cons || !cons.rows) return;
+    if (cons.rows.length === 1 && has(cons.sampleTotal)) {
+      var r = cons.rows[0];
+      r.price = quoteNum(n0(cons.sampleTotal) / n0(r.qty));
+      r.lineTotal = quoteNum(n0(r.qty) * n0(r.price));
+    }
+  }
+  function fillMaterial(mat, life, inboundHint) {
+    if (!mat || !has(mat.sampleTotal) || !mat.rows.length) return;
+    var parts = mat.rows;
+    var ext = parts.reduce(function (s, r) { return s + n0(r.qty) * n0(r.quote); }, 0) || 1;
+    parts.forEach(function (r, i) {
+      r.type = i === 0 && parts.length > 1 ? "Manufactured" : "Purchased";
+      r.year = {};
+      r.yearCash = {};
+      r.yearAmort = {};
+      r.yearFreight = {};
+      r.giveback = r.giveback && n0(r.giveback) ? r.giveback : (i % 2 ? "1.0" : "1.5");
+      if (!has(r.should)) r.should = r.quote;
+      if (!has(r.freight)) r.freight = quoteNum((inboundHint || ext * 0.035) * (n0(r.qty) * n0(r.quote)) / ext);
+      if (!has(r.dutyPct)) r.dutyPct = "0";
+      var share = (n0(r.qty) * n0(r.quote)) / ext;
+      var tool = life * 0.42 * share;
+      r.toolCash = quoteNum(tool * 0.4);
+      r.toolType = "piece price increase";
+      r.toolAmt = quoteNum(tool * 0.6);
+      [["gage", 0.06], ["pack", 0.03], ["test", 0.03], ["other", 0.01]].forEach(function (pair, j) {
+        var amt = life * pair[1] * share;
+        r[pair[0] + "Cash"] = quoteNum(j % 2 ? amt : amt * 0.5);
+        r[pair[0] + "Type"] = j % 2 ? "cash" : "piece price increase";
+        r[pair[0] + "Amt"] = j % 2 ? "0" : quoteNum(amt * 0.5);
       });
     });
   }
-  function devFilled(dev) {
-    return !!(dev && dev.sampleTotal && dev.sampleTotal !== "—" && dev.roles && dev.roles.length);
+  function fillLabor(labor, years) {
+    if (!labor || !has(labor.sampleTotal) || !years.length) return;
+    var total = target(labor, 6);
+    var secs = 0;
+    (labor.ops || []).forEach(function (o) { o.year = {}; secs += n0(o.operators) * n0(o.seconds); });
+    if (!secs) return;
+    if (!has(labor.oee)) labor.oee = "85";
+    if (!has(labor.shifts)) labor.shifts = "2";
+    labor.upliftPct = total >= 12 ? "15" : (total < 8 ? "10" : "12");
+    var out0 = Math.max(0.3, total * 0.08);
+    var netto0 = (total - out0) * n0(labor.oee) / 100 / (1 + n0(labor.upliftPct) / 100);
+    if (netto0 * 3600 / secs > 240) {
+      var f = netto0 * 3600 / secs / 200;
+      labor.ops.forEach(function (o) { o.seconds = String(Math.round(n0(o.seconds) * f)); });
+      secs = labor.ops.reduce(function (s, o) { return s + n0(o.operators) * n0(o.seconds); }, 0);
+    }
+    labor.rate = quoteNum(netto0 * 3600 / secs);
+    labor.eff = {};
+    years.forEach(function (y, i) { if (i > 0 && i < 4) labor.eff[y] = "1"; });
+    labor.outsource = declineMap(years, out0, 0.98);
+    labor.onsiteRo = {};
   }
-  function devScale(total) {
-    var n = parseFloat(total);
-    if (!(n > 0)) n = 4;
-    var s = n / 5.7;
-    if (s < 0.45) s = 0.45;
-    if (s > 1.6) s = 1.6;
-    return s;
-  }
-  function mergeYearCosts(years, existing, start, ratio) {
-    var ex = {};
-    existing = existing || {};
-    Object.keys(existing).forEach(function (k) {
-      if (existing[k] == null || String(existing[k]).trim() === "") return;
-      var n = parseFloat(existing[k]);
-      if (isNaN(n)) return;
-      ex[Number(k)] = String(existing[k]);
+  function fillCapex(capex, years, life) {
+    if (!capex || !has(capex.sampleTotal) || !years.length) return;
+    var list = [];
+    ["reuse", "generic", "specific", "idle"].forEach(function (gid) {
+      (capex.groups[gid] || []).forEach(function (eq) { list.push({ gid: gid, eq: eq }); });
     });
-    var o = {};
-    var prev = null;
-    (years || []).forEach(function (y) {
-      if (ex[y] != null) {
-        o[y] = ex[y];
-        prev = parseFloat(ex[y]);
-        return;
-      }
-      var v = prev == null ? start : prev * ratio;
-      if (!(Math.abs(v) > 0.004)) return;
-      o[y] = quoteNum(v);
-      prev = parseFloat(o[y]);
+    if (!list.length) return;
+    var want = target(capex, 3) * life;
+    var weights = list.map(function (x) { return x.gid === "reuse" ? 1 : (x.gid === "specific" ? 3 : 1.5); });
+    var wsum = weights.reduce(function (s, w) { return s + w; }, 0);
+    list.forEach(function (x, i) {
+      var eq = x.eq;
+      var q = n0(eq.qty) || 1;
+      eq.qty = String(q);
+      eq.piece = quoteNum(want * weights[i] / wsum / q);
+      var total = equipCost(eq);
+      eq.totalRo = quoteNum(total);
+      var reuse = x.gid === "reuse";
+      eq.reuse = reuse ? "yes" : "no";
+      eq.years = reuse ? {} : spreadMap(total, years, 3);
     });
-    return o;
-  }
-  function hourMap(years, start, ratio) {
-    var o = {};
-    (years || []).forEach(function (y, i) {
-      var h = Math.round(start * Math.pow(ratio, i));
-      if (h < 1) return;
-      o[y] = String(h);
-    });
-    return o;
   }
   var ROLE_HOUR0 = [72, 110, 36, 54, 32, 22, 28, 24, 18, 30, 14];
-  var DIRECT_COST0 = {
-    "Prototype - Internal Tools": 12,
-    "Prototype - Internal Parts": 4.8,
-    "Sample cost - saleable": 3,
-    "Sample cost - non-saleable": 1.8,
-    "Testing - Materials": 2.4,
-    "Testing Machine cost": 6,
-    "FuSa engineering cost": 1.5,
-    "Electrical Materials": 1.2,
-    "Electric Development supplier": 2.6,
-    "Outsourced expenses (testing)": 1.8,
-    "Travel Costs": 0.9
-  };
-  var DIRECT_HOUR0 = {
-    "Prototype - Internal Tools": 140,
-    "Prototype - Internal Parts": 80,
-    "Sample cost - saleable": 36,
-    "Sample cost - non-saleable": 24,
-    "Testing - Materials": 32,
-    "FuSa engineering cost": 20,
-    "Electrical Materials": 16,
-    "Electric Development supplier": 48,
-    "Outsourced expenses (testing)": 28,
-    "Travel Costs": 12
-  };
-  function fillDev(dev, years) {
-    if (!devFilled(dev) || !years.length) return;
-    var scale = devScale(dev.sampleTotal);
-    var hoursByRole = {};
-    var costByRole = {};
-    (dev.roles || []).forEach(function (role, i) {
-      if (!role || !role.name) return;
-      var h = {};
-      var c = {};
-      var h0 = (ROLE_HOUR0[i] == null ? 20 : ROLE_HOUR0[i]) * scale;
-      years.forEach(function (y, yi) {
-        var hours = Math.round(h0 * Math.pow(0.78, yi));
-        if (hours < 1) return;
-        h[y] = String(hours);
-        c[y] = quoteNum(hours * 0.012);
+  var DIRECT_COST0 = [12, 4.8, 3, 1.8, 2.4, 0, 1.5, 1.2, 2.6, 1.8, 0.9];
+  function fillDev(dev, years, life) {
+    if (!dev || !has(dev.sampleTotal) || !years.length) return;
+    var want = target(dev, 4) * life;
+    var first = dev.locations[0];
+    var after = dev.locations[dev.locations.length - 1];
+    dev.locations.forEach(function (l) { l.hours = {}; });
+    var roleShare = want * 0.7;
+    var hw = ROLE_HOUR0.reduce(function (s, h) { return s + h; }, 0);
+    var span = years.slice(0, 3);
+    var sw = span.reduce(function (s, y, i) { return s + Math.pow(0.6, i); }, 0);
+    dev.rate = String(DEV_RATE);
+    ROLE_HOUR0.forEach(function (h, ri) {
+      var m = {};
+      span.forEach(function (y, i) {
+        var hrs = Math.round(roleShare * h / hw * Math.pow(0.6, i) / sw / DEV_RATE);
+        if (hrs > 0) m[y] = String(hrs);
       });
-      hoursByRole[role.name] = h;
-      costByRole[role.name] = c;
+      first.hours[ri] = m;
     });
-    dev.hoursByRole = hoursByRole;
-    dev.costByRole = costByRole;
-    var directHours = {};
-    (dev.direct || []).forEach(function (row) {
-      if (!row || !row.name) return;
-      var cost0 = (DIRECT_COST0[row.name] == null ? 1 : DIRECT_COST0[row.name]) * scale;
-      row.year = mergeYearCosts(years, row.year, cost0, 0.72);
-      if (row.name === "Testing Machine cost") directHours[row.name] = {};
-      else directHours[row.name] = hourMap(years, (DIRECT_HOUR0[row.name] == null ? 16 : DIRECT_HOUR0[row.name]) * scale, 0.78);
+    after.hours[3] = {};
+    years.slice(1, 3).forEach(function (y) { after.hours[3][y] = String(Math.max(8, Math.round(want * 0.02 / DEV_RATE))); });
+    var dw = DIRECT_COST0.reduce(function (s, d) { return s + d; }, 0);
+    dev.direct.forEach(function (row, i) {
+      row.year = row.calc ? {} : spreadMap(want * 0.26 * DIRECT_COST0[i] / dw, years, 2);
     });
-    dev.directHours = directHours;
-    dev.rdSupportCost = declineMap(years, 1.2 * scale, 0.8);
+    dev.machines.forEach(function (mc) { mc.year = {}; });
+    var test = want * 0.04;
+    dev.machines[0].year[years[0]] = String(Math.max(4, Math.round(test * 0.6 / MACHINE_RATE)));
+    dev.machines[10].year[years[0]] = String(Math.max(2, Math.round(test * 0.2 / MACHINE_RATE)));
+    dev.matInv = {};
+    dev.extTest = {};
+    dev.matInv[years[0]] = quoteNum(test * 0.1);
+    dev.extTest[years[0]] = quoteNum(test * 0.1);
   }
-  function fillReimbYears(bag, years) {
-    if (!bag || !years || !years.length) return;
-    var bases = [12, 5, 8, 3, 4, 7, 2];
-    bag.cash = bases.map(function (base) {
-      var o = {};
-      years.forEach(function (y, i) {
-        o[y] = String(Math.max(1, Math.round(base * Math.pow(0.8, i))));
-      });
-      return o;
-    });
-    bag.qsCust = declineMap(years, -1, 0.8);
-    bag.qsSup = declineMap(years, 1, 0.8);
-    bag.vave = declineMap(years, 2, 0.75);
-    bag.vaveCarryRo = declineMap(years, 0.6, 0.8);
-    bag.vaveYearRo = {};
-  }
-  function reimbFilled(reimb) {
-    return !!(reimb && reimb.cats && reimb.cats[0] && reimb.cats[0].totalCost && reimb.cats[0].totalCost !== "—");
-  }
-  function preFilled(pre) {
-    return !!(pre && pre.sampleTotal && pre.sampleTotal !== "—" && pre.launchClass);
-  }
-  function fillPre(pre, sop) {
-    if (!preFilled(pre)) return;
-    var months = sopMonthList(sop);
-    if (!months.length) return;
-    var k = parseFloat(pre.sampleTotal);
-    if (!(k > 0)) k = 1;
-    k = Math.max(0.55, Math.min(2.2, k / 1.1));
-    var map = {};
-    months.forEach(function (key, i) {
-      var dist = Math.abs(i - 12);
-      var cap = Math.round((980 - dist * 42 + (i < 12 ? 180 : 40)) * k);
-      var pnl = Math.round((640 + (12 - dist) * 36 + (i >= 12 ? 80 : 0)) * k);
-      if (cap < 60) cap = 60;
-      if (pnl < 60) pnl = 60;
-      map[key] = { capex: String(cap), pnl: String(pnl) };
-    });
-    pre.months = map;
-  }
-  function shipFilled(ship) {
-    if (!ship || !ship.sampleTotal || ship.sampleTotal === "—") return false;
-    return (ship.lines || []).some(function (l) {
-      if (!l || l.value == null || String(l.value).trim() === "") return false;
-      return !isNaN(parseFloat(l.value));
-    });
-  }
-  function fillShip(ship, years) {
-    if (!shipFilled(ship) || !years.length) return;
+  function fillShip(ship, years, life) {
+    var lines = ship.lines || [];
     function lineVal(name) {
-      var hit = null;
-      (ship.lines || []).forEach(function (l) { if (l && l.name === name) hit = l; });
-      if (!hit || hit.value == null || String(hit.value).trim() === "") return null;
-      var n = parseFloat(hit.value);
-      return isNaN(n) ? null : n;
+      var hit = lines.filter(function (l) { return l.name === name; })[0];
+      return hit && has(hit.value) ? n0(hit.value) : null;
     }
-    function startFrom(v, fallback) {
-      if (v == null) return fallback;
-      return Math.round(v * 92) / 100;
+    var scm = { outbound: {}, repack: {}, warehouse: {}, markup: "0", capex: {} };
+    SCM_CAPEX.forEach(function (n) { scm.capex[n] = {}; });
+    if (has(ship.sampleTotal) && years.length) {
+      var out0 = lineVal("出项运费") || 1.5;
+      var pack0 = lineVal("包装");
+      var rack0 = lineVal("料架") || 0.2;
+      scm.outbound = declineMap(years, out0, 0.99);
+      scm.repack = declineMap(years, pack0 == null ? out0 * 0.15 : pack0 * 0.7, 0.99);
+      scm.warehouse = declineMap(years, pack0 == null ? out0 * 0.08 : pack0 * 0.3, 0.99);
+      var capTotal = life * Math.max(0.12, rack0 * 0.6);
+      scm.capex["Outbound Racks"] = spreadMap(capTotal * 0.5, years, 2);
+      scm.capex["In-House Racks"] = spreadMap(capTotal * 0.25, years, 2);
+      scm.capex["DOLLY"] = spreadMap(capTotal * 0.12, years, 1);
+      scm.capex["EPPs"] = spreadMap(capTotal * 0.08, years, 2);
+      scm.capex["EPP mold"] = spreadMap(capTotal * 0.05, years, 1);
     }
-    var inbound0 = lineVal("进项运费");
-    var out0 = lineVal("出项运费");
-    var pack0 = lineVal("包装");
-    var rack0 = lineVal("料架");
-    var anchor = out0 != null ? out0 : (inbound0 != null ? inbound0 : 2);
-    function front(factor, ratio) {
-      var n = Math.min(4, years.length);
-      var o = {};
-      var i;
-      for (i = 0; i < n; i++) {
-        var v = anchor * factor * Math.pow(ratio, i);
-        if (v < 0.05) continue;
-        o[years[i]] = quoteNum(v);
-      }
-      return o;
-    }
-    ship.scm = {
-      inbound: declineMap(years, Math.max(0.2, startFrom(inbound0, 0.8)), 0.99),
-      outbound: declineMap(years, Math.max(0.2, startFrom(out0, 1.6)), 0.99),
-      repack: declineMap(years, Math.max(0.12, startFrom(pack0, 0.4)), 0.99),
-      warehouse: declineMap(years, pack0 == null ? 0.35 : Math.max(0.12, pack0 * 0.45), 0.99),
-      rackAmort: declineMap(years, Math.max(0.1, startFrom(rack0, 0.22)), 0.99),
-      capex: {
-        "Outbound Racks": front(4.2, 0.62),
-        "Reused Racks for outbound": {},
-        "In-House Racks": front(2.4, 0.62),
-        "Reused Racks for In-house": {},
-        "DOLLY": front(1.1, 0.7),
-        "EPPs": front(0.8, 0.7),
-        "EPP mold": front(0.55, 0.7),
-        "Other Capex": {}
-      }
-    };
+    ship.scm = scm;
+    delete ship.lines;
   }
-  function internalMap(vol) {
-    var o = {};
-    if (!vol) return o;
-    var sample = vol.sample || {};
-    (vol.years || []).forEach(function (y) {
-      var raw = sample.internal && sample.internal[y];
-      if (raw != null && String(raw).trim() !== "" && raw !== "—" && raw !== "样例") {
-        var n = parseFloat(raw);
-        if (!isNaN(n) && n > 0) o[Number(y)] = n;
-        return;
+  function fillPre(spec, life) {
+    var pre = spec.pre;
+    if (!pre || !has(pre.sampleTotal) || !pre.launchClass) return;
+    pre.scale = "1";
+    var base = calcModel(spec).pre.total;
+    if (base > 0) pre.scale = String(Math.round(target(pre, 1) * life / base * 1000) / 1000);
+  }
+  function fillReimb(spec, years, life) {
+    var rb = spec.reimb;
+    if (!rb || !has(rb.sampleTotal) || !years.length) return;
+    var want = target(rb, 0.6) * life;
+    rb.cash = CATS.map(function () { return {}; });
+    rb.cats.forEach(function (c) { c.type = "not reimbursed"; c.pieces = String(life * 1000); });
+    var m = calcModel(spec).reimb.cats;
+    var left = want;
+    [0, 3, 1, 4, 2, 5, 6].forEach(function (i) {
+      var cost = m[i].cost;
+      if (!(cost > 0) || left < want * 0.05) return;
+      var c = rb.cats[i];
+      var take = Math.min(cost, left);
+      left -= take;
+      if (take >= cost * 0.95 && i === 0) {
+        c.type = "cash and piece price";
+        rb.cash[i] = spreadMap(cost * 0.3, years, 2);
+      } else if (take >= cost * 0.95 && (i === 3 || i === 1)) {
+        c.type = "piece price increase";
+      } else {
+        c.type = "cash";
+        rb.cash[i] = spreadMap(take, years, 2);
       }
-      var cust = parseFloat(vol.customer && vol.customer[y]);
-      if (!(cust > 0)) return;
-      var pctRaw = vol.internalPct && vol.internalPct[y];
-      var pct = parseFloat(pctRaw);
-      if (isNaN(pct)) pct = parseFloat(vol.internalPctDefault);
-      if (isNaN(pct)) pct = 94;
-      var v = Math.round(cust * pct / 100);
-      if (v > 0) o[Number(y)] = v;
     });
-    return o;
-  }
-  function hasPriceVolume(vol) {
-    if (!vol || vol.basePrice == null || String(vol.basePrice).trim() === "" || vol.basePrice === "—") return false;
-    if (!(parseFloat(vol.basePrice) > 0)) return false;
-    var cust = vol.customer || {};
-    return Object.keys(cust).some(function (y) {
-      var n = parseFloat(cust[y]);
-      return String(cust[y]).trim() !== "" && !isNaN(n) && n > 0;
-    });
-  }
-  var AMORT_KEYS = ["tooling", "rest", "engineering", "racks", "prelaunch", "specific", "generic"];
-  var AMORT_START = { tooling: 0.36, rest: 0.08, engineering: 0.15, racks: 0.05, prelaunch: 0.09, specific: 0.11, generic: 0.04 };
-  function fillVolumeAmort(vol, sopYears) {
-    if (!hasPriceVolume(vol)) return;
-    var inn = internalMap(vol);
-    var years = (sopYears || []).filter(function (y) { return inn[y] > 0; });
-    if (!years.length) return;
-    var scale = parseFloat(vol.basePrice) / 100;
-    if (scale < 0.55) scale = 0.55;
-    if (scale > 2) scale = 2;
-    var amort = {};
-    var amortRevenue = {};
-    AMORT_KEYS.forEach(function (key) {
-      amort[key] = {};
-      amortRevenue[key] = {};
-      years.forEach(function (y, i) {
-        var text = quoteNum(AMORT_START[key] * scale * Math.pow(0.97, i));
-        amort[key][y] = text;
-        amortRevenue[key][y] = quoteNum(parseFloat(text) * inn[y]);
-      });
-    });
-    vol.amort = amort;
-    vol.amortRevenue = amortRevenue;
-    if (!vol.sample) vol.sample = {};
-    vol.sample.tto = {};
+    rb.qsCust = {};
+    rb.qsSup = {};
+    rb.qsCust[years[0]] = quoteNum(-life * 0.2);
+    rb.qsSup[years[0]] = quoteNum(life * 0.15);
+    rb.vave = {};
+    years.slice(1, 4).forEach(function (y) { rb.vave[y] = "0.5"; });
   }
   function applyResultSamples(spec) {
     if (!spec) return;
     var years = yearsFromPrep(spec.prep, spec.volume);
+    var life = lifeOf(spec.volume);
+    var vol = calcVolume(spec.volume, years);
+    var live = years.filter(function (y) { return vol.internal[y] > 0; });
+    var span = live.length ? live : years;
+    var inLine = ((spec.ship && spec.ship.lines) || []).filter(function (l) { return l.name === "进项运费"; })[0];
     fillCons(spec.cons);
-    var inn = internalMap(spec.volume);
-    var volYears = years.filter(function (y) { return inn[y] > 0; });
-    fillMaterial(spec.material, years, volYears, spec.cons);
-    fillLabor(spec.labor, years);
-    fillCapex(spec.capex, years);
-    fillDev(spec.dev, years);
-    if (reimbFilled(spec.reimb) && years.length) fillReimbYears(spec.reimb, years);
-    fillPre(spec.pre, spec.prep && spec.prep.sop);
-    fillShip(spec.ship, years);
-    fillVolumeAmort(spec.volume, years);
+    fillMaterial(spec.material, life, inLine && has(inLine.value) ? n0(inLine.value) : 0);
+    fillLabor(spec.labor, span);
+    fillCapex(spec.capex, years, life);
+    fillDev(spec.dev, years, life);
+    if (spec.ship) fillShip(spec.ship, span, life);
+    fillPre(spec, life);
+    fillReimb(spec, span, life);
   }
+  function copyOf(o) { return JSON.parse(JSON.stringify(o)); }
   function forms(spec) {
+    spec = copyOf(spec);
     applyResultSamples(spec);
     return {
       prep: spec.prep,
@@ -1098,57 +1319,6 @@
       tto: mapArr(FAW_Y, ["样例", "样例", "样例", "样例", "样例", "样例", "样例", "样例"])
     }
   });
-
-  var fawMatLines = [L("外购件", "25.90", "BOM"), L("进口外购件", "8.96", "BOM"), L("辅助材料", "6.97", "辅料"), L("一次性包材", "4.48", "包材"), L("材料损耗", "3.49", "损耗")];
-  var fawLaborLines = [L("直接工时", "6.20", "分钟折成元/件"), L("设备操作", "2.40", "上线操作"), L("质检", "1.20", "在线检验"), L("间接人工", "0.80", "班组间接")];
-  var fawShipLines = [L("进项运费", "2.10", "入厂"), L("出项运费", "3.80", "出厂"), L("包装", "1.40", "一次性包装"), L("料架", "0.50", "循环料架摊销")];
-  var fawRdLines = [L("开发费", "3.20", "摊到单件的样例"), L("测试", "1.60", "试验"), L("样件", "0.90", "手工样")];
-  var fawCapLines = [L("产线", "2.40", "专用设备摊入"), L("检具", "0.80", "检具摊入")];
-  var fawPreLines = [L("爬坡", "0.70", "爬坡损失"), L("试产", "0.40", "试产费用")];
-  var fawReimbLines = [L("客户补偿", "0.60", "补偿摊入"), L("Quick Saving", "0.20", "节约，样例")];
-  var fawConsLines = [L("Cleaner", "0.18", "1 片天窗"), L("Cloth and tube", "0.12", "1 片天窗"), L("Tissues", "0.05", "1 片天窗")];
-  var fawPriceLines = [L("净报价", "94.50", "全周期均值，元/件"), L("年降幅度", "3.0", "百分点，不计入合计", false)];
-
-  function mods(packMap) {
-    var out = {};
-    Object.keys(packMap).forEach(function (k) { out[k] = packMap[k]; });
-    return out;
-  }
-  function fawPack(factor, priceLines) {
-    return mods({
-      material: pack(factor ? bump(fawMatLines, factor) : fawMatLines),
-      labor: pack(factor ? bump(fawLaborLines, factor) : fawLaborLines),
-      ship: pack(factor ? bump(fawShipLines, factor) : fawShipLines),
-      capex: pack(factor ? bump(fawCapLines, factor) : fawCapLines),
-      dev: pack(factor ? bump(fawRdLines, factor) : fawRdLines),
-      reimb: pack(factor ? bump(fawReimbLines, factor) : fawReimbLines),
-      pre: pack(factor ? bump(fawPreLines, factor) : fawPreLines),
-      cons: pack(fawConsLines),
-      price: pack(priceLines || fawPriceLines)
-    });
-  }
-
-  var bhmcMat = [L("外购件", "38.00", "撑杆本体"), L("进口件", "14.50", "电机"), L("辅料与损耗", "8.50", "摊入")];
-  var bhmcLabor = [L("直接工时", "9.10", "装配"), L("质检", "3.20", "终检"), L("间接人工", "1.90", "班组")];
-  var bhmcShip = [L("进项运费", "2.80", "入厂"), L("出项运费", "4.40", "出厂"), L("包装与料架", "1.90", "专用箱")];
-  var bhmcRd = [L("开发费", "4.20", "结构"), L("测试", "2.10", "耐久"), L("样件", "1.20", "装车")];
-  var bhmcCap = [L("产线", "4.60", "压装"), L("检具", "2.20", "专用检具")];
-  var bhmcPre = [L("爬坡", "1.40", "爬坡"), L("试产", "1.00", "试产")];
-  var bhmcReimb = [L("客户补偿", "1.10", "工装补偿"), L("其他", "0.40", "杂项")];
-  var bhmcCons = [L("Cleaner", "0.22", "1 片天窗")];
-  function bhmcPack(factor, priceLines) {
-    return mods({
-      material: pack(factor ? bump(bhmcMat, factor) : bhmcMat),
-      labor: pack(factor ? bump(bhmcLabor, factor) : bhmcLabor),
-      ship: pack(factor ? bump(bhmcShip, factor) : bhmcShip),
-      capex: pack(factor ? bump(bhmcCap, factor) : bhmcCap),
-      dev: pack(factor ? bump(bhmcRd, factor) : bhmcRd),
-      reimb: pack(factor ? bump(bhmcReimb, factor) : bhmcReimb),
-      pre: pack(factor ? bump(bhmcPre, factor) : bhmcPre),
-      cons: pack(bhmcCons),
-      price: pack(priceLines)
-    });
-  }
 
   function scaleFawYears(src, opt) {
     var pkF = opt.profitK != null ? opt.profitK : 1;
@@ -1255,18 +1425,6 @@
     { name: "EBIT", v: 20.9, kind: "ebit" }
   ];
   var bbProfit = profit("23.2", "12.6", "420", "19.4", "2.8", "61", false, bbYears, bbWf);
-  var bbPack = mods({
-    material: pack([L("帘布总成", "22.40", "BOM"), L("电机", "11.20", "外购")]),
-    labor: pack([L("缝制与装配", "6.50", "样例")]),
-    ship: pack([L("进项运费", "1.20", "入厂"), L("出项运费", "3.20", "出厂"), L("料架", "0.40", "循环料架")]),
-    capex: pack([L("产线", "1.80", "样例摊入")]),
-    dev: pack([L("开发费", "2.40", "样例摊入")]),
-    reimb: pack([L("客户补偿", "0.60", "样例")]),
-    pre: pack([L("爬坡", "0.90", "样例")]),
-    cons: pack([L("辅料", "0.18", "1 片天窗")]),
-    price: pack([L("净报价", "86.00", "样例均值"), L("年降幅度", "1.8", "百分点，不计入合计", false)])
-  });
-
   var fullCrew = crew({
     pm: "zhulin", bd: "zhangmin", finance: "caiwu", quality: "zhiliang", sdt: "sdtliu",
     purchase: "wangmin", scm: "scmzhou", tooling: "toolchen", engineering: "chenxiao",
@@ -1281,9 +1439,9 @@
     {
       id: "faw", code: "FAW-RMQ-0838", short: "一汽大众", name: "一汽-大众 · 天窗导轨总成", due: "2026-11-28", currentStage: 6,
       versions: [
-        { id: "v3", label: "V3", latest: true, hasProfit: true, metrics: { vol: 676, price: 96.0, cm: 22.8, ebit: 10.5, npv: 1690, pb: 2.1, bep: 58, irr: 29.5 }, modules: fawPack(0.94, [L("净报价", "96.00", "优化报价均值"), L("年降幅度", "2.8", "百分点，不计入合计", false)]), profit: fawProfitV3 },
-        { id: "v2", label: "V2", latest: false, hasProfit: true, metrics: { vol: 676, price: 94.5, cm: 20.3, ebit: 8.3, npv: 1389, pb: 2.6, bep: 67, irr: 24.1 }, modules: fawPack(0), profit: fawProfit },
-        { id: "v1", label: "V1", latest: false, hasProfit: true, metrics: { vol: 676, price: 98.0, cm: 18.4, ebit: 6.1, npv: 980, pb: 3.4, bep: 74, irr: 18.2 }, modules: fawPack(1.08, [L("净报价", "98.00", "上一版均值"), L("年降幅度", "2.4", "百分点，不计入合计", false)]), profit: fawProfitV1 }
+        { id: "v3", label: "V3", latest: true, hasProfit: true, metrics: { vol: 676, price: 96.0, cm: 22.8, ebit: 10.5, npv: 1690, pb: 2.1, bep: 58, irr: 29.5 }, profit: fawProfitV3 },
+        { id: "v2", label: "V2", latest: false, hasProfit: true, metrics: { vol: 676, price: 94.5, cm: 20.3, ebit: 8.3, npv: 1389, pb: 2.6, bep: 67, irr: 24.1 }, profit: fawProfit },
+        { id: "v1", label: "V1", latest: false, hasProfit: true, metrics: { vol: 676, price: 98.0, cm: 18.4, ebit: 6.1, npv: 980, pb: 3.4, bep: 74, irr: 18.2 }, profit: fawProfitV1 }
       ],
       forms: forms({
         prep: prepDone({
@@ -1305,8 +1463,8 @@
     {
       id: "bhmc", code: "BHMC-RMQ-0835", short: "北京现代", name: "北京现代 · 智能尾门撑杆", due: "2026-11-24", currentStage: 7,
       versions: [
-        { id: "v2", label: "V2", latest: true, hasProfit: true, metrics: { vol: 440, price: 128, cm: 22.1, ebit: 11.4, npv: 860, pb: 2.2, bep: 58, irr: 27 }, modules: bhmcPack(0, [L("净报价", "128.00", "当前版均值"), L("年降幅度", "2.5", "百分点，不计入合计", false)]), profit: bhmcProfit },
-        { id: "v1", label: "V1", latest: false, hasProfit: true, metrics: { vol: 440, price: 132, cm: 19.0, ebit: 8.8, npv: 640, pb: 2.9, bep: 63, irr: 21 }, modules: bhmcPack(1.08, [L("净报价", "132.00", "上一版均值"), L("年降幅度", "2.0", "百分点，不计入合计", false)]), profit: bhmcProfitV1 }
+        { id: "v2", label: "V2", latest: true, hasProfit: true, metrics: { vol: 440, price: 128, cm: 22.1, ebit: 11.4, npv: 860, pb: 2.2, bep: 58, irr: 27 }, profit: bhmcProfit },
+        { id: "v1", label: "V1", latest: false, hasProfit: true, metrics: { vol: 440, price: 132, cm: 19.0, ebit: 8.8, npv: 640, pb: 2.9, bep: 63, irr: 21 }, profit: bhmcProfitV1 }
       ],
       forms: forms({
         prep: prepDone({
@@ -1316,7 +1474,7 @@
         }),
         assign: crew({ sales: "lilei", pm: "zhulin", buy: "lixue", rd: "chenchen", ame: "machao", ops: "wanglei" }),
         volume: bhmcVol, pm1: flags(true), pm2: pm2(true),
-        material: doneMaterial("61.00", { pn: "P-2001", desc: "撑杆本体", qty: "2", quote: "38.00", toolCash: "30" }, "Machined Parts, Fasteners, Springs, Gassprings"),
+        material: doneMaterial("61.00", { pn: "P-2001", desc: "撑杆本体", qty: "2", quote: "31.00", toolCash: "30" }, "Machined Parts, Fasteners, Springs, Gassprings"),
         labor: doneLabor("14.20"), capex: doneCapex("6.80"), dev: doneDev("7.50"),
         reimb: reimbBag("1.50", true, { years: FAW_Y, pieces: "414000" }), pre: preBag("2.40", true), cons: doneCons("0.22"),
         ship: shipBag("9.10", shipLines("2.80", "4.40", "1.20", "0.70"))
@@ -1352,7 +1510,6 @@
       versions: [{
         id: "v1", label: "V1", latest: true, hasProfit: false,
         metrics: { vol: 310, price: 86, cm: 23.2, ebit: 12.6, npv: 420, pb: 2.8, bep: 61, irr: 19.4 },
-        modules: bbPack,
         profit: bbProfit
       }],
       forms: forms({
@@ -1797,6 +1954,60 @@
     }
   ];
 
+  function calibratePrice(b, want) {
+    var v = b.volume;
+    for (var i = 0; i < 6; i++) {
+      var got = calcModel(b).price.card;
+      if (got == null || Math.abs(got - want) < 0.005) break;
+      v.basePrice = quoteNum(n0(v.basePrice) + (want - got));
+    }
+    var got2 = calcModel(b).price.card;
+    if (got2 != null && Math.abs(got2 - want) >= 0.005) {
+      var base = n0(v.basePrice);
+      for (var d = -5; d <= 5; d++) {
+        v.basePrice = quoteNum(base + d / 100);
+        if (Math.abs(calcModel(b).price.card - want) < 0.005) break;
+      }
+    }
+  }
+  function bump(v, f) { return quoteNum(n0(v) * f); }
+  function olderVersion(src, f) {
+    var b = copyOf(src);
+    var rows = b.material.rows;
+    if (rows[0]) { rows[0].quote = bump(rows[0].quote, 1 + (f - 1) * 1.6); rows[0].freight = bump(rows[0].freight, f); }
+    if (rows[1]) rows[1].giveback = "0.5";
+    var ops = b.labor.ops;
+    if (ops[0]) ops[0].seconds = String(Math.round(n0(ops[0].seconds) * (1 + (f - 1) * 1.5)));
+    b.labor.outsource = scaleMap(b.labor.outsource, f);
+    b.ship.scm.outbound = scaleMap(b.ship.scm.outbound, f);
+    b.ship.scm.capex["Outbound Racks"] = scaleMap(b.ship.scm.capex["Outbound Racks"], f);
+    var eq = (b.capex.groups.specific[0]) || b.capex.groups.generic[0];
+    if (eq) { eq.piece = bump(eq.piece, 1 + (f - 1) * 1.5); eq.years = scaleMap(eq.years, 1 + (f - 1) * 1.5); }
+    var loc = b.dev.locations[0];
+    [0, 1, 3].forEach(function (ri) {
+      var m = loc.hours[ri] || {};
+      Object.keys(m).forEach(function (y) { m[y] = String(Math.round(n0(m[y]) * (1 + (f - 1) * 2))); });
+    });
+    b.dev.direct[0].year = scaleMap(b.dev.direct[0].year, f);
+    b.pre.operators = String(Math.round(n0(b.pre.operators) * (1 + (f - 1) * 3)));
+    b.pre.prePpap = String(Math.round(n0(b.pre.prePpap) * (1 + (f - 1) * 3)));
+    if (b.cons.rows[0]) b.cons.rows[0].price = bump(b.cons.rows[0].price, 1 + (f - 1) * 2);
+    b.reimb.qsCust = scaleMap(b.reimb.qsCust, f);
+    b.reimb.cash = b.reimb.cash.map(function (m) { return scaleMap(m, f); });
+    if (rows[0]) rows[0].toolAmt = bump(rows[0].toolAmt, 1 + (f - 1) * 2);
+    return b;
+  }
+  var OLDER = { faw: { v2: 1.06, v1: 1.14 }, bhmc: { v1: 1.08 } };
+  projects.forEach(function (p) {
+    p.verForms = {};
+    (p.versions || []).forEach(function (v) {
+      var f = OLDER[p.id] && OLDER[p.id][v.id];
+      var b = f ? olderVersion(p.forms, f) : p.forms;
+      if (f) p.verForms[v.id] = b;
+      if (v.metrics && v.metrics.price != null && has(b.volume.basePrice)) calibratePrice(b, v.metrics.price);
+    });
+  });
+
   var fxCols = ["USD", "EUR", "CNY", "JPY", "KRW", "INR", "MXN"];
   var fxRows = [
     ["USD", ["1", "0.92", "0.14", "149", "1350", "83", "17.2"]],
@@ -1886,6 +2097,11 @@
       equip: function () { return equip({}); },
       cons: function () { return consItem({}); }
     },
+    calcModel: calcModel,
+    calcVolume: calcVolume,
+    calcPrice: calcPrice,
+    partCost: partCost,
+    reimbTypes: REIMB_TYPES,
     weightClasses: WEIGHT_CLASSES,
     devDirect: DEV_DIRECT,
     devMachines: DEV_MACHINES,
