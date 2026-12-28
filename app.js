@@ -2090,6 +2090,7 @@
       "r-ame": '<circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.6 2.3 2.7-.8.4 2.8 2.8.4-.8 2.7 2.3 1.6-2.3 1.6.8 2.7-2.8.4-.4 2.8-2.7-.8L12 21.5l-1.6-2.3-2.7.8-.4-2.8-2.8-.4.8-2.7L3 12.5l2.3-1.6-.8-2.7 2.8-.4.4-2.8 2.7.8L12 3.5z"/>',
       "r-ce": '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
+      flat: '<path d="M6 12h12"/>',
       "chev-up": '<path d="M6 15l6-6 6 6"/>'
     }[name] || "";
     return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
@@ -2790,9 +2791,61 @@
       + '<button type="button" class="btn btn-sm" data-act="list-search-clear">' + t("清空", "Clear") + "</button>"
       + "</div></div>";
   }
+  var WB_SCOPES = { todo: ["open", "closed", "returned", "due"], archive: ["month", "year"], board: ["mine"] };
+  function wbScope(view) {
+    var parts = hashParts();
+    var id = parts[0] === view ? parts[1] : "";
+    return WB_SCOPES[view].indexOf(id) >= 0 ? id : "";
+  }
+  function wbScopeLabel(id) {
+    return {
+      open: t("待办", "To do"),
+      closed: t("已办", "Done"),
+      returned: t("未办", "Returned"),
+      due: t("即将到期", "Due soon"),
+      month: t("本月我的项目", "My projects this month"),
+      year: t("本年我的项目", "My projects this year"),
+      mine: t("当前未完项目", "My open projects")
+    }[id];
+  }
+  function wbScopeNote(id) {
+    var role = roleName(S.role);
+    var month = String(TODAY).slice(0, 7);
+    var year = String(TODAY).slice(0, 4);
+    return {
+      open: t(role + " 的未做任务", "Open tasks for " + role),
+      closed: t(role + " 已处理或已交下游的任务", "Handled or handed-downstream tasks for " + role),
+      returned: t(role + " 被退回的任务", "Returned tasks for " + role),
+      due: t(role + " 临近或已超期的未做任务", "Open tasks for " + role + " that are due soon or overdue"),
+      month: t(role + " 已指派、" + month + " 启动的项目", "Projects assigned to " + role + " and started in " + month),
+      year: t(role + " 已指派、" + year + " 年启动的项目", "Projects assigned to " + role + " and started in " + year),
+      mine: t(role + " 已指派、尚未完成的项目", "Unfinished projects assigned to " + role)
+    }[id];
+  }
+  function wbScopeBar(view, id, n) {
+    return '<div class="wb-scope" role="status"><span class="wb-scope-ico">' + todoFilterIcon() + "</span>"
+      + '<span class="wb-scope-copy"><b>' + esc(wbScopeLabel(id)) + '</b><span class="mono">' + n + "</span>"
+      + '<span class="mist">' + esc(wbScopeNote(id)) + "</span></span>"
+      + '<button type="button" class="btn btn-sm" data-act="wb-scope-clear" data-view="' + view + '">' + t("清除条件", "Clear filter") + "</button></div>";
+  }
+  function wbProjects(id) {
+    var len = id === "month" ? 7 : 4;
+    return Q.projects.filter(function (p) {
+      if (!hasQuotes(p) || !myAssigned(p)) return false;
+      if (id === "mine") return !quoteSettled(p) && !isArchivedProject(p);
+      return taskStart(p).slice(0, len) === String(TODAY).slice(0, len);
+    });
+  }
+  function boardProjects() {
+    return wbScope("board") ? wbProjects("mine") : Q.projects;
+  }
   function viewTodo() {
+    var scope = wbScope("todo");
     var open = todoItems();
     var seeds = seedTodoBuckets();
+    if (scope) {
+      seeds = { returned: seedForRole(seeds.returned), downstream: seedForRole(seeds.downstream), done: seedForRole(seeds.done) };
+    }
     var buckets = [
       { id: "open", title: t("未做", "Open"), items: open },
       { id: "returned", title: t("被退回", "Returned"), items: seeds.returned },
@@ -2800,10 +2853,23 @@
       { id: "done", title: t("已处理", "Handled"), items: seeds.done }
     ];
     if (!S.ui) S.ui = {};
-    var filter = S.ui.todoFilter || "";
+    var filter = scope || S.ui.todoFilter || "";
+    if (!scope && (filter === "due" || filter === "closed")) filter = S.ui.todoFilter = "";
+    function inFilter(bucket, it) {
+      if (filter === "due") {
+        if (bucket !== "open") return false;
+        var dk = dueKind(it.p.due);
+        return dk === "near" || dk === "over";
+      }
+      if (filter === "closed") return bucket === "done" || bucket === "downstream";
+      return !filter || bucket === filter;
+    }
+    var scopeN = 0;
+    if (scope) buckets.forEach(function (bk) { bk.items.forEach(function (it) { if (inFilter(bk.id, it)) scopeN += 1; }); });
     var allRows = [];
     buckets.forEach(function (bk) {
       bk.items.forEach(function (it) {
+        if (scope && !inFilter(bk.id, it)) return;
         if (!projectMatchesQuery(it.p)) return;
         allRows.push({ bucket: bk.id, it: it, fields: todoRowFields(it, bk.id) });
       });
@@ -2826,14 +2892,7 @@
       + '<span class="todo-status">' + todoColHead("status", t("状态", "Status"), allRows) + "</span>"
       + "</div>";
     var matched = allRows.filter(function (row) {
-      if (filter === "due") {
-        if (row.bucket !== "open") return false;
-        var dk = dueKind(row.it.p.due);
-        if (dk !== "near" && dk !== "over") return false;
-      } else if (filter === "closed") {
-        if (row.bucket !== "done" && row.bucket !== "downstream") return false;
-      } else if (filter && row.bucket !== filter) return false;
-      return todoColPass(row.fields);
+      return inFilter(row.bucket, row.it) && todoColPass(row.fields);
     });
     matched = todoApplySort(matched);
     var pageSize = todoPageSize();
@@ -2846,7 +2905,7 @@
     var list = slice.map(function (row) { return todoCard(row.fields); }).join("");
     var emptyText = (qOn || colOn) ? t("没有匹配的任务", "No matching tasks") : t("暂无", "None");
     var body = '<div class="todo-list">' + (list || '<p class="empty">' + emptyText + "</p>") + "</div>";
-    return '<div class="list-shell">' + chips
+    return '<div class="list-shell">' + (scope ? wbScopeBar("todo", scope, scopeN) : chips)
       + '<div class="todo-sheet">' + head + body + todoPager(matched.length, page, pages, pageSize) + "</div></div>";
   }
   function boardStats() {
@@ -2856,9 +2915,10 @@
     var activeN = 0;
     var openN = 0;
     var archivedN = 0;
-    var totalN = Q.projects.length;
+    var list = boardProjects();
+    var totalN = list.length;
     Q.stages.forEach(function (_s, i) { stageCounts[i] = 0; });
-    Q.projects.forEach(function (p) {
+    list.forEach(function (p) {
       if (isArchivedProject(p)) {
         archivedN += 1;
         return;
@@ -3228,9 +3288,7 @@
       + '<div class="wb-day-pop" role="dialog" hidden></div>';
   }
   function wbKpiBtn(opts) {
-    var attrs = opts.bucket
-      ? ' data-act="wb-todo" data-bucket="' + opts.bucket + '"'
-      : ' data-act="go" data-hash="' + opts.hash + '"';
+    var attrs = ' data-act="wb-scope" data-hash="' + opts.hash + "/" + opts.scope + '"';
     return '<button type="button" class="kpi kpi-' + opts.tone + '"' + attrs + ">"
       + '<span class="kpi-ico">' + ico(opts.ico) + "</span>"
       + '<span class="kpi-copy"><span class="mist">' + esc(opts.label) + '</span><span class="mono">' + esc(String(opts.n)) + "</span></span></button>";
@@ -3239,22 +3297,13 @@
     if (!S.ui) S.ui = {};
     var tab = S.ui.homeTab === "schedule" ? "schedule" : "overview";
     var bk = workbenchBuckets();
-    var mine = Q.projects.filter(function (p) { return hasQuotes(p) && myAssigned(p); });
-    var yearNow = String(TODAY).slice(0, 4);
-    var monthNow = String(TODAY).slice(0, 7);
-    var monthN = 0;
-    var yearN = 0;
-    var openN = 0;
-    mine.forEach(function (p) {
-      var start = taskStart(p);
-      if (start.slice(0, 7) === monthNow) monthN += 1;
-      if (start.slice(0, 4) === yearNow) yearN += 1;
-      if (!quoteSettled(p) && !isArchivedProject(p)) openN += 1;
-    });
-    var cards = wbKpiBtn({ label: t("待办", "To do"), n: bk.open.length, tone: "amber", ico: "todo", bucket: "open" })
-      + wbKpiBtn({ label: t("已办", "Done"), n: bk.done.length, tone: "green", ico: "check", bucket: "closed" })
-      + wbKpiBtn({ label: t("未办", "Returned"), n: bk.returned.length, tone: "risk", ico: "undo", bucket: "returned" })
-      + wbKpiBtn({ label: t("即将到期", "Due soon"), n: bk.due.length, tone: "amber", ico: "clock", bucket: "due" });
+    function card(scope, hash, n, tone, icon) {
+      return wbKpiBtn({ label: wbScopeLabel(scope), n: n, tone: tone, ico: icon, hash: hash, scope: scope });
+    }
+    var cards = card("open", "#/todo", bk.open.length, "amber", "todo")
+      + card("closed", "#/todo", bk.done.length, "green", "check")
+      + card("returned", "#/todo", bk.returned.length, "risk", "undo")
+      + card("due", "#/todo", bk.due.length, "amber", "clock");
     var rt = recentTask();
     var recentLabel = t("最近任务", "Recent task");
     var recentIcon = '<span class="kpi-ico">' + ico("fill") + "</span>";
@@ -3269,9 +3318,9 @@
       recent = '<div class="kpi kpi-stone wb-recent is-empty" title="' + esc(t("打开一项任务后，可以在这里接着处理。", "Open a task and you can pick it up again here.")) + '">'
         + recentIcon + '<span class="kpi-copy"><span class="mist">' + esc(recentLabel) + '</span><span class="wb-recent-name">' + t("暂无", "None yet") + "</span></span></div>";
     }
-    var proj = wbKpiBtn({ label: t("本月我的项目", "My projects this month"), n: monthN, tone: "stone", ico: "month", hash: "#/archive" })
-      + wbKpiBtn({ label: t("本年我的项目", "My projects this year"), n: yearN, tone: "stone", ico: "cal", hash: "#/archive" })
-      + wbKpiBtn({ label: t("当前未完项目", "My open projects"), n: openN, tone: "green", ico: "board", hash: "#/board" })
+    var proj = card("month", "#/archive", wbProjects("month").length, "stone", "month")
+      + card("year", "#/archive", wbProjects("year").length, "stone", "cal")
+      + card("mine", "#/board", wbProjects("mine").length, "green", "board")
       + recent;
     var kpiShell = '<section class="list-shell wb-kpi-shell"><div class="kpi-row home-kpis wb-kpis" role="group" aria-label="' + esc(t("我的任务与项目", "My tasks and projects")) + '">' + cards + proj + "</div></section>";
     var tabs = '<div class="stage-tabs" role="tablist" aria-label="' + esc(t("工作台页签", "Workbench tabs")) + '">'
@@ -3292,7 +3341,7 @@
             + '<span class="mist"> · ' + esc(stageShort(Q.stages[it.stage])) + "</span></span>"
             + dueBadge(it.p.due, true, false) + "</button></li>";
         }).join("") + "</ul>" : '<p class="empty">' + t("当前没有待办。", "Nothing waiting.") + "</p>")
-        + '<p><button type="button" class="btn btn-sm" data-act="go" data-hash="#/todo">' + t("打开我的任务总表", "Open my task list") + "</button></p></section>";
+        + '<p><button type="button" class="btn btn-sm" data-act="wb-scope" data-hash="#/todo/open">' + t("打开我的任务总表", "Open my task list") + "</button></p></section>";
     }
     return '<div class="home-root wb-root">' + kpiShell + tabs + body + "</div>";
   }
@@ -3425,7 +3474,9 @@
   function viewArchive() {
     var active = [];
     var archived = [];
-    Q.projects.forEach(function (p) {
+    var scope = wbScope("archive");
+    var source = scope ? wbProjects(scope) : Q.projects;
+    source.forEach(function (p) {
       if (isArchivedProject(p)) archived.push(p);
       else active.push(p);
     });
@@ -3491,11 +3542,12 @@
       return '<section data-arch-bucket="' + bucket + '"><p class="empty">' + emptyText + "</p></section>";
     }
     var stack = [];
-    if (showActive) stack.push(archSection("active", active, t("没有在办项目", "No active projects")));
-    if (showArchived) stack.push(archSection("archived", archived, t("还没有归档报价", "No archived quotes yet")));
+    if (showActive && (!scope || filter || active.length)) stack.push(archSection("active", active, t("没有在办项目", "No active projects")));
+    if (showArchived && (!scope || filter || archived.length)) stack.push(archSection("archived", archived, t("还没有归档报价", "No archived quotes yet")));
     stack = stack.filter(Boolean).join("");
-    if (qOn && !stack) stack = '<p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>";
+    if ((qOn || scope) && !stack) stack = '<p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>";
     return '<div class="list-shell arch-shell"><div class="arch-sticky">'
+      + (scope ? wbScopeBar("archive", scope, source.length) : "")
       + chips
       + "</div>"
       + '<div class="arch-stack">' + stack + "</div></div>";
@@ -3585,7 +3637,9 @@
       index[day] = i;
     }
     var events = S.events || {};
+    var only = wbScope("board") ? wbProjects("mine").map(function (p) { return p.id; }) : null;
     Object.keys(events).forEach(function (pid) {
+      if (only && only.indexOf(pid) < 0) return;
       (events[pid] || []).forEach(function (ev) {
         var day = eventDay(ev);
         if (day && index[day] != null) days[index[day]].n += 1;
@@ -3740,7 +3794,7 @@
   }
   function boardLower(_stats) {
     var dueRows = [];
-    Q.projects.forEach(function (p) {
+    boardProjects().forEach(function (p) {
       if (!hasQuotes(p) || quoteSettled(p)) return;
       var kind = dueKind(p.due);
       if (kind !== "near" && kind !== "over") return;
@@ -3772,7 +3826,8 @@
   }
   function viewBoard() {
     var pcts = [];
-    Q.projects.forEach(function (p) {
+    var list = boardProjects();
+    list.forEach(function (p) {
       if (!hasQuotes(p)) return;
       var ver = latestVer(p);
       pcts.push(stagePct(p.id, liveStage(p), ver && ver.id));
@@ -3843,7 +3898,7 @@
         + '<button type="button" class="btn btn-primary cascade-open" data-act="go" data-latest="1" data-hash="#/p/' + p.id + '">' + t("打开", "Open") + "</button>";
     }
     var lanes = Q.stages.map(function (s, stage) {
-      var here = Q.projects.filter(function (p) { return hasQuotes(p) && liveStage(p) === stage; });
+      var here = list.filter(function (p) { return hasQuotes(p) && liveStage(p) === stage; });
       var cards = here.map(function (p, i) {
         var ver = latestVer(p);
         var pct = stagePct(p.id, stage, ver && ver.id);
@@ -3866,7 +3921,7 @@
       var chev = '<button type="button" class="chev board-chev" data-act="board-stage" data-i="' + stage + '" title="' + esc(stageLabel(s)) + '"><span class="chev-lab">' + esc(stageShort(s)) + '</span><span class="chev-n">' + (stageCounts[stage] || 0) + "</span></button>";
       return '<li class="board-lane' + pm + '" data-stage="' + stage + '" style="--stage:' + stageColor(stage) + '">' + chev + col + "</li>";
     }).join("");
-    return '<section class="board-panel kpi-shell">' + counts + "</section>"
+    return '<section class="board-panel kpi-shell">' + (wbScope("board") ? wbScopeBar("board", "mine", list.length) : "") + counts + "</section>"
       + '<div class="board-wrap">'
       + '<section class="board-panel board-lanes-panel"><div class="board-query"><ol class="board-lanes">' + lanes + "</ol></div></section>"
       + '<div class="cascade-pop" aria-hidden="true"></div>' + boardLower(stats) + "</div>";
@@ -8099,11 +8154,28 @@
       return { n: list.length, up: up, down: down, same: same };
     }
     var l1Tally = tally(rows);
-    function tallyHtml(x) {
-      return '<p class="cmp-tally">' + t("一共 ", "Total ") + x.n
-        + " · " + t("上升 ", "Up ") + x.up
-        + " · " + t("下降 ", "Down ") + x.down
-        + " · " + t("无变化 ", "Unchanged ") + x.same + "</p>";
+    var relText = { up: t("高于基准", "Above base"), down: t("低于基准", "Below base"), same: t("无变化", "Unchanged") };
+    var relIco = { up: "up", down: "down", same: "flat" };
+    function tallyHtml(x, cost) {
+      var parts = [
+        { k: "up", n: x.up, tone: cost ? "is-lo" : "is-hi" },
+        { k: "down", n: x.down, tone: cost ? "is-hi" : "is-lo" },
+        { k: "same", n: x.same, tone: "is-same" }
+      ];
+      return '<div class="cmp-tally" role="group" aria-label="' + esc(t("当前相对基准", "Current compared with Base")) + '">'
+        + '<span class="cmp-tally-total">' + t("一共", "Total") + ' <b class="mono">' + x.n + "</b></span>"
+        + parts.map(function (q) {
+          return '<span class="cmp-rel ' + q.tone + (q.n ? "" : " is-zero") + '">' + ico(relIco[q.k]) + "<span>" + esc(relText[q.k]) + '</span><b class="mono">' + q.n + "</b></span>";
+        }).join("")
+        + '<span class="cmp-tally-bar" aria-hidden="true">' + parts.filter(function (q) { return q.n; }).map(function (q) {
+          return '<i class="' + q.tone + '" style="flex:' + q.n + '"></i>';
+        }).join("") + "</span></div>";
+    }
+    function relPill(r) {
+      if (isNaN(r.av) || isNaN(r.bv)) return '<span class="mist">—</span>';
+      var k = !r.changed ? "same" : (r.bv > r.av ? "up" : "down");
+      var tone = k === "same" ? "is-same" : (k === "up" ? "is-hi" : "is-lo");
+      return '<span class="cmp-rel ' + tone + '">' + ico(relIco[k]) + "<span>" + esc(relText[k]) + "</span></span>";
     }
     var metricRowsHtml = shown.map(function (r) {
       return "<tr>"
@@ -8112,21 +8184,26 @@
         + '<td class="num mono">' + esc(r.rightText) + "</td>"
         + '<td class="num mono' + r.toneCls + '">' + esc(r.absText) + "</td>"
         + '<td class="num mono' + r.toneCls + '">' + esc(r.pctText) + "</td>"
+        + '<td class="cmp-rel-cell">' + relPill(r) + "</td>"
         + "</tr>";
     }).join("");
     if (!metricRowsHtml) {
-      metricRowsHtml = '<tr><td colspan="5" class="mist">' + t("没有差异项。", "No differences.") + "</td></tr>";
+      metricRowsHtml = '<tr><td colspan="6" class="mist">' + t("没有差异项。", "No differences.") + "</td></tr>";
     }
-    var metricHtml = '<div class="cmp-diff">'
-      + '<div class="table-bar"><div class="table-bar-right">'
+    var diffOpen = !!S.ui.compareDiffOpen;
+    var diffFold = '<div class="cmp-diff-fold' + (diffOpen ? " is-open" : "") + '"><div class="cmp-diff-head">'
+      + '<button type="button" class="cmp-diff-toggle" data-act="compare-diff-toggle" aria-expanded="' + (diffOpen ? "true" : "false") + '">' + ico("chev")
+      + "<span>" + t("差异明细", "Difference detail") + ' <span class="mist">(' + changeN + " " + t("项变化", "changes") + ")</span></span></button>"
       + '<button type="button" class="btn btn-sm' + (onlyChanged ? " is-on" : "") + '" data-act="compare-metrics-filter" aria-pressed="' + (onlyChanged ? "true" : "false") + '">'
-      + t("仅看有变化", "Changed only") + "</button></div></div>"
-      + '<div class="year-scroll"><table class="sheet-table cmp-diff-table">'
-      + "<tr><th class=\"sticky\">" + t("指标", "Account") + "</th>"
-      + '<th class="num">' + t("基准", "Base") + "</th>"
-      + '<th class="num">' + t("当前", "Current") + "</th>"
-      + '<th class="num">Δ</th><th class="num">Δ%</th></tr>'
-      + metricRowsHtml + "</table></div></div>";
+      + (onlyChanged ? ico("check") : "") + t("仅看有变化", "Changed only") + "</button></div>"
+      + (diffOpen ? '<div class="cmp-diff"><div class="year-scroll"><table class="sheet-table cmp-diff-table">'
+        + "<tr><th class=\"sticky\">" + t("指标", "Account") + "</th>"
+        + '<th class="num">' + t("基准", "Base") + "</th>"
+        + '<th class="num">' + t("当前", "Current") + "</th>"
+        + '<th class="num">Δ</th><th class="num">Δ%</th>'
+        + '<th class="cmp-rel-cell">' + t("相对基准", "vs Base") + "</th></tr>"
+        + metricRowsHtml + "</table></div></div>" : "")
+      + "</div>";
     var modIds = ["material", "labor", "ship", "capex", "dev", "reimb", "pre", "cons", "price"];
     var modRows = modIds.map(function (id) {
       var meta = Q.costModules.filter(function (m) { return m.id === id; })[0] || { name: "定价与年降", en: "Volume & Price" };
@@ -8236,7 +8313,7 @@
     }).join("");
     var legendHtml = '<p class="cmp-shell-legend mist"><span class="cmp-dot is-base"></span>' + esc(leftName) + " · " + t("基准", "Base")
       + ' <span class="cmp-dot is-cur"></span>' + esc(rightName) + " · " + t("当前", "Current") + "</p>";
-    var costToggle = '<div class="cmp-cost-toolbar">'
+    var costToggle = '<div class="cmp-cost-toolbar">' + tallyHtml(l2Tally, true)
       + '<div class="seg-toggle" role="group" aria-label="' + esc(t("成本展示", "Cost view")) + '">'
       + '<button type="button" class="seg-btn' + (costView === "cards" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="cards">' + t("卡片", "Cards") + "</button>"
       + '<button type="button" class="seg-btn' + (costView === "bars" ? " is-on" : "") + '" data-act="compare-cost-view" data-mode="bars">' + t("横条", "Bars") + "</button>"
@@ -8275,16 +8352,13 @@
       + "</div></section>";
     var level1Shell = '<section class="cmp-shell cmp-shell-l1">'
       + '<div class="cmp-shell-head"><h3>' + t("第一级 · 项目级指标", "Level 1 · Project metrics") + "</h3>" + legendHtml + "</div>"
-      + tallyHtml(l1Tally)
+      + tallyHtml(l1Tally, false)
       + '<div class="cmp-metric-grid">' + metricCards + "</div>"
       + '<div class="cmp-l1-profit">' + profitInner + "</div>"
-      + '<details class="cmp-diff-fold"><summary>' + t("差异明细", "Difference detail")
-      + ' <span class="mist">(' + changeN + " " + t("项变化", "changes") + ")</span></summary>"
-      + metricHtml + "</details></section>";
-    var level2Shell = '<section class="cmp-shell cmp-shell-l2">'
+      + diffFold + "</section>";
+    var level2Shell = '<section class="cmp-shell cmp-shell-l2 is-' + costView + '">'
       + '<div class="cmp-shell-head"><h3>' + t("第二级 · 成本模块", "Level 2 · Cost modules") + "</h3>" + legendHtml + "</div>"
       + '<p class="cmp-sort-note mist">' + t("按差异从大到小", "Sorted by difference, largest first") + "</p>"
-      + tallyHtml(l2Tally)
       + costToggle + costBody + "</section>";
     return picksShell
       + '<div class="cmp-stack">' + level1Shell + level2Shell + "</div>"
@@ -9233,11 +9307,22 @@
       render();
       return;
     }
-    if (act === "wb-todo") {
+    if (act === "wb-scope") {
       if (!S.ui) S.ui = {};
-      S.ui.todoFilter = el.dataset.bucket || "";
+      S.ui.todoFilter = "";
+      S.ui.todoColFilters = {};
+      S.ui.todoColPop = null;
       S.ui.todoPage = 1;
-      go("#/todo");
+      S.ui.archiveFilter = "";
+      S.ui.listQuery = "";
+      S.ui.listSearchOpen = false;
+      go(el.dataset.hash);
+      return;
+    }
+    if (act === "wb-scope-clear") {
+      if (!S.ui) S.ui = {};
+      if (el.dataset.view === "todo") { S.ui.todoFilter = ""; S.ui.todoPage = 1; }
+      go("#/" + el.dataset.view);
       return;
     }
     if (act === "home-tab") {
@@ -9654,9 +9739,17 @@
       render();
       return;
     }
+    if (act === "compare-diff-toggle") {
+      if (!S.ui) S.ui = {};
+      S.ui.compareDiffOpen = !S.ui.compareDiffOpen;
+      save();
+      render();
+      return;
+    }
     if (act === "compare-metrics-filter") {
       if (!S.ui) S.ui = {};
       S.ui.compareMetricsChanged = !S.ui.compareMetricsChanged;
+      S.ui.compareDiffOpen = true;
       save();
       render();
       return;
