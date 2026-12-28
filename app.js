@@ -3477,7 +3477,7 @@
       : (custPick === OTHER_KEY
         ? t("其他 (" + otherCustNames.length + " 个客户) · " + custFiltered.length + " 项", "Other (" + otherCustNames.length + " customers) · " + custFiltered.length)
         : t(custPick + " · " + custFiltered.length + " 项", custPick + " · " + custFiltered.length));
-    var custHtml = '<section class="list-shell dash-cust-shell"><div class="dash-cust-head"><h3>' + t("客户项目数", "Projects by customer") + "</h3>"
+    var custHtml = '<section class="list-shell dash-cust-shell"><div class="dash-cust-head"><h3>' + t("各客户项目数", "Projects by customer") + "</h3>"
       + '<div class="dash-card-head-acts">'
       + (custPick ? '<button type="button" class="btn btn-sm" data-act="dash-cust" data-cust="">' + t("全部", "All") + "</button>" : "")
       + '<button type="button" class="dash-sort" data-act="dash-cust-sort" aria-pressed="' + (custAsc ? "true" : "false") + '" title="' + esc(sortLabel) + '">'
@@ -3612,7 +3612,7 @@
     var posFilterText = stagePick === null
       ? t("全部在途阶段 · " + posFiltered.length + " 项", "All in-progress stages · " + posFiltered.length)
       : t(stageLabel(openStages[stagePick]) + " · " + posFiltered.length + " 项", stageLabel(openStages[stagePick]) + " · " + posFiltered.length);
-    var posHtml = '<section class="list-shell dash-pos-shell"><div class="dash-cust-head"><h3>' + t("报价位置", "Quote position") + "</h3>"
+    var posHtml = '<section class="list-shell dash-pos-shell"><div class="dash-cust-head"><h3>' + t("报价阶段分布", "Quote position") + "</h3>"
       + '<div class="dash-card-head-acts">'
       + (stagePick !== null ? '<button type="button" class="btn btn-sm" data-act="dash-stage" data-stage="">' + t("全部", "All") + "</button>" : "")
       + '<span class="mist dash-pos-sub">' + t("仅在途 (阶段 1–7)", "In progress only") + "</span></div></div>"
@@ -3652,7 +3652,7 @@
       if (resultPick === "unnom") return !(b.prep && b.prep.nomination);
       return false;
     });
-    var resultHtml = '<section class="list-shell dash-result-shell"><div class="dash-cust-head"><h3>' + t("结果状态", "Result status") + "</h3>"
+    var resultHtml = '<section class="list-shell dash-result-shell"><div class="dash-cust-head"><h3>' + t("中标与定点", "Result status") + "</h3>"
       + (resultPick ? '<button type="button" class="btn btn-sm" data-act="dash-result" data-result="">' + t("全部", "All") + "</button>" : "")
       + '</div><div class="kpi-row dash-kpis">'
       + resultBtn("won", t("已中标", "Won"), won, "green")
