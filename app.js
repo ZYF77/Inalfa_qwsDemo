@@ -880,56 +880,88 @@
     chartInst.forEach(function (c) { try { c.dispose(); } catch (err) { /* gone */ } });
     chartInst = [];
   }
+  function mountChartHost(el) {
+    if (!window.echarts || !el) return;
+    var reduce = reducedMotion();
+    var key = el.getAttribute("data-chart-key");
+    var opt = chartOpts[key];
+    if (!opt) return;
+    var inst = window.echarts.init(el, null, { renderer: "canvas" });
+    opt.animation = !reduce;
+    opt.animationDuration = reduce ? 0 : 480;
+    opt.animationDurationUpdate = reduce ? 0 : 200;
+    opt.textStyle = { fontFamily: chartFont() };
+    if (!opt.color) opt.color = [chartBrand(), chartGreen(), chartMute()];
+    inst.setOption(opt, true);
+    if (key === "cmp-cost") {
+      inst.on("click", function (params) {
+        var mod = params.data && params.data.mod;
+        if (!mod) return;
+        S.compare.open = mod;
+        go("#/compare/" + S.compare.left + "/" + S.compare.right + "/" + mod);
+      });
+    }
+    if (key === "home-stage") {
+      inst.on("click", function (params) {
+        var i = params && params.data && typeof params.data.stage === "number" ? params.data.stage : NaN;
+        if (isNaN(i) || i < 0 || i > 7) return;
+        S._boardJump = i;
+        go("#/board");
+      });
+    }
+    if (key === "dash-cust") {
+      inst.on("click", function (params) {
+        var ck = params && params.data && params.data.custKey;
+        if (!ck) return;
+        if (!S.ui) S.ui = {};
+        S.ui.dashCust = S.ui.dashCust === ck ? "" : ck;
+        refreshDashCard("cust");
+      });
+    }
+    if (key === "dash-pos") {
+      inst.on("click", function (params) {
+        var idx = params && params.dataIndex;
+        if (typeof idx !== "number" || idx < 0 || idx > 6) return;
+        if (!S.ui) S.ui = {};
+        S.ui.dashStage = S.ui.dashStage === idx ? null : idx;
+        refreshDashCard("pos");
+      });
+    }
+    chartInst.push(inst);
+  }
   function mountCharts() {
     if (!window.echarts) return;
-    var reduce = reducedMotion();
-    document.querySelectorAll(".chart-host").forEach(function (el) {
-      var key = el.getAttribute("data-chart-key");
-      var opt = chartOpts[key];
-      if (!opt) return;
-      var inst = window.echarts.init(el, null, { renderer: "canvas" });
-      opt.animation = !reduce;
-      opt.animationDuration = reduce ? 0 : 480;
-      opt.animationDurationUpdate = reduce ? 0 : 200;
-      opt.textStyle = { fontFamily: chartFont() };
-      if (!opt.color) opt.color = [chartBrand(), chartGreen(), chartMute()];
-      inst.setOption(opt, true);
-      if (key === "cmp-cost") {
-        inst.on("click", function (params) {
-          var mod = params.data && params.data.mod;
-          if (!mod) return;
-          S.compare.open = mod;
-          go("#/compare/" + S.compare.left + "/" + S.compare.right + "/" + mod);
-        });
+    document.querySelectorAll(".chart-host").forEach(mountChartHost);
+  }
+  /* Update one Summary card in place so the other bar chart keeps its instance. */
+  function refreshDashCard(kind) {
+    if (S.view !== "dash") {
+      render();
+      return;
+    }
+    var sel = kind === "pos" ? ".dash-pos-shell" : ".dash-cust-shell";
+    var current = document.querySelector(sel);
+    if (!current) {
+      render();
+      return;
+    }
+    var tmp = document.createElement("div");
+    tmp.innerHTML = viewDash();
+    var next = tmp.querySelector(sel);
+    if (!next) {
+      render();
+      return;
+    }
+    var oldHost = current.querySelector(".chart-host");
+    if (oldHost && window.echarts) {
+      var oldInst = window.echarts.getInstanceByDom(oldHost);
+      if (oldInst) {
+        try { oldInst.dispose(); } catch (err) { /* gone */ }
+        chartInst = chartInst.filter(function (c) { return c !== oldInst; });
       }
-      if (key === "home-stage") {
-        inst.on("click", function (params) {
-          var i = params && params.data && typeof params.data.stage === "number" ? params.data.stage : NaN;
-          if (isNaN(i) || i < 0 || i > 7) return;
-          S._boardJump = i;
-          go("#/board");
-        });
-      }
-      if (key === "dash-cust") {
-        inst.on("click", function (params) {
-          var ck = params && params.data && params.data.custKey;
-          if (!ck) return;
-          if (!S.ui) S.ui = {};
-          S.ui.dashCust = S.ui.dashCust === ck ? "" : ck;
-          render();
-        });
-      }
-      if (key === "dash-pos") {
-        inst.on("click", function (params) {
-          var idx = params && params.dataIndex;
-          if (typeof idx !== "number" || idx < 0 || idx > 6) return;
-          if (!S.ui) S.ui = {};
-          S.ui.dashStage = S.ui.dashStage === idx ? null : idx;
-          render();
-        });
-      }
-      chartInst.push(inst);
-    });
+    }
+    current.replaceWith(next);
+    mountChartHost(next.querySelector(".chart-host"));
   }
   function hideCascadePop() {
     var pop = document.querySelector(".cascade-pop");
@@ -9264,14 +9296,14 @@
     if (act === "dash-cust-sort") {
       if (!S.ui) S.ui = {};
       S.ui.dashCustAsc = !S.ui.dashCustAsc;
-      render();
+      refreshDashCard("cust");
       return;
     }
     if (act === "dash-cust") {
       if (!S.ui) S.ui = {};
       var custName = el.dataset.cust || "";
       S.ui.dashCust = (!custName || S.ui.dashCust === custName) ? "" : custName;
-      render();
+      refreshDashCard("cust");
       return;
     }
     if (act === "dash-stage") {
@@ -9279,7 +9311,7 @@
       var stRaw = el.dataset.stage;
       var stVal = stRaw === "" || stRaw == null ? null : parseInt(stRaw, 10);
       S.ui.dashStage = (stVal === null || isNaN(stVal) || S.ui.dashStage === stVal) ? null : stVal;
-      render();
+      refreshDashCard("pos");
       return;
     }
     if (act === "dash-result") {
