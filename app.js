@@ -121,6 +121,9 @@
     if (meta.roles && meta.roles.length) return meta.roles;
     return meta.role ? [meta.role] : [];
   }
+  function canCreateQuote() {
+    return canonRole(S.role) === "pm";
+  }
   function canAccessModule(meta, roleId) {
     var role = canonRole(roleId || S.role);
     return moduleRoles(meta).indexOf(role) >= 0;
@@ -2307,9 +2310,11 @@
     var nTodo = todoItems().length;
     var todoBadge = nTodo ? '<span class="side-badge mono">' + nTodo + "</span>" : "";
     var qqLabel = t("新建报价", "New Quote");
-    return '<div class="side-cta"><button type="button" class="btn btn-primary side-quick-quote" data-act="quick-quote" aria-haspopup="dialog" title="' + esc(qqLabel) + '" aria-label="' + esc(qqLabel) + '">'
-      + ico("plus") + '<span class="side-txt">' + esc(qqLabel) + "</span></button></div>"
-      + '<ul class="side-list">'
+    var cta = canCreateQuote()
+      ? '<div class="side-cta"><button type="button" class="btn btn-primary side-quick-quote" data-act="quick-quote" aria-haspopup="dialog" title="' + esc(qqLabel) + '" aria-label="' + esc(qqLabel) + '">'
+        + ico("plus") + '<span class="side-txt">' + esc(qqLabel) + "</span></button></div>"
+      : "";
+    return cta + '<ul class="side-list">'
       + "<li>" + top("home", "home") + "</li>"
       + "<li>" + top("dash", "profit") + "</li>"
       + "<li>" + top("todo", "todo", todoBadge) + "</li>"
@@ -3699,7 +3704,7 @@
               + esc(v.label) + (v.latest ? " · " + t("最新", "Latest") : "")
               + '<span class="mono">' + esc(stageShort(Q.stages[st])) + (ext ? " · " + t("已对外", "External") : "") + "</span></a>";
           }).join("") : '<span class="arch-empty">' + t("尚未建报价", "No quotation yet") + "</span>";
-          var acts = quoted
+          var acts = !canCreateQuote() ? "" : quoted
             ? '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>"
             : '<button type="button" class="btn btn-sm btn-primary" data-act="new-round" data-pid="' + p.id + '">' + t("发起报价", "Start Quote") + "</button>";
           var openAttrs = quoted
@@ -3710,7 +3715,7 @@
             + '<div class="arch-proj-desc mist">' + esc(p.name) + "</div>"
             + '<div class="arch-proj-right">'
               + '<div class="arch-vers">' + vers + "</div>"
-              + '<div class="arch-acts">' + acts + "</div>"
+              + (acts ? '<div class="arch-acts">' + acts + "</div>" : "")
             + "</div></div>";
         }).join("");
         if (!rows) return "";
@@ -3727,7 +3732,7 @@
       + ' <span class="mono">' + archived.length + "</span></button>"
       + "</div>"
       + '<div class="page-head-acts">' + listSearchCtl()
-      + '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button></div>"
+      + (canCreateQuote() ? '<button type="button" class="btn btn-sm btn-primary" data-act="new-project">' + t("新建项目", "New Project") + "</button>" : "") + "</div>"
       + "</div>";
     var showActive = !filter || filter === "active";
     var showArchived = !filter || filter === "archived";
@@ -4134,7 +4139,7 @@
     if (S.look !== cur) back = '<button type="button" class="btn btn-sm" data-act="go" data-hash="#/p/' + p.id + "/s/" + cur + '">' + t("回到当前步", "Current Stage") + "</button>";
     var rollback = cur > 0 ? '<button type="button" class="btn btn-sm" data-act="rollback">' + t("回退到上一阶段", "Rollback Stage") + "</button>" : "";
     return '<div class="stage-tools"><div class="stage-tools-l">'
-      + '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>"
+      + (canCreateQuote() ? '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>" : "")
       + rollback + back
       + '</div><div class="stage-tools-r">'
       + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="log">' + t("推进记录", "Activity Log") + "</button>"
@@ -9349,6 +9354,8 @@
       go("#/p/" + pid + "/s/" + (curStage - 1));
       return;
     }
+    var createAct = act === "quick-quote" || act.indexOf("qq-") === 0 || act === "new-round" || act === "confirm-new-round" || act === "new-project" || act === "create-project";
+    if (createAct && !canCreateQuote()) return;
     if ((act === "quick-quote" || act.indexOf("qq-") === 0) && handleQuickQuote(act, el)) return;
     if (act === "round-from") {
       var roundVer = el.dataset.ver || "";
