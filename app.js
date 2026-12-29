@@ -939,7 +939,7 @@
       render();
       return;
     }
-    var sel = kind === "pos" ? ".dash-pos-shell" : ".dash-cust-shell";
+    var sel = ".dash-" + kind + "-shell";
     var current = document.querySelector(sel);
     if (!current) {
       render();
@@ -1822,6 +1822,7 @@
     var prev = S.view;
     S.picker = "";
     S._overlay = "";
+    S._quickQuote = null;
     S._inEmpty = false;
     var parts = hashParts();
     var head = parts[0] || "home";
@@ -2305,7 +2306,10 @@
     }
     var nTodo = todoItems().length;
     var todoBadge = nTodo ? '<span class="side-badge mono">' + nTodo + "</span>" : "";
-    return '<ul class="side-list">'
+    var qqLabel = t("新建报价", "New Quote");
+    return '<div class="side-cta"><button type="button" class="btn btn-primary side-quick-quote" data-act="quick-quote" aria-haspopup="dialog" title="' + esc(qqLabel) + '" aria-label="' + esc(qqLabel) + '">'
+      + ico("plus") + '<span class="side-txt">' + esc(qqLabel) + "</span></button></div>"
+      + '<ul class="side-list">'
       + "<li>" + top("home", "home") + "</li>"
       + "<li>" + top("dash", "profit") + "</li>"
       + "<li>" + top("todo", "todo", todoBadge) + "</li>"
@@ -4267,21 +4271,24 @@
       + (enHint ? " · " + enHint : "") + "</p>"
       + '<div class="pop-section">' + moduleLook(p, meta) + "</div></div></div>";
   }
-  function newProjectOverlay() {
+  function newProjectFields() {
     var draft = (S.ui && S.ui.newProject) || {};
     var short = draft.short || "";
     var customer = draft.customer || "";
     var code = draft.code || "";
     var vehicle = draft.vehicle || "";
-    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card new-project-card" role="dialog" aria-modal="true" aria-label="' + t("新建项目", "New Project") + '" data-stop="1">'
-      + "<h2>" + t("新建项目", "New Project") + "</h2>"
-      + '<p class="mist">' + t("演示级：生成一个空壳项目并进入报价准备。", "Demo: create a starter project shell and open prep.") + "</p>"
-      + '<div class="new-project-grid">'
+    return '<div class="new-project-grid">'
       + '<label class="field"><span class="en">' + t("项目简称", "Short name") + '</span><input data-np="short" value="' + esc(short) + '" placeholder="' + esc(t("如：新客户", "e.g. New OEM")) + '" /></label>'
       + '<label class="field"><span class="en">' + t("客户", "Customer") + '</span><input data-np="customer" value="' + esc(customer) + '" placeholder="' + esc(t("客户名称", "Customer name")) + '" /></label>'
       + '<label class="field"><span class="en">' + t("项目代号", "Project code") + '</span><input data-np="code" value="' + esc(code) + '" placeholder="QWS-DEMO-xxxx" /></label>'
       + '<label class="field"><span class="en">' + t("产品 / 车型", "Product / vehicle") + '</span><input data-np="vehicle" value="' + esc(vehicle) + '" placeholder="' + esc(t("待定", "TBD")) + '" /></label>'
-      + "</div>"
+      + "</div>";
+  }
+  function newProjectOverlay() {
+    return '<div class="overlay" data-act="close-overlay"><div class="overlay-card new-project-card" role="dialog" aria-modal="true" aria-label="' + t("新建项目", "New Project") + '" data-stop="1">'
+      + "<h2>" + t("新建项目", "New Project") + "</h2>"
+      + '<p class="mist">' + t("演示级：生成一个空壳项目并进入报价准备。", "Demo: create a starter project shell and open prep.") + "</p>"
+      + newProjectFields()
       + '<div class="confirm-row" style="margin-top:16px">'
       + '<button type="button" class="btn btn-primary" data-act="create-project">' + t("创建并进入准备", "Create & open prep") + "</button>"
       + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
@@ -4293,11 +4300,7 @@
     var hit = vs.filter(function (v) { return v.id === id; })[0];
     return hit || latestVer(p);
   }
-  function newRoundOverlay() {
-    var pid = S._newRoundPid || "";
-    var p = project(pid);
-    var src = p && roundSource(p);
-    var label = src ? src.label : "";
+  function roundSrcList(p, src) {
     var options = "";
     if (p && src) {
       options = versionsOf(p).map(function (v) {
@@ -4308,21 +4311,194 @@
           + esc(v.label) + mark + fromMark + "</button>";
       }).join("");
     }
+    return options ? '<p class="round-src-lab mist">' + t("从这一版复制", "Copy from") + "</p>"
+      + '<div class="round-src" role="listbox" aria-label="' + esc(t("从哪一版复制", "Copy from")) + '">' + options + "</div>" : "";
+  }
+  function newRoundOverlay() {
+    var pid = S._newRoundPid || "";
+    var p = project(pid);
+    var src = p && roundSource(p);
+    var label = src ? src.label : "";
     var sentence = label
       ? t("从 " + label + " 复制出新版本，回到报价准备。已有版本不变。", "Copy " + label + " into a new version and return to prep. Existing versions stay unchanged.")
       : t("选择一版作为复制来源。新版本回到报价准备，已有版本不变。", "Pick a version to copy. The new version returns to prep. Existing versions stay unchanged.");
     return '<div class="overlay" data-act="close-overlay"><div class="overlay-card confirm-card" role="dialog" aria-modal="true" aria-label="' + t("新开一轮", "New Round") + '" data-stop="1">'
       + "<h2>" + t("新开一轮", "New Round") + "</h2>"
       + "<p>" + esc(sentence) + "</p>"
-      + (options ? '<p class="round-src-lab mist">' + t("从这一版复制", "Copy from") + "</p>"
-        + '<div class="round-src" role="listbox" aria-label="' + esc(t("从哪一版复制", "Copy from")) + '">' + options + "</div>" : "")
+      + roundSrcList(p, src)
       + '<div class="confirm-row" style="margin-top:16px">'
       + '<button type="button" class="btn btn-primary" data-act="confirm-new-round" data-pid="' + esc(pid) + '" data-ver="' + esc(src ? src.id : "") + '">' + t("确定", "Confirm") + "</button>"
       + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
       + "</div></div></div>";
   }
+  function quickQuoteList() {
+    var qq = S._quickQuote;
+    var raw = String(qq.query || "").trim();
+    var q = raw.toLowerCase();
+    var rows = Q.projects.filter(function (p) {
+      if (!q) return true;
+      return [p.short, p.name, p.code, customerOf(p)].some(function (v) {
+        return String(v || "").toLowerCase().indexOf(q) >= 0;
+      });
+    });
+    if (!rows.length) {
+      return '<div class="qq-empty"><p class="empty">' + t("没有匹配的项目", "No matching projects") + "</p>"
+        + (raw ? '<button type="button" class="btn btn-sm" data-act="qq-from-query">' + t("用这个名称新建项目", "Create a new project with this name") + "</button>" : "")
+        + "</div>";
+    }
+    return rows.map(function (p) {
+      var on = p.id === qq.pid;
+      var ver = latestVer(p);
+      var state = ver
+        ? '<span class="qq-state"><b class="mono">' + esc(ver.label) + '</b><span class="mist">' + esc(stageLabel(Q.stages[liveStage(p)])) + "</span>"
+          + (isArchivedProject(p) ? '<span class="arch-status is-archived">' + t("已归档", "Archived") + "</span>" : "") + "</span>"
+        : '<span class="qq-state is-new">' + t("尚未建报价", "No quotation yet") + "</span>";
+      return '<button type="button" class="qq-row' + (on ? " is-on" : "") + '" role="option" aria-selected="' + on + '" data-act="qq-pick" data-pid="' + esc(p.id) + '">'
+        + '<span class="qq-id"><b>' + esc(p.short) + '</b><span class="mist">' + esc(customerOf(p)) + ' · <span class="code">' + esc(p.code) + "</span></span></span>"
+        + state + "</button>";
+    }).join("");
+  }
+  function quickQuoteDetail(p) {
+    if (!p) return '<p class="qq-hint mist">' + t("选择一个项目后即可创建报价。", "Select a project to create a quote.") + "</p>";
+    if (!hasQuotes(p)) {
+      return '<p class="qq-hint">' + esc(t("将为 " + p.short + " 建立首轮报价 V1，并进入报价准备。", "Start the first quotation V1 for " + p.short + " and open prep.")) + "</p>";
+    }
+    var src = roundSource(p);
+    var next = "V" + nextRoundNum(p);
+    return '<p class="qq-hint">' + esc(t(p.short + "：从 " + src.label + " 复制出 " + next + "，回到报价准备。已有版本不变。", p.short + ": copy " + src.label + " into " + next + " and return to prep. Existing versions stay unchanged.")) + "</p>"
+      + roundSrcList(p, src);
+  }
+  function quickQuoteInner() {
+    var qq = S._quickQuote;
+    var isNew = qq.mode === "new";
+    var p = qq.pid ? project(qq.pid) : null;
+    function seg(mode, label) {
+      var on = qq.mode === mode;
+      return '<button type="button" class="seg-btn' + (on ? " is-on" : "") + '" role="tab" aria-selected="' + on + '" data-act="qq-mode" data-mode="' + mode + '">' + label + "</button>";
+    }
+    var body = isNew
+      ? '<p class="qq-hint mist">' + t("演示级：生成一个空壳项目并进入报价准备。", "Demo: create a starter project shell and open prep.") + "</p>" + newProjectFields()
+      : '<label class="field qq-search"><input type="search" data-qq-query="1" value="' + esc(qq.query) + '" autocomplete="off" aria-label="' + esc(t("搜索项目", "Search projects")) + '" placeholder="' + esc(t("搜索项目、代号或客户", "Search project, code, or customer")) + '" /></label>'
+        + '<div class="qq-list" role="listbox" aria-label="' + esc(t("已有项目", "Existing project")) + '">' + quickQuoteList() + "</div>"
+        + '<div class="qq-detail">' + quickQuoteDetail(p) + "</div>";
+    return '<div class="qq-head"><h2>' + t("新建报价", "New Quote") + "</h2>"
+      + '<div class="seg-toggle" role="tablist" aria-label="' + esc(t("创建方式", "Create from")) + '">'
+      + seg("existing", t("已有项目", "Existing project")) + seg("new", t("新项目", "New project")) + "</div></div>"
+      + '<div class="qq-body">' + body + "</div>"
+      + '<div class="confirm-row qq-foot">'
+      + '<button type="button" class="btn btn-primary" data-act="qq-confirm"' + (!isNew && !p ? " disabled" : "") + ">" + t("创建并进入准备", "Create & open prep") + "</button>"
+      + '<button type="button" class="btn" data-act="close-overlay">' + t("取消", "Cancel") + "</button>"
+      + "</div>";
+  }
+  function quickQuoteOverlay() {
+    if (!S._quickQuote) S._quickQuote = { mode: "existing", query: "", pid: "" };
+    return '<div class="overlay qq-overlay" data-act="close-overlay"><div class="overlay-card new-project-card qq-card" role="dialog" aria-modal="true" aria-label="' + esc(t("新建报价", "New Quote")) + '" data-stop="1">'
+      + quickQuoteInner() + "</div></div>";
+  }
+  function focusQuickQuote(sel) {
+    var card = document.querySelector(".qq-card");
+    if (!card) return;
+    var el = card.querySelector(sel || (S._quickQuote.mode === "new" ? '[data-np="short"]' : "[data-qq-query]"));
+    if (el) el.focus({ preventScroll: true });
+  }
+  /* Repaint only the dialog so the page and charts behind it stay in place. */
+  function paintQuickQuote(focusSel) {
+    var card = document.querySelector(".qq-card");
+    if (!card) {
+      var app = document.getElementById("app");
+      var box = document.createElement("div");
+      box.innerHTML = quickQuoteOverlay();
+      app.appendChild(box.firstElementChild);
+      focusQuickQuote(focusSel);
+      return;
+    }
+    var list = card.querySelector(".qq-list");
+    var top = list ? list.scrollTop : 0;
+    var bodyTop = card.querySelector(".qq-body").scrollTop;
+    card.innerHTML = quickQuoteInner();
+    list = card.querySelector(".qq-list");
+    if (list) list.scrollTop = top;
+    card.querySelector(".qq-body").scrollTop = bodyTop;
+    focusQuickQuote(focusSel);
+  }
+  function closeQuickQuote(restore) {
+    S._overlay = "";
+    S._quickQuote = null;
+    S._newRoundPid = "";
+    S._newRoundFrom = "";
+    if (S.ui) S.ui.newProject = {};
+    var node = document.querySelector(".qq-overlay");
+    if (node) node.remove();
+    var back = restore && document.querySelector(".side-quick-quote");
+    if (back) back.focus({ preventScroll: true });
+  }
+  function handleQuickQuote(act, el) {
+    if (act === "quick-quote") {
+      if (document.body.classList.contains("is-side-open")) {
+        SIDE.c = true;
+        saveSide();
+        applySide();
+        placeInd(true);
+      }
+      if (S._overlay === "quick-quote") return true;
+      var stale = !!(S._overlay || S._lookMod || S.picker || typeof S._rail === "number" || document.querySelector(".ver-pop"));
+      S._quickQuote = { mode: "existing", query: "", pid: "" };
+      S._overlay = "quick-quote";
+      S._newRoundPid = "";
+      S._newRoundFrom = "";
+      if (!S.ui) S.ui = {};
+      S.ui.newProject = {};
+      if (stale) {
+        S._lookMod = "";
+        S.picker = "";
+        S._rail = null;
+        render();
+        focusQuickQuote();
+        return true;
+      }
+      paintQuickQuote();
+      return true;
+    }
+    var qq = S._quickQuote;
+    if (!qq || S._overlay !== "quick-quote") return false;
+    if (act === "qq-mode" || act === "qq-from-query") {
+      readNewProjectDraft();
+      qq.mode = act === "qq-from-query" || el.dataset.mode === "new" ? "new" : "existing";
+      if (act === "qq-from-query") S.ui.newProject.short = String(qq.query || "").trim();
+      paintQuickQuote();
+      return true;
+    }
+    if (act === "qq-pick") {
+      qq.pid = el.dataset.pid || "";
+      var p = project(qq.pid);
+      var latest = p && latestVer(p);
+      S._newRoundPid = qq.pid;
+      S._newRoundFrom = latest ? latest.id : "";
+      paintQuickQuote(".qq-row.is-on");
+      var picked = document.querySelector(".qq-row.is-on");
+      if (picked) picked.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    if (act === "qq-confirm") {
+      if (qq.mode === "new") {
+        S._quickQuote = null;
+        S._newRoundPid = "";
+        S._newRoundFrom = "";
+        createDemoProject();
+        return true;
+      }
+      var target = project(qq.pid);
+      if (!target) return true;
+      var src = hasQuotes(target) ? roundSource(target) : null;
+      closeQuickQuote();
+      openNewRound(target.id, src ? src.id : "");
+      return true;
+    }
+    return false;
+  }
   function overlays() {
     var html = "";
+    if (S._overlay === "quick-quote") html += quickQuoteOverlay();
     if (S._overlay === "flow") html += flowOverlay();
     if (S._overlay === "log") html += logOverlay();
     if (S._overlay === "new-project") html += newProjectOverlay();
@@ -8608,6 +8784,21 @@
   }
   function onInput(e) {
     var el = e.target;
+    if (S._overlay === "quick-quote" && S._quickQuote && el && el.hasAttribute) {
+      if (el.hasAttribute("data-qq-query")) {
+        S._quickQuote.query = el.value || "";
+        var qqList = document.querySelector(".qq-list");
+        if (qqList) {
+          qqList.innerHTML = quickQuoteList();
+          qqList.scrollTop = 0;
+        }
+        return;
+      }
+      if (el.hasAttribute("data-np")) {
+        readNewProjectDraft();
+        return;
+      }
+    }
     if (el && el.hasAttribute && el.hasAttribute("data-list-query")) {
       if (e.isComposing) return;
       if (!S.ui) S.ui = {};
@@ -8795,6 +8986,17 @@
     save();
     go("#/p/" + id + "/in/prep/project");
   }
+  function nextRoundNum(p) {
+    var vs = versionsOf(p);
+    var maxN = 0;
+    vs.forEach(function (v) {
+      var m = /V(\d+)/i.exec(v.label || "");
+      if (m) maxN = Math.max(maxN, Number(m[1]));
+    });
+    var num = maxN + 1;
+    while (vs.some(function (v) { return v.id === "v" + num; })) num += 1;
+    return num;
+  }
   function openNewRound(pid, fromId) {
     var p = project(pid);
     if (!p) return;
@@ -8841,22 +9043,13 @@
       else if (S.approve && Array.isArray(S.approve[pid]) && S.approve[pid].length === 4) approveSnap[v.id] = S.approve[pid].slice();
       else approveSnap[v.id] = extSnap[v.id] ? [1, 1, 1, 1] : [0, 0, 0, 0];
     });
-    var maxN = 0;
-    oldVersions.forEach(function (v) {
-      var m = /V(\d+)/i.exec(v.label || "");
-      if (m) maxN = Math.max(maxN, Number(m[1]));
-    });
-    var num = maxN + 1;
+    var num = nextRoundNum(p);
     var newId = "v" + num;
     var vs = oldVersions.map(function (v) {
       var copy = clone(v);
       copy.latest = false;
       return copy;
     });
-    while (vs.some(function (v) { return v.id === newId; })) {
-      num += 1;
-      newId = "v" + num;
-    }
     vs.push({
       id: newId,
       label: "V" + num,
@@ -9157,10 +9350,15 @@
       go("#/p/" + pid + "/s/" + (curStage - 1));
       return;
     }
+    if ((act === "quick-quote" || act.indexOf("qq-") === 0) && handleQuickQuote(act, el)) return;
     if (act === "round-from") {
       var roundVer = el.dataset.ver || "";
       if (!roundVer) return;
       S._newRoundFrom = roundVer;
+      if (S._overlay === "quick-quote") {
+        paintQuickQuote(".round-src .ver-opt.is-on");
+        return;
+      }
       render();
       return;
     }
@@ -9318,7 +9516,10 @@
       if (!S.ui) S.ui = {};
       var rid = el.dataset.result || "";
       S.ui.dashResult = S.ui.dashResult === rid ? "" : rid;
-      render();
+      var hadFocus = document.activeElement === el;
+      refreshDashCard("result");
+      var resultBtn = hadFocus && rid && document.querySelector('.dash-result-shell [data-act="dash-result"][data-result="' + rid + '"]');
+      if (resultBtn) resultBtn.focus({ preventScroll: true });
       return;
     }
     if (act === "todo-page") {
@@ -9449,6 +9650,7 @@
       var fromBackdrop = el.classList.contains("overlay") && e.target === el;
       var fromCloseBtn = el.classList.contains("btn") || el.tagName === "BUTTON";
       if (!fromBackdrop && !fromCloseBtn) return;
+      if (S._overlay === "quick-quote") { closeQuickQuote(true); return; }
       S._overlay = "";
       S._newRoundPid = "";
       S._newRoundFrom = "";
@@ -10107,6 +10309,12 @@
       return;
     }
     if (e.key !== "Escape") return;
+    if (S._overlay === "quick-quote") {
+      if (e.isComposing) return;
+      e.preventDefault();
+      closeQuickQuote(true);
+      return;
+    }
     if (schedPop.anchor) {
       var back = schedPop.anchor;
       hideSchedPop();
