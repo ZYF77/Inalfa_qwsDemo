@@ -4137,7 +4137,6 @@
       + '<button type="button" class="btn btn-sm" data-act="new-round" data-pid="' + p.id + '">' + t("新开一轮", "New Round") + "</button>"
       + rollback + back
       + '</div><div class="stage-tools-r">'
-      + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="flow">' + t("流程说明", "Workflow") + "</button>"
       + '<button type="button" class="btn btn-sm" data-act="overlay" data-overlay="log">' + t("推进记录", "Activity Log") + "</button>"
       + "</div></div>";
   }
